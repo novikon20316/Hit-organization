@@ -15,8 +15,25 @@
 
 import fs from 'fs';
 import path from 'path';
+import { StringDecoder } from 'string_decoder';
 // @ts-ignore — word-extractor ships no type definitions.
 import WordExtractor from 'word-extractor';
+// @ts-ignore — same.
+import OpenOfficeExtractor from 'word-extractor/lib/open-office-extractor.js';
+
+// word-extractor (1.0.4) feeds a .docx to its XML parser in 4096-byte chunks
+// and decodes each one on its own, so a Hebrew letter (two bytes) split
+// between two chunks comes out as "\uFFFD\uFFFD". A StringDecoder per file
+// holds an incomplete letter back until its other byte arrives.
+const createXmlParser = OpenOfficeExtractor.prototype.createXmlParser;
+OpenOfficeExtractor.prototype.createXmlParser = function (this: unknown) {
+  const parser = createXmlParser.call(this);
+  const write = parser.write.bind(parser);
+  const decoder = new StringDecoder('utf8');
+  // null is the parser closing itself.
+  parser.write = (chunk: Buffer | null) => write(chunk && decoder.write(chunk));
+  return parser;
+};
 
 const MANUALS_DIR = path.resolve('..', 'manuals');
 const OUT_FILE = path.resolve('src', 'assistant', 'manualTexts.ts');
@@ -54,6 +71,7 @@ async function main() {
   for (const [key, file] of Object.entries(SOURCES)) {
     const doc = await extractor.extract(path.join(MANUALS_DIR, `${file}.docx`));
     texts[key] = clean(doc.getBody());
+    if (texts[key].includes('\uFFFD')) throw new Error(`${file}.docx: garbled text — not writing ${OUT_FILE}`);
     console.log(`${key.padEnd(26)} ${String(texts[key].length).padStart(6)} chars  (${file}.docx)`);
   }
 
