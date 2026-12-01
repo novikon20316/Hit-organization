@@ -11,6 +11,8 @@ export interface ReportColumn {
   he: string;
   en: string;
   type: 'text' | 'number' | 'date' | 'boolean' | 'list';
+  /** Heading it's listed under in the column picker. */
+  group: { he: string; en: string };
   /** Row fields holding this column's value, first non-empty one wins. */
   sources?: { he: string[]; en: string[] };
   /** Display names for coded values. */
@@ -18,6 +20,63 @@ export interface ReportColumn {
 }
 
 export type ReportRow = Record<string, unknown>;
+
+// A column the user wrote: a header over empty cells, to fill in once the
+// report is in Excel. Its key is "custom:<header>", kept among the chosen
+// built-in keys. The limits match reportColumns.ts's pickColumns.
+const CUSTOM_PREFIX = 'custom:';
+export const MAX_CUSTOM_COLUMNS = 20;
+export const MAX_CUSTOM_HEADER = 60;
+
+export function isCustomKey(key: string): boolean {
+  return key.startsWith(CUSTOM_PREFIX);
+}
+
+export function customHeader(key: string): string {
+  return key.slice(CUSTOM_PREFIX.length);
+}
+
+const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** What writing `text` as a column gives: the system's own column if it has
+ *  one by that name in either language, otherwise a new custom one. */
+export function columnKeyFor(text: string, columns: ReportColumn[], selected: string[]): string {
+  const header = text.replace(/\s+/g, ' ').trim().slice(0, MAX_CUSTOM_HEADER);
+  const known = columns.find((c) => sameText(c.he, header) || sameText(c.en, header));
+  if (known) return known.key;
+  return selected.find((k) => isCustomKey(k) && sameText(customHeader(k), header)) ?? CUSTOM_PREFIX + header;
+}
+
+/** The columns a report opens with: the chosen built-in ones in the report's
+ *  order, then the custom ones in the order they were added. */
+export function chosenColumns(columns: ReportColumn[], keys: string[]): ReportColumn[] {
+  return [
+    ...columns.filter((c) => keys.includes(c.key)),
+    ...keys.filter(isCustomKey).map((key): ReportColumn => {
+      const header = customHeader(key);
+      return { key, he: header, en: header, type: 'text', group: { he: '', en: '' } };
+    }),
+  ];
+}
+
+/** The columns whose name contains `search`, under their picker headings. */
+export function groupColumns(columns: ReportColumn[], search: string, lang: ReportLang): { title: string; columns: ReportColumn[] }[] {
+  const q = search.trim().toLowerCase();
+  const groups = new Map<string, ReportColumn[]>();
+  for (const c of columns) {
+    if (q && !c.he.toLowerCase().includes(q) && !c.en.toLowerCase().includes(q)) continue;
+    const title = c.group[lang];
+    groups.set(title, [...(groups.get(title) ?? []), c]);
+  }
+  return [...groups].map(([title, cols]) => ({ title, columns: cols }));
+}
+
+/** `?columns=` for the Excel download. A custom header can contain a comma,
+ *  so commas and percent signs are escaped within each key. Only those: the
+ *  URL encodes everything again, and Hebrew headers would get very long. */
+export function columnsParam(keys: string[]): string {
+  return keys.map((key) => key.replace(/[%,]/g, (ch) => encodeURIComponent(ch))).join(',');
+}
 
 /** 'values': keep rows whose value is one of these (see valueKeys).
  *  'range': number/date columns; either end may be '' (open). Dates are
@@ -64,8 +123,8 @@ function labelOf(col: ReportColumn, value: unknown, lang: ReportLang): string {
 
 /** The text shown in a cell. */
 export function cellText(col: ReportColumn, row: ReportRow, lang: ReportLang): string {
+  if (isCustomKey(col.key)) return '';
   const v = rawValue(col, row, lang);
-  if (col.type === 'boolean') return labelOf(col, v, lang);
   if (v == null) return '—';
   if (Array.isArray(v)) return v.length > 0 ? v.map((x) => labelOf(col, x, lang)).join(', ') : '—';
   return labelOf(col, v, lang);
@@ -75,7 +134,6 @@ export function cellText(col: ReportColumn, row: ReportRow, lang: ReportLang): s
  *  Read from the Hebrew source so a filter survives a language switch. */
 function valueKeys(col: ReportColumn, row: ReportRow): string[] {
   const v = rawValue(col, row, 'he');
-  if (col.type === 'boolean') return [String(v === true)];
   if (v == null) return [EMPTY_KEY];
   if (Array.isArray(v)) return v.length > 0 ? v.map(String) : [EMPTY_KEY];
   return [String(v)];
@@ -122,14 +180,11 @@ function matches(col: ReportColumn, row: ReportRow, filter: ColumnFilter): boole
 
 function compare(col: ReportColumn, a: ReportRow, b: ReportRow, sort: ReportSort, lang: ReportLang): number {
   const sign = sort.dir === 'asc' ? 1 : -1;
-  if (col.type === 'boolean') {
-    return sign * (Number(rawValue(col, a, lang) === true) - Number(rawValue(col, b, lang) === true));
-  }
   const va = rawValue(col, a, lang);
   const vb = rawValue(col, b, lang);
   // Empty cells stay last in both directions.
   if (va == null || vb == null) return Number(va == null) - Number(vb == null);
-  if (col.type === 'number') return sign * (Number(va) - Number(vb));
+  if (col.type === 'number' || col.type === 'boolean') return sign * (Number(va) - Number(vb));
   if (col.type === 'date') return sign * dayOf(va).localeCompare(dayOf(vb));
   return sign * cellText(col, a, lang).localeCompare(cellText(col, b, lang), lang, { numeric: true });
 }
@@ -156,6 +211,6 @@ export function visibleRows(
 
 /** Only the fields the given columns read — all an export needs to send. */
 export function exportRow(row: ReportRow, columns: ReportColumn[]): ReportRow {
-  const fields = columns.flatMap((c) => (c.sources ? [...c.sources.he, ...c.sources.en] : [c.key]));
+  const fields = columns.filter((c) => !isCustomKey(c.key)).flatMap((c) => (c.sources ? [...c.sources.he, ...c.sources.en] : [c.key]));
   return Object.fromEntries(fields.map((f) => [f, row[f] ?? null]));
 }

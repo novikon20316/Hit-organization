@@ -36,7 +36,7 @@ import { downloadReportExport } from './downloadExport';
 import { ReportColumnPicker } from './ReportColumnPicker';
 import { ReportFiltersBar } from './ReportFiltersBar';
 import { ReportView, type OpenReport } from './ReportView';
-import type { ReportRow } from './reportTable';
+import { chosenColumns, type ReportRow } from './reportTable';
 import { useSavedPreferences } from './useSavedPreferences';
 
 interface ProjectOption {
@@ -169,12 +169,10 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     });
   };
 
-  const chosenColumns = () => layout?.columns.filter((c) => columnKeys.includes(c.key)) ?? [];
-
   const handleShowReport = async () => {
-    if (!activeReport || !filters || selectedIds.size === 0 || columnKeys.length === 0) return;
+    if (!activeReport || !layout || !filters || selectedIds.size === 0 || columnKeys.length === 0) return;
     const def = REPORTS.find((r) => r.key === activeReport)!;
-    const columns = chosenColumns();
+    const columns = chosenColumns(layout.columns, columnKeys);
     setCreating(true);
     setError('');
     flushPreferences();
@@ -318,6 +316,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
             {lang === 'he' ? `3. בחר/י עמודות לדוח (${columnKeys.length} נבחרו)` : `3. Pick the report's columns (${columnKeys.length} selected)`}
           </p>
           <ReportColumnPicker
+            key={activeReport}
             lang={lang}
             columns={layout.columns}
             selected={columnKeys}

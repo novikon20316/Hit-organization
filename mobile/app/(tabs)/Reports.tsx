@@ -25,6 +25,8 @@ import {
   fetchReport, fetchReportProjects, fetchReportSetup, exportReport, NO_FILTERS,
   type ReportFilterValues, type ReportPreferences, type ReportProject, type ReportSetup, type ReportType,
 } from '../../src/api/reports';
+import ReportColumnPicker from '../../components/reports/ReportColumnPicker';
+import { chosenColumns } from '../../components/reports/reportTable';
 import ReportView, { type OpenReport } from '../../components/reports/ReportView';
 import { useSavedPreferences } from '../../components/reports/useSavedPreferences';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
@@ -327,7 +329,7 @@ export default function Reports() {
       setOpenReport({
         type: def.key,
         title: { he: def.he, en: def.en },
-        columns: layout.columns.filter((c) => columnKeys.includes(c.key)),
+        columns: chosenColumns(layout.columns, columnKeys),
         rows: Array.isArray(data) ? data : data.students ?? [],
         threshold: data.threshold,
       });
@@ -543,41 +545,14 @@ export default function Reports() {
             <Text style={{ fontSize: 13, fontWeight: '700', color: '#111' }}>
               {lang === 'he' ? `3. בחר/י עמודות לדוח (${columnKeys.length} נבחרו)` : `3. Pick the report's columns (${columnKeys.length} selected)`}
             </Text>
-            <View style={{ flexDirection: 'row', gap: 16, marginVertical: 8 }}>
-              <Pressable onPress={() => setColumns(layout.columns.map((c) => c.key))} accessibilityRole="button" hitSlop={8}>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: '#2E86FF' }}>{lang === 'he' ? 'בחר/י הכול' : 'Select all'}</Text>
-              </Pressable>
-              <Pressable onPress={() => setColumns(layout.defaults)} accessibilityRole="button" hitSlop={8}>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: '#2E86FF' }}>{lang === 'he' ? 'ברירת מחדל' : 'Default columns'}</Text>
-              </Pressable>
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {layout.columns.map((c) => {
-                const checked = columnKeys.includes(c.key);
-                return (
-                  <Pressable
-                    key={c.key}
-                    onPress={() => setColumns(checked ? columnKeys.filter((k) => k !== c.key) : [...columnKeys, c.key])}
-                    style={{
-                      borderWidth: 1.5, borderColor: checked ? '#2E86FF' : '#D0DEFF',
-                      backgroundColor: checked ? '#EAF2FF' : '#fff',
-                      borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8,
-                    }}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked }}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: checked ? '#2E86FF' : '#445' }}>
-                      {checked ? '✓ ' : ''}{c[lang]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {columnKeys.length === 0 && (
-              <Text style={{ fontSize: 12, color: '#DC2626', marginTop: 8 }} accessibilityRole="alert">
-                {lang === 'he' ? 'יש לבחור לפחות עמודה אחת' : 'Choose at least one column'}
-              </Text>
-            )}
+            <ReportColumnPicker
+              key={activeReport}
+              lang={lang}
+              columns={layout.columns}
+              selected={columnKeys}
+              defaults={layout.defaults}
+              onChange={setColumns}
+            />
           </View>
         )}
 

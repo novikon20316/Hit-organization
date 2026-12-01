@@ -9,7 +9,7 @@ import { useFocusEffect } from 'expo-router';
 import { exportReportView, type ReportType } from '../../src/api/reports';
 import ColumnFilterModal from './ColumnFilterModal';
 import {
-  cellText, visibleRows,
+  cellText, isCustomKey, visibleRows,
   type ColumnFilters, type ReportColumn, type ReportLang, type ReportRow, type ReportSort,
 } from './reportTable';
 
@@ -52,6 +52,8 @@ export default function ReportView({ lang, report, onBack }: Props) {
   const textAlign = isRtl ? 'right' : 'left';
   const row = isRtl ? 'row-reverse' : 'row';
   const { columns, rows, threshold } = report;
+  // A custom column's cells are all empty: nothing to filter or sort.
+  const dataColumns = columns.filter((c) => !isCustomKey(c.key));
 
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<ColumnFilters>({});
@@ -130,7 +132,7 @@ export default function ReportView({ lang, report, onBack }: Props) {
 
           <Text style={sectionLabel}>{isRtl ? 'סינון לפי עמודה' : 'Filter by column'}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {columns.map((c) => (
+            {dataColumns.map((c) => (
               <Chip
                 key={c.key}
                 label={c[lang]}
@@ -143,7 +145,7 @@ export default function ReportView({ lang, report, onBack }: Props) {
 
           <Text style={sectionLabel}>{isRtl ? 'מיון לפי עמודה' : 'Sort by column'}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {columns.map((c) => {
+            {dataColumns.map((c) => {
               const dir = sort?.key === c.key ? sort.dir : null;
               const dirText = dir === 'asc' ? (isRtl ? ', סדר עולה' : ', ascending') : dir === 'desc' ? (isRtl ? ', סדר יורד' : ', descending') : '';
               return (

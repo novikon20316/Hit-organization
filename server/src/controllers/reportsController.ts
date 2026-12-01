@@ -23,7 +23,7 @@ import {
   gradeExportReport,
   projectListReport,
 } from '../services/reports.js';
-import { buildReportWorkbook, pickColumns, reportLayoutsFor } from '../services/reportColumns.js';
+import { buildReportWorkbook, parseColumnsParam, pickColumns, reportLayoutsFor } from '../services/reportColumns.js';
 import { getReportPreferences, readReportPreferences, saveReportPreferences } from '../services/reportPreferences.js';
 import { effectiveFacultyIds, type RoleFacultyField } from '../services/scopeAuthorization.js';
 import { L } from '../utils/localize.js';
@@ -312,7 +312,7 @@ export const exportReport = async (req: AuthenticatedRequest, res: Response) => 
     // The user's own column pick. App versions from before the column picker
     // don't send one and keep getting the fixed-column file below.
     if (typeof req.query.columns === 'string') {
-      const columns = pickColumns(reportType, req.query.columns.split(','));
+      const columns = pickColumns(reportType, parseColumnsParam(req.query.columns));
       if (columns.length === 0) {
         return res.status(400).json({ message: L(req, 'Choose at least one column.', 'יש לבחור לפחות עמודה אחת.') });
       }

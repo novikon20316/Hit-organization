@@ -4,9 +4,15 @@
 // GET /api/reports/setup (column picker + on-screen table) and the Excel
 // export below formats from it, so the picker, the table and the file can't
 // drift apart.
+//
+// A user can also write a column of their own: a header over empty cells, to
+// fill in once the report is in Excel. It travels as the key
+// "custom:<header>" among the built-in ones, so it's saved and exported with
+// them.
 
 import ExcelJS from 'exceljs';
 import type { Lang } from '../middleware/language.js';
+import { DETAILED_MILESTONE_TYPES } from './reportDetails.js';
 
 export type ReportColumnType = 'text' | 'number' | 'date' | 'boolean' | 'list';
 
@@ -15,12 +21,25 @@ export interface ReportColumn {
   he: string;
   en: string;
   type: ReportColumnType;
+  /** Heading it's listed under in the column picker. */
+  group: { he: string; en: string };
   /** Row fields holding this column's value, first non-empty one wins.
    *  Omitted = the row field named `key`, in both languages. */
   sources?: { he: string[]; en: string[] };
   /** Display names for coded values; an unlisted value shows as it is. */
   labels?: Record<string, { he: string; en: string }>;
 }
+
+const GROUP = {
+  student: { he: 'סטודנט/ית', en: 'Student' },
+  project: { he: 'פרויקט/תזה', en: 'Project/Thesis' },
+  staff: { he: 'מנחים', en: 'Advisors' },
+  progress: { he: 'התקדמות', en: 'Progress' },
+  defense: { he: 'הגנה ובוחנים', en: 'Defense and Examiners' },
+  grades: { he: 'ציונים', en: 'Grades' },
+  report: { he: 'נתוני הדוח', en: 'Report Data' },
+  custom: { he: 'עמודות שהוספתי', en: 'My Columns' },
+};
 
 const DEGREE = {
   bachelors: { he: 'תואר ראשון', en: 'Bachelor’s' },
@@ -54,38 +73,130 @@ const MAJOR = {
   data_science: { he: 'מדעי הנתונים', en: 'Data Science' },
 };
 
-// Every report with one row per student (EngagementRecord) offers these.
+const SPECIALIZATION = {
+  energy_power_systems: { he: 'תחום אנרגיה ומערכות הספק', en: 'Energy and Power Systems' },
+  electro_optics: { he: 'תחום אלקטרואופטיקה', en: 'Electro-Optics' },
+  electro_optics_image_processing: { he: 'תחום אלקטרואופטיקה ועיבוד תמונה', en: 'Electro-Optics and Image Processing' },
+  bioengineering: { he: 'תחום ביו הנדסה', en: 'Bioengineering' },
+  communication_engineering: { he: 'תחום הנדסת תקשורת', en: 'Communication Engineering' },
+  micro_nano_electronics: { he: 'תחום מיקרו וננו אלקטרוניקה', en: 'Micro and Nano Electronics' },
+};
+// Same wording as the administrative coordinator's student page.
+const MILESTONE_STATUS = {
+  pending: { he: 'טרם הוגש', en: 'Not submitted yet' },
+  submitted: { he: 'הוגש, בבדיקה', en: 'Submitted, under review' },
+  rejected: { he: 'נדחה', en: 'Rejected' },
+  supervisor_graded: { he: 'צוין ע"י מנחה', en: 'Graded by supervisor' },
+  graded: { he: 'צוין', en: 'Graded' },
+  coordinator_approved: { he: 'אושר', en: 'Approved' },
+  examiners_assigned: { he: 'בוחנים שובצו', en: 'Examiners assigned' },
+  examiner_graded: { he: 'צוין ע"י בוחן', en: 'Graded by examiner' },
+  both_examiners_graded: { he: 'שני הבוחנים ציינו', en: 'Both examiners graded' },
+  awaiting_defense_date: { he: 'ממתין למועד הגנה', en: 'Awaiting defense date' },
+  date_conflict: { he: 'התנגשות מועדים', en: 'Date conflict' },
+  defense_date_set: { he: 'מועד הגנה נקבע', en: 'Defense date set' },
+  scheduled: { he: 'מתוזמן', en: 'Scheduled' },
+  seminar_awaiting_date: { he: 'ממתין למועד סמינר', en: 'Awaiting seminar date' },
+  seminar_scheduled: { he: 'מועד סמינר נקבע', en: 'Seminar date set' },
+  completed: { he: 'הושלם', en: 'Completed' },
+};
+const DEFENSE_MODE = {
+  in_person: { he: 'פרונטלי', en: 'In person' },
+  zoom: { he: 'זום', en: 'Zoom' },
+  hybrid: { he: 'היברידי', en: 'Hybrid' },
+};
+const MILESTONE_NAME: Record<typeof DETAILED_MILESTONE_TYPES[number], { he: string; en: string }> = {
+  research_proposal: { he: 'הצעת מחקר', en: 'Research Proposal' },
+  progress_report: { he: 'דו"ח התקדמות', en: 'Progress Report' },
+  final_report: { he: 'דו"ח מסכם', en: 'Final Report' },
+  poster: { he: 'פוסטר', en: 'Poster' },
+};
+
+/** One milestone type's own columns, under its own heading. */
+function milestoneColumns(type: typeof DETAILED_MILESTONE_TYPES[number]): ReportColumn[] {
+  const group = MILESTONE_NAME[type];
+  const column = (field: string, he: string, en: string, columnType: ReportColumnType): ReportColumn => ({
+    key: `${type}_${field}`, he: `${group.he} – ${he}`, en: `${group.en} – ${en}`, type: columnType, group,
+  });
+  return [
+    { ...column('status', 'סטטוס', 'Status', 'text'), labels: MILESTONE_STATUS },
+    column('due', 'תאריך יעד', 'Due Date', 'date'),
+    column('submitted', 'תאריך הגשה', 'Submitted', 'date'),
+    column('approved', 'תאריך אישור', 'Approved', 'date'),
+    column('grade', 'ציון', 'Grade', 'number'),
+  ];
+}
+
+// Every report with one row per student (EngagementRecord) offers these. The
+// order here is the order in the table and the file.
 const ENGAGEMENT_COLUMNS: ReportColumn[] = [
-  { key: 'studentName', he: 'סטודנט', en: 'Student', type: 'text' },
-  { key: 'studentIdNumber', he: 'ת.ז.', en: 'ID', type: 'text' },
+  { key: 'studentName', he: 'סטודנט', en: 'Student', type: 'text', group: GROUP.student },
+  { key: 'studentIdNumber', he: 'ת.ז.', en: 'ID', type: 'text', group: GROUP.student },
+  { key: 'studentEmail', he: 'אימייל סטודנט', en: 'Student Email', type: 'text', group: GROUP.student },
   {
-    key: 'project', he: 'פרויקט/תזה', en: 'Project/Thesis', type: 'text',
+    key: 'project', he: 'פרויקט/תזה', en: 'Project/Thesis', type: 'text', group: GROUP.project,
     sources: { he: ['projectTitleHe', 'projectTitleEn'], en: ['projectTitleEn', 'projectTitleHe'] },
   },
+  { key: 'recordNumber', he: 'מספר רישום', en: 'Record Number', type: 'text', group: GROUP.project },
   {
-    key: 'faculty', he: 'פקולטה', en: 'Faculty', type: 'text',
+    key: 'faculty', he: 'פקולטה', en: 'Faculty', type: 'text', group: GROUP.student,
     sources: { he: ['facultyNameHe'], en: ['facultyNameEn'] },
   },
-  { key: 'degreeType', he: 'תואר', en: 'Degree', type: 'text', labels: DEGREE },
-  { key: 'projectType', he: 'מסלול', en: 'Track', type: 'text', labels: TRACK },
-  { key: 'major', he: 'חוג', en: 'Major', type: 'text', labels: MAJOR },
-  { key: 'yearOfStudy', he: 'שנת לימודים', en: 'Year of Study', type: 'number' },
-  { key: 'advisorName', he: 'מנחה', en: 'Advisor', type: 'text' },
-  { key: 'secondaryAdvisorName', he: 'מנחה משנה', en: 'Secondary Advisor', type: 'text' },
-  { key: 'startYear', he: 'שנת התחלה', en: 'Start Year', type: 'number' },
-  { key: 'startYearHebrew', he: 'שנת התחלה (עברית)', en: 'Start Year (Hebrew)', type: 'text' },
-  { key: 'projectStatus', he: 'סטטוס', en: 'Status', type: 'text', labels: STATUS },
+  { key: 'degreeType', he: 'תואר', en: 'Degree', type: 'text', group: GROUP.student, labels: DEGREE },
+  { key: 'projectType', he: 'מסלול', en: 'Track', type: 'text', group: GROUP.project, labels: TRACK },
+  { key: 'major', he: 'חוג', en: 'Major', type: 'text', group: GROUP.student, labels: MAJOR },
+  { key: 'specialization', he: 'מגמה', en: 'Specialization', type: 'text', group: GROUP.student, labels: SPECIALIZATION },
+  { key: 'yearOfStudy', he: 'שנת לימודים', en: 'Year of Study', type: 'number', group: GROUP.student },
+  { key: 'accumulatedCredits', he: 'נקודות זכות שנצברו', en: 'Accumulated Credits', type: 'number', group: GROUP.student },
+  { key: 'advisorName', he: 'מנחה', en: 'Advisor', type: 'text', group: GROUP.staff },
+  { key: 'advisorEmail', he: 'אימייל מנחה', en: 'Advisor Email', type: 'text', group: GROUP.staff },
+  { key: 'secondaryAdvisorName', he: 'מנחה משנה', en: 'Secondary Advisor', type: 'text', group: GROUP.staff },
+  { key: 'secondaryAdvisorEmail', he: 'אימייל מנחה משנה', en: 'Secondary Advisor Email', type: 'text', group: GROUP.staff },
+  { key: 'startYear', he: 'שנת התחלה', en: 'Start Year', type: 'number', group: GROUP.student },
+  { key: 'startYearHebrew', he: 'שנת התחלה (עברית)', en: 'Start Year (Hebrew)', type: 'text', group: GROUP.student },
+  { key: 'teammates', he: 'שותפים לפרויקט', en: 'Teammates', type: 'list', group: GROUP.project },
+  { key: 'teamSize', he: 'מספר סטודנטים בפרויקט', en: 'Students on Project', type: 'number', group: GROUP.project },
+  { key: 'projectStartDate', he: 'תאריך תחילת פרויקט', en: 'Project Start', type: 'date', group: GROUP.project },
+  { key: 'projectCompletedAt', he: 'תאריך סגירת פרויקט', en: 'Project Closed', type: 'date', group: GROUP.project },
+  { key: 'projectStatus', he: 'סטטוס', en: 'Status', type: 'text', group: GROUP.project, labels: STATUS },
   {
-    key: 'milestone', he: 'אבן דרך נוכחית', en: 'Current Milestone', type: 'text',
+    key: 'milestone', he: 'אבן דרך נוכחית', en: 'Current Milestone', type: 'text', group: GROUP.progress,
     sources: {
       he: ['currentMilestoneNameHe', 'currentMilestoneNameEn', 'currentMilestoneType'],
       en: ['currentMilestoneNameEn', 'currentMilestoneNameHe', 'currentMilestoneType'],
     },
   },
-  { key: 'daysInStage', he: 'ימים בשלב', en: 'Days in Stage', type: 'number' },
-  { key: 'isOverdue', he: 'חריגה', en: 'Overdue', type: 'boolean' },
-  { key: 'isStuck', he: 'תקוע', en: 'Stuck', type: 'boolean' },
-  { key: 'finalGrade', he: 'ציון סופי', en: 'Final Grade', type: 'number' },
+  { key: 'currentStatus', he: 'סטטוס אבן הדרך הנוכחית', en: 'Current Milestone Status', type: 'text', group: GROUP.progress, labels: MILESTONE_STATUS },
+  { key: 'currentDueDate', he: 'תאריך יעד נוכחי', en: 'Current Due Date', type: 'date', group: GROUP.progress },
+  { key: 'daysUntilDue', he: 'ימים עד תאריך היעד', en: 'Days Until Due', type: 'number', group: GROUP.progress },
+  { key: 'daysInStage', he: 'ימים בשלב', en: 'Days in Stage', type: 'number', group: GROUP.progress },
+  { key: 'isOverdue', he: 'חריגה', en: 'Overdue', type: 'boolean', group: GROUP.progress },
+  { key: 'isStuck', he: 'תקוע', en: 'Stuck', type: 'boolean', group: GROUP.progress },
+  { key: 'milestonesDone', he: 'אבני דרך שהושלמו', en: 'Milestones Done', type: 'number', group: GROUP.progress },
+  { key: 'milestonesTotal', he: 'סך אבני הדרך', en: 'Total Milestones', type: 'number', group: GROUP.progress },
+  { key: 'progressPercent', he: 'אחוז התקדמות', en: 'Progress (%)', type: 'number', group: GROUP.progress },
+  { key: 'lastSubmittedAt', he: 'הגשה אחרונה', en: 'Last Submission', type: 'date', group: GROUP.progress },
+  { key: 'timesReturned', he: 'מספר החזרות לתיקון', en: 'Times Returned', type: 'number', group: GROUP.progress },
+  {
+    key: 'allMilestones', he: 'כל אבני הדרך', en: 'All Milestones', type: 'list', group: GROUP.progress,
+    sources: { he: ['allMilestonesHe'], en: ['allMilestonesEn'] },
+  },
+  ...DETAILED_MILESTONE_TYPES.flatMap(milestoneColumns),
+  { key: 'defenseStatus', he: 'סטטוס הגנה', en: 'Defense Status', type: 'text', group: GROUP.defense, labels: MILESTONE_STATUS },
+  { key: 'defenseDate', he: 'תאריך הגנה', en: 'Defense Date', type: 'date', group: GROUP.defense },
+  { key: 'defenseTime', he: 'שעת הגנה', en: 'Defense Time', type: 'text', group: GROUP.defense },
+  { key: 'defenseMode', he: 'אופן ההגנה', en: 'Defense Format', type: 'text', group: GROUP.defense, labels: DEFENSE_MODE },
+  { key: 'defenseBuilding', he: 'בניין', en: 'Building', type: 'text', group: GROUP.defense },
+  { key: 'defenseRoom', he: 'חדר', en: 'Room', type: 'text', group: GROUP.defense },
+  { key: 'examinerNames', he: 'בוחנים', en: 'Examiners', type: 'list', group: GROUP.defense },
+  { key: 'finalGrade', he: 'ציון סופי', en: 'Final Grade', type: 'number', group: GROUP.grades },
+  { key: 'gradeApproved', he: 'הציון הסופי אושר', en: 'Final Grade Approved', type: 'boolean', group: GROUP.grades },
+  { key: 'gradeApprovedAt', he: 'תאריך אישור הציון', en: 'Grade Approved On', type: 'date', group: GROUP.grades },
+  { key: 'medianGrade', he: 'חציון ציונים', en: 'Median Grade', type: 'number', group: GROUP.grades },
+  {
+    key: 'allGrades', he: 'כל הציונים', en: 'All Grades', type: 'list', group: GROUP.grades,
+    sources: { he: ['allGradesHe'], en: ['allGradesEn'] },
+  },
 ];
 
 interface ReportLayout {
@@ -114,22 +225,22 @@ const LAYOUTS: Record<string, ReportLayout> = {
   },
   'examiner-tracking': {
     columns: [
-      { key: 'examinerName', he: 'בוחן', en: 'Examiner', type: 'text' },
+      { key: 'examinerName', he: 'בוחן', en: 'Examiner', type: 'text', group: GROUP.report },
       {
-        key: 'examinerType', he: 'סוג', en: 'Type', type: 'text',
+        key: 'examinerType', he: 'סוג', en: 'Type', type: 'text', group: GROUP.report,
         labels: { internal: { he: 'פנימי', en: 'Internal' }, external: { he: 'חיצוני', en: 'External' } },
       },
-      { key: 'studentName', he: 'סטודנט', en: 'Student', type: 'text' },
+      ...ENGAGEMENT_COLUMNS.filter((c) => c.key === 'studentName'),
       {
-        key: 'project', he: 'פרויקט/תזה', en: 'Project/Thesis', type: 'text',
+        key: 'project', he: 'פרויקט/תזה', en: 'Project/Thesis', type: 'text', group: GROUP.project,
         sources: { he: ['projectTitle'], en: ['projectTitle'] },
       },
-      { key: 'invitedAt', he: 'תאריך הזמנה', en: 'Invited', type: 'date' },
-      { key: 'acceptedAt', he: 'תאריך אישור', en: 'Accepted', type: 'date' },
-      { key: 'submittedAt', he: 'תאריך הגשה', en: 'Submitted', type: 'date' },
-      { key: 'daysElapsed', he: 'ימים שחלפו', en: 'Days Elapsed', type: 'number' },
+      { key: 'invitedAt', he: 'תאריך הזמנה', en: 'Invited', type: 'date', group: GROUP.report },
+      { key: 'acceptedAt', he: 'תאריך אישור', en: 'Accepted', type: 'date', group: GROUP.report },
+      { key: 'submittedAt', he: 'תאריך הגשה', en: 'Submitted', type: 'date', group: GROUP.report },
+      { key: 'daysElapsed', he: 'ימים שחלפו', en: 'Days Elapsed', type: 'number', group: GROUP.report },
       {
-        key: 'opinionStatus', he: 'סטטוס חוו"ד', en: 'Opinion Status', type: 'text',
+        key: 'opinionStatus', he: 'סטטוס חוו"ד', en: 'Opinion Status', type: 'text', group: GROUP.report,
         labels: {
           pending: { he: 'ממתין', en: 'Pending' },
           accepted: { he: 'התקבל', en: 'Accepted' },
@@ -138,13 +249,14 @@ const LAYOUTS: Record<string, ReportLayout> = {
         },
       },
       {
-        key: 'exceptionLevel', he: 'רמת חריגה', en: 'Exception', type: 'text',
+        key: 'exceptionLevel', he: 'רמת חריגה', en: 'Exception', type: 'text', group: GROUP.report,
         labels: {
           none: { he: 'ללא', en: 'None' },
           warning: { he: 'אזהרה', en: 'Warning' },
           overdue: { he: 'חריגה', en: 'Overdue' },
         },
       },
+      ...ENGAGEMENT_COLUMNS.filter((c) => c.key !== 'studentName' && c.key !== 'project'),
     ],
     defaults: ['examinerName', 'examinerType', 'studentName', 'daysElapsed', 'opinionStatus', 'exceptionLevel'],
   },
@@ -152,7 +264,7 @@ const LAYOUTS: Record<string, ReportLayout> = {
     columns: [
       ...ENGAGEMENT_COLUMNS,
       {
-        key: 'missing', he: 'חסר', en: 'Missing', type: 'list',
+        key: 'missing', he: 'חסר', en: 'Missing', type: 'list', group: GROUP.report,
         labels: {
           final_grade: { he: 'ציון סופי', en: 'Final grade' },
           grade_approval: { he: 'אישור ציון', en: 'Grade approval' },
@@ -170,28 +282,37 @@ const LAYOUTS: Record<string, ReportLayout> = {
   'statute-exceedance': {
     columns: [
       ...ENGAGEMENT_COLUMNS,
-      { key: 'programStartDate', he: 'תחילת לימודים', en: 'Program Start', type: 'date' },
-      { key: 'expectedCompletionDate', he: 'תאריך סיום צפוי', en: 'Expected Completion', type: 'date' },
-      { key: 'yearsOverdue', he: 'שנות חריגה', en: 'Years Overdue', type: 'number' },
+      { key: 'programStartDate', he: 'תחילת לימודים', en: 'Program Start', type: 'date', group: GROUP.report },
+      { key: 'expectedCompletionDate', he: 'תאריך סיום צפוי', en: 'Expected Completion', type: 'date', group: GROUP.report },
+      { key: 'yearsOverdue', he: 'שנות חריגה', en: 'Years Overdue', type: 'number', group: GROUP.report },
     ],
     defaults: ['studentName', 'advisorName', 'expectedCompletionDate', 'yearsOverdue'],
   },
   load: {
     columns: [
-      { key: 'personName', he: 'שם', en: 'Name', type: 'text' },
+      { key: 'personName', he: 'שם', en: 'Name', type: 'text', group: GROUP.report },
+      { key: 'email', he: 'אימייל', en: 'Email', type: 'text', group: GROUP.report },
       {
-        key: 'role', he: 'תפקיד', en: 'Role', type: 'text',
+        key: 'role', he: 'תפקיד', en: 'Role', type: 'text', group: GROUP.report,
         labels: { advisor: { he: 'מנחה', en: 'Advisor' }, examiner: { he: 'בוחן', en: 'Examiner' } },
       },
-      { key: 'activeCount', he: 'פעילים', en: 'Active', type: 'number' },
-      { key: 'pendingReviewCount', he: 'ממתינים', en: 'Pending', type: 'number' },
+      { key: 'activeCount', he: 'פעילים', en: 'Active', type: 'number', group: GROUP.report },
+      { key: 'pendingReviewCount', he: 'ממתינים', en: 'Pending', type: 'number', group: GROUP.report },
+      { key: 'studentCount', he: 'מספר סטודנטים', en: 'Students', type: 'number', group: GROUP.report },
+      { key: 'projectCount', he: 'מספר פרויקטים ותזות', en: 'Projects and Theses', type: 'number', group: GROUP.report },
+      { key: 'bachelorsCount', he: 'סטודנטים בתואר ראשון', en: 'Bachelor’s Students', type: 'number', group: GROUP.report },
+      { key: 'mastersCount', he: 'סטודנטים בתואר שני', en: 'Master’s Students', type: 'number', group: GROUP.report },
+      { key: 'thesisCount', he: 'סטודנטים בתזה', en: 'Thesis Students', type: 'number', group: GROUP.report },
+      { key: 'finalProjectCount', he: 'סטודנטים בפרויקט', en: 'Project Students', type: 'number', group: GROUP.report },
+      { key: 'overdueCount', he: 'סטודנטים בחריגה', en: 'Overdue Students', type: 'number', group: GROUP.report },
+      { key: 'stuckCount', he: 'סטודנטים תקועים', en: 'Stuck Students', type: 'number', group: GROUP.report },
     ],
     defaults: ['personName', 'role', 'activeCount', 'pendingReviewCount'],
   },
   repository: {
     columns: [
       ...relabeled({ project: { he: 'כותרת', en: 'Title' } }),
-      { key: 'completedAt', he: 'תאריך סיום', en: 'Completed', type: 'date' },
+      { key: 'completedAt', he: 'תאריך סיום', en: 'Completed', type: 'date', group: GROUP.report },
     ],
     defaults: ['project', 'studentName', 'advisorName', 'finalGrade'],
   },
@@ -226,11 +347,38 @@ export function reportLayoutsFor(role: string): Record<string, ReportLayout> {
   );
 }
 
-/** The report's known columns among `keys`, in the report's own order —
- *  unknown keys (e.g. a column removed since it was saved) are dropped. */
+const CUSTOM_PREFIX = 'custom:';
+const MAX_CUSTOM_COLUMNS = 20;
+const MAX_CUSTOM_HEADER = 60;
+
+/** The report's columns among `keys`: its own ones in the report's order
+ *  (an unknown key, e.g. a column removed since it was saved, is dropped),
+ *  then the user's written ones in the order they were added. */
 export function pickColumns(reportType: string, keys: unknown): ReportColumn[] {
-  if (!Array.isArray(keys)) return [];
-  return (LAYOUTS[reportType]?.columns ?? []).filter((c) => keys.includes(c.key));
+  const builtIn = Object.prototype.hasOwnProperty.call(LAYOUTS, reportType) ? LAYOUTS[reportType]!.columns : null;
+  if (!builtIn || !Array.isArray(keys)) return [];
+  const headers = keys
+    .filter((k): k is string => typeof k === 'string' && k.startsWith(CUSTOM_PREFIX))
+    .map((k) => k.slice(CUSTOM_PREFIX.length).replace(/\s+/g, ' ').trim().slice(0, MAX_CUSTOM_HEADER))
+    .filter(Boolean);
+  return [
+    ...builtIn.filter((c) => keys.includes(c.key)),
+    ...[...new Set(headers)].slice(0, MAX_CUSTOM_COLUMNS).map((header): ReportColumn => ({
+      key: CUSTOM_PREFIX + header, he: header, en: header, type: 'text', group: GROUP.custom,
+    })),
+  ];
+}
+
+/** `?columns=` → keys. Commas and percent signs are escaped within each key,
+ *  since a written header can contain a comma. */
+export function parseColumnsParam(param: string): string[] {
+  return param.split(',').map((key) => {
+    try {
+      return decodeURIComponent(key);
+    } catch {
+      return key;
+    }
+  });
 }
 
 // ─── Excel ───────────────────────────────────────────────────────────────────
@@ -249,8 +397,8 @@ const ISRAEL_DATE = new Intl.DateTimeFormat('en-CA', {
 
 function excelValue(col: ReportColumn, row: Record<string, unknown>, lang: Lang): string | number | Date | null {
   const v = rawValue(col, row, lang);
+  if (v == null) return null; // unknown, including for yes/no columns
   if (col.type === 'boolean') return v === true ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No');
-  if (v == null) return null;
   if (col.type === 'number') return typeof v === 'number' ? v : String(v);
   if (col.type === 'date') {
     const d = new Date(String(v));

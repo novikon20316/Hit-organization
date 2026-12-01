@@ -3,7 +3,7 @@
 // columns, in the language on screen.
 
 import { downloadAuthenticatedFile } from '@/lib/apiClient';
-import { exportRow, type ReportColumn, type ReportLang, type ReportRow } from './reportTable';
+import { columnsParam, exportRow, type ReportColumn, type ReportLang, type ReportRow } from './reportTable';
 
 /** Every project matching the filters, whether or not it's checked. */
 export function downloadReportExport(
@@ -15,7 +15,7 @@ export function downloadReportExport(
   return downloadAuthenticatedFile(
     `/api/reports/${reportType}/export`,
     `${reportType}.xlsx`,
-    { ...filters, columns: columnKeys.join(','), lang },
+    { ...filters, columns: columnsParam(columnKeys), lang },
   );
 }
 

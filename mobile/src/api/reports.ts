@@ -9,7 +9,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { apiClient, getApiBaseUrl } from './apiClient';
 import { auth } from '../firebase/firebase';
-import { exportRow, type ReportColumn, type ReportLang, type ReportRow } from '../../components/reports/reportTable';
+import { columnsParam, exportRow, type ReportColumn, type ReportLang, type ReportRow } from '../../components/reports/reportTable';
 
 export type ReportType =
   | 'full-status' | 'no-advisor' | 'proposal-delay' | 'examiner-tracking'
@@ -75,7 +75,7 @@ export interface ReportProject {
   startYearHebrew: string | null;
 }
 
-function buildQuery(filters: ReportFilters & { columns?: string[]; lang?: ReportLang }): string {
+function buildQuery(filters: ReportFilters & { columns?: string; lang?: ReportLang }): string {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)) params.set(k, String(v));
@@ -125,7 +125,7 @@ export async function exportReport(
 
   const destUri = `${FileSystem.cacheDirectory}${reportType}.xlsx`;
   const result = await FileSystem.downloadAsync(
-    `${getApiBaseUrl()}/api/reports/${reportType}/export${buildQuery({ ...filters, columns, lang })}`,
+    `${getApiBaseUrl()}/api/reports/${reportType}/export${buildQuery({ ...filters, columns: columnsParam(columns), lang })}`,
     destUri,
     { headers: { Authorization: `Bearer ${token}` } }
   );

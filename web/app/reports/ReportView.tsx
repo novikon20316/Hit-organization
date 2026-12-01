@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { ColumnFilterDialog } from './ColumnFilterDialog';
 import { downloadReportView } from './downloadExport';
 import {
-  cellText, visibleRows,
+  cellText, isCustomKey, visibleRows,
   type ColumnFilters, type ReportColumn, type ReportLang, type ReportRow, type ReportSort,
 } from './reportTable';
 import type { ReportDef } from './types';
@@ -137,6 +137,14 @@ export function ReportView({ lang, report, onBack }: ReportViewProps) {
               <thead className="sticky top-0 z-10">
                 <tr className="bg-paper">
                   {columns.map((c) => {
+                    // Its cells are all empty, so there's nothing to sort or filter.
+                    if (isCustomKey(c.key)) {
+                      return (
+                        <th key={c.key} scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">
+                          {c[lang]}
+                        </th>
+                      );
+                    }
                     const dir = sort?.key === c.key ? sort.dir : null;
                     const filtered = !!filters[c.key];
                     return (
