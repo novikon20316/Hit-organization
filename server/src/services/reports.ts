@@ -58,6 +58,7 @@ export interface EngagementRecord {
   major: string;
   yearOfStudy: number | null;
   startYear: number | null;
+  startYearHebrew: string | null;
   advisorId: string;
   advisorName: string;
   secondaryAdvisorId: string | null;
@@ -75,6 +76,15 @@ export interface EngagementRecord {
   isOverdue: boolean;
   isStuck: boolean;
   isClosed: boolean;
+  finalGrade: number | null;
+}
+
+/** A milestone timestamp as an ISO string — some are Firestore Timestamps,
+ *  some already ISO strings. */
+function toIso(v: unknown): string | null {
+  if (!v) return null;
+  const d = (v as { toDate?: () => Date }).toDate?.() ?? new Date(v as string);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 const CLOSED_STATUSES = new Set(['completed', 'withdrawn', 'admin_closed']);
@@ -152,6 +162,7 @@ export async function gatherEngagements(filters: ReportFilters = {}): Promise<En
     const isClosed = CLOSED_STATUSES.has(project.status);
     const projectMilestones = milestonesByProject[project.id] ?? [];
     const progress = computeMilestoneProgress(projectMilestones);
+    const finalGrade = projectMilestones.find((m) => m.type === 'defense')?.finalGrade ?? null;
     const fname = facultyName(project.facultyId ?? '');
     const advisor = project.supervisorId ? usersById[project.supervisorId] : undefined;
     const secondaryAdvisor = project.secondarySupervisorId ? usersById[project.secondarySupervisorId] : undefined;
@@ -185,6 +196,7 @@ export async function gatherEngagements(filters: ReportFilters = {}): Promise<En
         major: student?.major ?? '',
         yearOfStudy: student?.yearOfStudy ?? null,
         startYear,
+        startYearHebrew: startYear != null ? academicYearToHebrew(String(startYear)) : null,
         advisorId: project.supervisorId ?? '',
         advisorName: advisor?.displayName ?? (project.supervisorId ? 'Unknown' : 'Unassigned'),
         secondaryAdvisorId: project.secondarySupervisorId ?? null,
@@ -202,6 +214,7 @@ export async function gatherEngagements(filters: ReportFilters = {}): Promise<En
         isOverdue: progress.isOverdue,
         isStuck: progress.isStuck,
         isClosed,
+        finalGrade,
       });
     }
   }
@@ -338,7 +351,7 @@ export async function examinerTrackingReport(filters: ReportFilters): Promise<Ex
         projectTitle: r.projectTitleHe || r.projectTitleEn,
         invitedAt: null,
         acceptedAt: null,
-        submittedAt: score != null ? (defenseMs.gradedAt ? String(defenseMs.gradedAt) : null) : null,
+        submittedAt: score != null ? toIso(defenseMs.gradedAt) : null,
         daysElapsed: r.daysInStage,
         opinionStatus: score != null ? 'submitted' : 'pending',
         exceptionLevel: score == null && r.isOverdue ? 'overdue' : 'none',
@@ -499,14 +512,7 @@ export async function loadReport(filters: ReportFilters): Promise<LoadRow[]> {
 // ─────────────────────────────────────────────────────────────────────────────
 // 9. Repository report — completed/graduated works
 // ─────────────────────────────────────────────────────────────────────────────
-export interface RepositoryRow {
-  projectTitleHe: string;
-  projectTitleEn: string;
-  studentName: string;
-  advisorName: string;
-  facultyNameHe: string;
-  facultyNameEn: string;
-  finalGrade: number | null;
+export interface RepositoryRow extends EngagementRecord {
   completedAt: string | null;
 }
 
@@ -514,19 +520,10 @@ export async function repositoryReport(filters: ReportFilters): Promise<Reposito
   const records = await gatherEngagements(filters);
   return records
     .filter((r) => r.isClosed || r.milestones.some((m) => m.type === 'defense' && m.status === 'coordinator_approved'))
-    .map((r) => {
-      const defenseMs = r.milestones.find((m) => m.type === 'defense');
-      return {
-        projectTitleHe: r.projectTitleHe,
-        projectTitleEn: r.projectTitleEn,
-        studentName: r.studentName,
-        advisorName: r.advisorName,
-        facultyNameHe: r.facultyNameHe,
-        facultyNameEn: r.facultyNameEn,
-        finalGrade: (defenseMs as any)?.finalGrade ?? null,
-        completedAt: defenseMs?.coordinatorApprovedAt ? String(defenseMs.coordinatorApprovedAt) : null,
-      };
-    });
+    .map((r) => ({
+      ...r,
+      completedAt: toIso(r.milestones.find((m) => m.type === 'defense')?.coordinatorApprovedAt),
+    }));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -537,32 +534,8 @@ export async function repositoryReport(filters: ReportFilters): Promise<Reposito
 // startYear is a plain Gregorian year, converted via academicYearToHebrew,
 // same offset trick it uses for academicYear strings), Status, Grade.
 // ─────────────────────────────────────────────────────────────────────────────
-export interface GradeExportRow {
-  studentName: string;
-  studentIdNumber: string | null;
-  projectTitleHe: string;
-  projectTitleEn: string;
-  advisorName: string;
-  startYearHebrew: string | null;
-  projectStatus: string;
-  finalGrade: number | null;
-}
-
-export async function gradeExportReport(filters: ReportFilters): Promise<GradeExportRow[]> {
-  const records = (await gatherEngagements(filters)).filter((r) => r.studentId);
-  return records.map((r) => {
-    const defenseMs = r.milestones.find((m) => m.type === 'defense');
-    return {
-      studentName: r.studentName,
-      studentIdNumber: r.studentIdNumber,
-      projectTitleHe: r.projectTitleHe,
-      projectTitleEn: r.projectTitleEn,
-      advisorName: r.advisorName,
-      startYearHebrew: r.startYear != null ? academicYearToHebrew(String(r.startYear)) : null,
-      projectStatus: r.projectStatus,
-      finalGrade: (defenseMs as any)?.finalGrade ?? null,
-    };
-  });
+export async function gradeExportReport(filters: ReportFilters): Promise<EngagementRecord[]> {
+  return (await gatherEngagements(filters)).filter((r) => r.studentId);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -592,7 +565,7 @@ export async function projectListReport(filters: ReportFilters): Promise<Project
       projectTitleHe: r.projectTitleHe,
       projectTitleEn: r.projectTitleEn,
       advisorName: r.advisorName,
-      startYearHebrew: r.startYear != null ? academicYearToHebrew(String(r.startYear)) : null,
+      startYearHebrew: r.startYearHebrew,
     });
   }
   return [...byProject.values()];

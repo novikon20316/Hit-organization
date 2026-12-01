@@ -1,31 +1,31 @@
 // app/reports/downloadExport.ts
-// Ported from mobile/src/api/reports.ts's exportReport — same endpoint,
-// same auth header, but triggers a browser file download instead of the
-// native share sheet.
+// The Reports screen's two Excel downloads, both with the user's chosen
+// columns, in the language on screen.
 
-import { auth } from '@/lib/firebase';
-import { getApiBaseUrl } from '@/lib/apiClient';
+import { downloadAuthenticatedFile } from '@/lib/apiClient';
+import { exportRow, type ReportColumn, type ReportLang, type ReportRow } from './reportTable';
 
-export async function downloadReportExport(reportType: string, filters: Record<string, string | number | boolean | undefined>): Promise<void> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error('Not signed in.');
-  const token = await currentUser.getIdToken();
+/** Every project matching the filters, whether or not it's checked. */
+export function downloadReportExport(
+  reportType: string,
+  filters: Record<string, string | number | boolean | undefined>,
+  columnKeys: string[],
+  lang: ReportLang,
+): Promise<void> {
+  return downloadAuthenticatedFile(
+    `/api/reports/${reportType}/export`,
+    `${reportType}.xlsx`,
+    { ...filters, columns: columnKeys.join(','), lang },
+  );
+}
 
-  const url = new URL(`${getApiBaseUrl()}/api/reports/${reportType}/export`);
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value));
+/** An open report as it's on screen — its filtered, sorted rows. */
+export function downloadReportView(
+  reportType: string, columns: ReportColumn[], rows: ReportRow[], lang: ReportLang,
+): Promise<void> {
+  return downloadAuthenticatedFile(`/api/reports/${reportType}/export`, `${reportType}.xlsx`, undefined, {
+    columns: columns.map((c) => c.key),
+    rows: rows.map((r) => exportRow(r, columns)),
+    lang,
   });
-
-  const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) throw new Error(`Export failed — HTTP ${res.status}`);
-
-  const blob = await res.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = `${reportType}.xlsx`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(objectUrl);
 }

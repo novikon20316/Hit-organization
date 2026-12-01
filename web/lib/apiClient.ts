@@ -6,6 +6,7 @@
 // meant to grow the same way the mobile one did.
 
 import type { SeminarAttempt, SeminarSlot } from './seminar';
+import type { ReportPreferences, ReportSetup } from '@/app/reports/types';
 import { auth, appCheck } from './firebase';
 import { getToken as getAppCheckToken } from 'firebase/app-check';
 import { signOut } from 'firebase/auth';
@@ -34,8 +35,13 @@ export type SupervisorPaymentRates = Record<string, Record<PaymentCategory, numb
 /** Generic authenticated file download — fetches a binary response (e.g. an
  *  .xlsx export) with the same Bearer token apiClient attaches automatically
  *  elsewhere, then triggers a browser download. Used for any export/download
- *  endpoint that returns a file rather than JSON. */
-export async function downloadAuthenticatedFile(path: string, filename: string, params?: Record<string, string | number | boolean | undefined>): Promise<void> {
+ *  endpoint that returns a file rather than JSON. With a `body` it's a POST. */
+export async function downloadAuthenticatedFile(
+  path: string,
+  filename: string,
+  params?: Record<string, string | number | boolean | undefined>,
+  body?: unknown,
+): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('Not signed in.');
   const token = await currentUser.getIdToken();
@@ -53,7 +59,10 @@ export async function downloadAuthenticatedFile(path: string, filename: string, 
       downloadHeaders['X-Firebase-AppCheck'] = (await getAppCheckToken(appCheck)).token;
     } catch {}
   }
-  const res = await fetch(url.toString(), { headers: downloadHeaders });
+  if (body !== undefined) downloadHeaders['Content-Type'] = 'application/json; charset=utf-8';
+  const res = await fetch(url.toString(), body === undefined
+    ? { headers: downloadHeaders }
+    : { method: 'POST', headers: downloadHeaders, body: JSON.stringify(body) });
   if (!res.ok) throw new Error(`Download failed — HTTP ${res.status}`);
 
   const blob = await res.blob();
@@ -644,6 +653,16 @@ export const apiClient = {
       method: 'GET',
       params: filters,
     });
+  },
+
+  /** GET /api/reports/setup — every report's columns plus what this user
+   *  chose last time on the Reports screen, as this role. */
+  async getReportSetup(role: string) {
+    return request<ReportSetup>('/api/reports/setup', { method: 'GET', params: { role } });
+  },
+
+  async saveReportPreferences(role: string, preferences: ReportPreferences) {
+    return request<{ saved: boolean }>('/api/reports/preferences', { method: 'PUT', body: { role, preferences } });
   },
 
   /** GET /api/reports/projects — the administrative coordinator's

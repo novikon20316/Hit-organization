@@ -17,7 +17,7 @@ export default function ReportsPage() {
   const { loading: guardLoading } = useRequireRole(REPORT_ROLES);
   const { activeRole } = useAuth();
 
-  if (guardLoading) {
+  if (guardLoading || !activeRole) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-paper">
         <p className="text-sm text-muted">…</p>
@@ -25,5 +25,7 @@ export default function ReportsPage() {
     );
   }
 
-  return <ProjectFirstReportsFlow activeRole={activeRole} />;
+  // Keyed by role: each of a multi-role user's roles has its own saved
+  // choices, so switching roles starts the screen over with that role's.
+  return <ProjectFirstReportsFlow key={activeRole} activeRole={activeRole} />;
 }

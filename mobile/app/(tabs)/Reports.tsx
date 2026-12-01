@@ -5,10 +5,13 @@
 // ProjectFirstReportsFlow.tsx: pick a report type, check off the
 // project(s)/thesis you want it for from a permission-scoped results list
 // (server already restricts this per role — see resolveFacultyScope in
-// reportsController.ts), "Create Report" previews it on-screen, "Export to
-// Excel" downloads the whole filter-wide set independent of the checkboxes.
+// reportsController.ts), pick its columns, and "Show Report" opens it
+// (components/reports/ReportView) to filter, sort and export. "Export all
+// matches" downloads the whole filter-wide set independent of the checkboxes.
+// Filters, report type and columns are saved as they change (shared with web)
+// and restored on the next visit, leaving only the projects to pick.
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, ScrollView, Pressable,
   ActivityIndicator, TextInput, Alert, Switch,
@@ -18,7 +21,13 @@ import { auth } from '../../src/firebase/firebase';
 import type { Lang } from '../../components/i18n';
 import { TopBar } from '../../components/shared';
 import { apiClient } from '../../src/api/apiClient';
-import { fetchReport, fetchReportProjects, exportReport, type ReportType, type ReportProject } from '../../src/api/reports';
+import {
+  fetchReport, fetchReportProjects, fetchReportSetup, exportReport, NO_FILTERS,
+  type ReportFilterValues, type ReportPreferences, type ReportProject, type ReportSetup, type ReportType,
+} from '../../src/api/reports';
+import ReportView, { type OpenReport } from '../../components/reports/ReportView';
+import { useSavedPreferences } from '../../components/reports/useSavedPreferences';
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 
 // ─── Report type catalog ───────────────────────────────────────────────────────
 
@@ -29,7 +38,6 @@ interface ReportDef {
   /** Short one-line explanation shown on the report's selector block. */
   heDesc: string;
   enDesc: string;
-  fields: { key: string; he: string; en: string }[];
 }
 
 const REPORTS: ReportDef[] = [
@@ -37,146 +45,55 @@ const REPORTS: ReportDef[] = [
     key: 'full-status', he: 'דוח סטטוס מלא', en: 'Full Status Report',
     heDesc: 'כל הסטודנטים הפעילים, השלב הנוכחי שלהם וכמה זמן הם נמצאים בו',
     enDesc: 'Every active student, their current stage, and how long they’ve been there',
-    fields: [
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'facultyNameHe', he: 'פקולטה', en: 'Faculty' },
-      { key: 'advisorName', he: 'מנחה', en: 'Advisor' },
-      { key: 'currentMilestoneNameHe', he: 'אבן דרך נוכחית', en: 'Current Milestone' },
-      { key: 'daysInStage', he: 'ימים בשלב', en: 'Days in Stage' },
-      { key: 'isOverdue', he: 'חריגה', en: 'Overdue' },
-    ],
   },
   {
     key: 'no-advisor', he: 'ללא מנחה/נושא', en: 'No Advisor/Topic',
     heDesc: 'סטודנטים שעדיין לא שובצו למנחה או נושא מעבר לזמן הסביר',
     enDesc: 'Students still without an assigned advisor or topic beyond the normal grace period',
-    fields: [
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'facultyNameHe', he: 'פקולטה', en: 'Faculty' },
-      { key: 'daysInStage', he: 'ימים בשלב', en: 'Days in Stage' },
-    ],
   },
   {
     key: 'proposal-delay', he: 'עיכוב בהצעת מחקר', en: 'Proposal Delay',
     heDesc: 'סטודנטים שמתעכבים בשלב הצעת המחקר',
     enDesc: 'Students who are delayed at the research-proposal stage',
-    fields: [
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'advisorName', he: 'מנחה', en: 'Advisor' },
-      { key: 'daysInStage', he: 'ימים בשלב', en: 'Days in Stage' },
-      { key: 'isOverdue', he: 'חריגה', en: 'Overdue' },
-    ],
   },
   {
     key: 'examiner-tracking', he: 'מעקב בוחנים', en: 'Examiner Tracking',
     heDesc: 'מעקב אחר בוחנים פנימיים וחיצוניים וסטטוס חוות הדעת שלהם',
     enDesc: 'Tracks internal and external examiners and the status of their opinions',
-    fields: [
-      { key: 'examinerName', he: 'בוחן', en: 'Examiner' },
-      { key: 'examinerType', he: 'סוג', en: 'Type' },
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'daysElapsed', he: 'ימים שחלפו', en: 'Days Elapsed' },
-      { key: 'opinionStatus', he: 'סטטוס חוו"ד', en: 'Opinion Status' },
-      { key: 'exceptionLevel', he: 'רמת חריגה', en: 'Exception' },
-    ],
   },
   {
     key: 'missing-closure', he: 'חוסרים לסגירת תואר', en: 'Missing for Closure',
     heDesc: 'מה חסר לכל סטודנט כדי לסגור את התואר',
     enDesc: 'What’s still missing for each student to close out their degree',
-    fields: [
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'advisorName', he: 'מנחה', en: 'Advisor' },
-      { key: 'missing', he: 'חסר', en: 'Missing' },
-    ],
   },
   {
     key: 'stuck-students', he: 'סטודנטים תקועים', en: 'Stuck Students',
     heDesc: 'סטודנטים שחרגו מסף הזמן הסביר בשלב הנוכחי שלהם',
     enDesc: 'Students who’ve exceeded the normal time threshold at their current stage',
-    fields: [
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'facultyNameHe', he: 'פקולטה', en: 'Faculty' },
-      { key: 'currentMilestoneNameHe', he: 'אבן דרך', en: 'Milestone' },
-      { key: 'daysInStage', he: 'ימים בשלב', en: 'Days in Stage' },
-    ],
   },
   {
     key: 'statute-exceedance', he: 'חריגת שנות תקן', en: 'Statute-Year Exceedance',
     heDesc: 'סטודנטים שחרגו ממשך הלימודים התקני לתואר שלהם',
     enDesc: 'Students who’ve exceeded the statutory length of their program',
-    fields: [
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'advisorName', he: 'מנחה', en: 'Advisor' },
-      { key: 'expectedCompletionDate', he: 'תאריך סיום צפוי', en: 'Expected Completion' },
-      { key: 'yearsOverdue', he: 'שנות חריגה', en: 'Years Overdue' },
-    ],
   },
   {
     key: 'load', he: 'עומס הנחיה ובחינה', en: 'Advising/Examining Load',
     heDesc: 'עומס ההנחיה והבחינה הנוכחי של כל מנחה ובוחן',
     enDesc: 'Each advisor’s and examiner’s current advising/examining load',
-    fields: [
-      { key: 'personName', he: 'שם', en: 'Name' },
-      { key: 'role', he: 'תפקיד', en: 'Role' },
-      { key: 'activeCount', he: 'פעילים', en: 'Active' },
-      { key: 'pendingReviewCount', he: 'ממתינים', en: 'Pending' },
-    ],
   },
   {
     key: 'repository', he: 'מאגר עבודות', en: 'Repository',
     heDesc: 'עבודות שהושלמו והציונים הסופיים שלהן',
     enDesc: 'Completed works and their final grades',
-    fields: [
-      { key: 'projectTitleHe', he: 'כותרת', en: 'Title' },
-      { key: 'studentName', he: 'סטודנט', en: 'Student' },
-      { key: 'advisorName', he: 'מנחה', en: 'Advisor' },
-      { key: 'finalGrade', he: 'ציון סופי', en: 'Final Grade' },
-    ],
   },
   {
     // PLACEHOLDER — name/description not yet supplied by the user (they said
-    // they'll provide it separately). Fields mirror web/app/reports/types.ts's
-    // grade-export entry exactly — keep the two in sync if either changes.
+    // they'll provide it separately). Keep in sync with web/app/reports/types.ts.
     key: 'grade-export', he: 'דוח חדש (שם בהמתנה)', en: 'New Report (name pending)',
     heDesc: 'התיאור יתעדכן בהמשך',
     enDesc: 'Description to be added',
-    fields: [
-      { key: 'studentName', he: 'שם מלא', en: 'Full Name' },
-      { key: 'studentIdNumber', he: 'ת.ז.', en: 'ID' },
-      { key: 'projectTitleHe', he: 'שם פרויקט/תזה', en: 'Project/Thesis Name' },
-      { key: 'advisorName', he: 'שם המנחה', en: 'Supervisor’s Name' },
-      { key: 'startYearHebrew', he: 'שנה', en: 'Year' },
-      { key: 'projectStatus', he: 'סטטוס', en: 'Status' },
-      { key: 'finalGrade', he: 'ציון', en: 'Grade' },
-    ],
   },
 ];
-
-// She manages a handful of specific projects rather than a whole faculty of
-// students — swap the "Student" column for "Project/Thesis" so a group
-// project's several students don't show as identical rows. Mirrors web's
-// fieldsForAdministrativeCoordinator (app/reports/types.ts) exactly.
-const PROJECT_FIELD_KEY: Partial<Record<ReportType, string>> = {
-  'examiner-tracking': 'projectTitle',
-};
-
-function fieldsForAdministrativeCoordinator(def: ReportDef): ReportDef['fields'] {
-  if (!def.fields.some((f) => f.key === 'studentName')) return def.fields;
-  const projectKey = PROJECT_FIELD_KEY[def.key] ?? 'projectTitleHe';
-  if (def.fields.some((f) => f.key === projectKey)) {
-    return def.fields.filter((f) => f.key !== 'studentName');
-  }
-  const projectField = { key: projectKey, he: 'פרויקט/תזה', en: 'Project/Thesis' };
-  return def.fields.map((f) => (f.key === 'studentName' ? projectField : f));
-}
-
-function displayValue(v: any): string {
-  if (v == null) return '—';
-  if (typeof v === 'boolean') return v ? '✓' : '—';
-  if (Array.isArray(v)) return v.join(', ');
-  return String(v);
-}
 
 // ─── Extra filters (backend already supports all of these — see
 // services/reports.ts's ReportFilters) — kept behind a "More filters" toggle
@@ -255,19 +172,16 @@ export default function Reports() {
   const isRtl = lang === 'he';
 
   const [userName, setUserName] = useState('');
-  const [userRole, setUserRole] = useState<string | null>(null);
+  const { activeRole } = useActiveRole();
 
-  const [activeReport, setActiveReport] = useState<ReportType | null>(null);
-  const [startYear, setStartYear] = useState('');
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  // null until the saved choices arrive, so the project list loads once,
+  // already filtered by them, and a save can't overwrite them with blanks.
+  const [setup, setSetup] = useState<ReportSetup | null>(null);
+  const [setupFailed, setSetupFailed] = useState(false);
+  const [prefs, setPrefs] = useState<ReportPreferences | null>(null);
+  const { save: savePreferences, flush: flushPreferences } = useSavedPreferences(activeRole);
+
   const [showMoreFilters, setShowMoreFilters] = useState(false);
-  const [degreeType, setDegreeType] = useState('');
-  const [projectType, setProjectType] = useState('');
-  const [milestoneType, setMilestoneType] = useState('');
-  const [processStatus, setProcessStatus] = useState('');
-  const [facultyId, setFacultyId] = useState('');
-  const [advisorId, setAdvisorId] = useState('');
-  const [examinerId, setExaminerId] = useState('');
   const [examinerOptions, setExaminerOptions] = useState<Array<{ id: string; displayName: string }>>([]);
   const [search, setSearch] = useState('');
 
@@ -277,8 +191,8 @@ export default function Reports() {
 
   const [creating, setCreating] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [rows, setRows] = useState<any[] | null>(null);
-  const [meta, setMeta] = useState<{ threshold?: number } | null>(null);
+  const [openReport, setOpenReport] = useState<OpenReport | null>(null);
+  const closeReport = useCallback(() => setOpenReport(null), []);
 
   const uid = auth.currentUser?.uid;
   // The faculty filter is system_admin-only — every other report-viewing
@@ -286,8 +200,7 @@ export default function Reports() {
   // grad_school_head) is dedicated to a single faculty/scope, so the server
   // already pins their facultyId itself (see reportsController.ts's
   // resolveFacultyScope) and there's nothing left for them to filter by.
-  const isSystemAdmin = userRole === 'system_admin';
-  const isAdminCoordinator = userRole === 'administrative_secretary';
+  const isSystemAdmin = activeRole === 'system_admin';
 
   useEffect(() => {
     if (!uid) return;
@@ -295,10 +208,55 @@ export default function Reports() {
       try {
         const res = await apiClient.get('/api/users/profile');
         setUserName(res.data.displayName || '');
-        setUserRole(res.data.role || null);
       } catch {}
     })();
   }, [uid]);
+
+  // Each role has its own saved choices, so switching roles starts the
+  // screen over with that role's; an answer for a role since left is ignored.
+  const setupRole = useRef<string | undefined>(undefined);
+  const loadSetup = useCallback(async () => {
+    if (!uid || !activeRole) return;
+    setupRole.current = activeRole;
+    setSetup(null);
+    setPrefs(null);
+    setSetupFailed(false);
+    setProjects(null);
+    setSelectedIds(new Set());
+    setOpenReport(null);
+    try {
+      const res = await fetchReportSetup(activeRole);
+      if (setupRole.current !== activeRole) return;
+      setSetup(res);
+      setPrefs(res.preferences);
+      // A restored filter must never be hidden behind the closed section.
+      const { startYear: _year, overdueOnly: _overdue, ...more } = res.preferences.filters;
+      if (Object.values(more).some((v) => v !== '')) setShowMoreFilters(true);
+    } catch {
+      if (setupRole.current === activeRole) setSetupFailed(true);
+    }
+  }, [uid, activeRole]);
+
+  useEffect(() => { loadSetup(); }, [loadSetup]);
+
+  const updatePrefs = (change: Partial<ReportPreferences>) => {
+    if (!prefs) return;
+    const next = { ...prefs, ...change };
+    setPrefs(next);
+    savePreferences(next);
+  };
+
+  const filterValues = prefs?.filters ?? NO_FILTERS;
+  const { startYear, overdueOnly, degreeType, projectType, milestoneType, processStatus, facultyId, advisorId, examinerId } = filterValues;
+  const setFilter = (change: Partial<ReportFilterValues>) => updatePrefs({ filters: { ...filterValues, ...change } });
+  const hasFilters = Object.values(filterValues).some((v) => v !== '' && v !== false);
+
+  const activeReport = prefs?.reportType ?? null;
+  const layout = setup && activeReport ? setup.reports[activeReport] : null;
+  const columnKeys = layout && activeReport ? prefs?.columns[activeReport] ?? layout.defaults : [];
+  const setColumns = (keys: string[]) => {
+    if (prefs && activeReport) updatePrefs({ columns: { ...prefs.columns, [activeReport]: keys } });
+  };
 
   // Examiner dropdown source — internal examiners only (external examiners
   // have no uid to filter defense.examinerIds by, see services/reports.ts).
@@ -321,15 +279,16 @@ export default function Reports() {
     examinerId: examinerId || undefined,
   }), [startYear, overdueOnly, degreeType, projectType, milestoneType, processStatus, facultyId, advisorId, examinerId, isSystemAdmin]);
 
+  const prefsReady = prefs !== null;
   const loadProjects = useCallback(async () => {
-    if (!uid) return;
+    if (!uid || !prefsReady) return;
     setProjectsLoading(true);
     try {
       const list = await fetchReportProjects(filters);
       setProjects(list);
       // A filter change can drop a project out of the list out from under an
       // existing checkbox pick — un-check it rather than silently running
-      // "Create Report" against a project no longer shown.
+      // "Show Report" against a project no longer shown.
       setSelectedIds((prev) => new Set([...prev].filter((id) => list.some((p) => p.id === id))));
     } catch (err) {
       setProjects([]);
@@ -337,7 +296,7 @@ export default function Reports() {
       setProjectsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, filters]);
+  }, [uid, prefsReady, filters]);
 
   useEffect(() => { loadProjects(); }, [loadProjects]);
 
@@ -358,34 +317,33 @@ export default function Reports() {
     });
   };
 
-  const handleCreateReport = async () => {
-    if (!activeReport || selectedIds.size === 0) return;
+  const handleShowReport = async () => {
+    if (!activeReport || !layout || selectedIds.size === 0 || columnKeys.length === 0) return;
+    const def = REPORTS.find((r) => r.key === activeReport)!;
     setCreating(true);
+    flushPreferences();
     try {
       const data = await fetchReport(activeReport, { ...filters, projectIds: [...selectedIds] });
-      if (activeReport === 'stuck-students') {
-        setRows(data.students ?? []);
-        setMeta({ threshold: data.threshold });
-      } else {
-        setRows(Array.isArray(data) ? data : []);
-        setMeta(null);
-      }
-    } catch (err) {
+      setOpenReport({
+        type: def.key,
+        title: { he: def.he, en: def.en },
+        columns: layout.columns.filter((c) => columnKeys.includes(c.key)),
+        rows: Array.isArray(data) ? data : data.students ?? [],
+        threshold: data.threshold,
+      });
+    } catch {
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? 'טעינת הדוח נכשלה' : 'Failed to load the report');
-      setRows([]);
     } finally {
       setCreating(false);
     }
   };
 
   const handleExport = async () => {
-    if (!activeReport) return;
+    if (!activeReport || columnKeys.length === 0) return;
     setExporting(true);
+    flushPreferences();
     try {
-      // Matches whichever language the administrative coordinator is
-      // currently viewing in — everyone else's export stays English-only,
-      // unaffected (mirrors web's downloadReportExport special-case).
-      await exportReport(activeReport, isAdminCoordinator ? { ...filters, lang } as any : filters);
+      await exportReport(activeReport, filters, columnKeys, lang);
     } catch (e: any) {
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', e.message || (lang === 'he' ? 'הייצוא נכשל' : 'Export failed'));
     } finally {
@@ -393,34 +351,49 @@ export default function Reports() {
     }
   };
 
-  const def = activeReport ? REPORTS.find((r) => r.key === activeReport)! : null;
-  const displayFields = def ? (isAdminCoordinator ? fieldsForAdministrativeCoordinator(def) : def.fields) : [];
+  const canShow = !!activeReport && selectedIds.size > 0 && columnKeys.length > 0 && !creating;
+  const canExport = !!activeReport && columnKeys.length > 0 && !exporting;
   const projectLabel = (p: ReportProject) => (lang === 'he' ? p.projectTitleHe || p.projectTitleEn : p.projectTitleEn || p.projectTitleHe);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F0F4FF' }}>
       <TopBar
         name={userName}
-        role={(userRole as any) ?? 'coordinator'}
+        role={activeRole ?? 'coordinator'}
         lang={lang}
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
       />
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
+      {openReport ? (
+        // The selection stays in state, so going back returns to it as it was.
+        <ReportView lang={lang} report={openReport} onBack={closeReport} />
+      ) : setupFailed ? (
+        <View style={{ padding: 24, alignItems: 'center', gap: 12 }}>
+          <Text style={{ fontSize: 13, color: '#DC2626' }} accessibilityRole="alert">
+            {lang === 'he' ? 'טעינת מסך הדוחות נכשלה' : 'Failed to load the reports screen'}
+          </Text>
+          <Pressable onPress={loadSetup} style={{ backgroundColor: '#2E86FF', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 }} accessibilityRole="button">
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{lang === 'he' ? 'נסה/י שוב' : 'Try again'}</Text>
+          </Pressable>
+        </View>
+      ) : !prefsReady ? (
+        <ActivityIndicator size="large" color="#2E86FF" style={{ marginTop: 40 }} />
+      ) : (
+      <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         {/* Filter bar */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, gap: 12 }}>
           <TextInput
             style={{ borderWidth: 1.5, borderColor: '#D0DEFF', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, width: 110, backgroundColor: '#fff' }}
             value={startYear}
-            onChangeText={setStartYear}
+            onChangeText={(v) => setFilter({ startYear: v.replace(/\D/g, '') })}
             keyboardType="numeric"
             placeholder={lang === 'he' ? 'שנת התחלה' : 'Start year'}
             accessibilityLabel={lang === 'he' ? 'שנת התחלה' : 'Start year'}
           />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Text style={{ fontSize: 13, color: '#445' }}>{lang === 'he' ? 'חריגה בלבד' : 'Overdue only'}</Text>
-            <Switch value={overdueOnly} onValueChange={setOverdueOnly} trackColor={{ true: '#2E86FF' }} />
+            <Switch value={overdueOnly} onValueChange={(v) => setFilter({ overdueOnly: v })} trackColor={{ true: '#2E86FF' }} />
           </View>
         </View>
 
@@ -441,30 +414,40 @@ export default function Reports() {
               <FilterPillRow
                 options={Object.keys(FACULTY_LABEL)}
                 value={facultyId}
-                onChange={setFacultyId}
+                onChange={(v) => setFilter({ facultyId: v })}
                 labelFor={(v) => FACULTY_LABEL[v]?.[lang] ?? v}
               />
             )}
-            <FilterPillRow options={DEGREE_TYPES} value={degreeType} onChange={setDegreeType} labelFor={(v) => DEGREE_TYPE_LABEL[v]?.[lang] ?? v} />
-            <FilterPillRow options={PROJECT_TYPES} value={projectType} onChange={setProjectType} labelFor={(v) => PROJECT_TYPE_LABEL[v]?.[lang] ?? v} />
-            <FilterPillRow options={MILESTONE_TYPES} value={milestoneType} onChange={setMilestoneType} labelFor={(v) => MILESTONE_TYPE_LABEL[v]?.[lang] ?? v} />
-            <FilterPillRow options={PROCESS_STATUSES} value={processStatus} onChange={setProcessStatus} labelFor={(v) => PROCESS_STATUS_LABEL[v]?.[lang] ?? v} />
+            <FilterPillRow options={DEGREE_TYPES} value={degreeType} onChange={(v) => setFilter({ degreeType: v })} labelFor={(v) => DEGREE_TYPE_LABEL[v]?.[lang] ?? v} />
+            <FilterPillRow options={PROJECT_TYPES} value={projectType} onChange={(v) => setFilter({ projectType: v })} labelFor={(v) => PROJECT_TYPE_LABEL[v]?.[lang] ?? v} />
+            <FilterPillRow options={MILESTONE_TYPES} value={milestoneType} onChange={(v) => setFilter({ milestoneType: v })} labelFor={(v) => MILESTONE_TYPE_LABEL[v]?.[lang] ?? v} />
+            <FilterPillRow options={PROCESS_STATUSES} value={processStatus} onChange={(v) => setFilter({ processStatus: v })} labelFor={(v) => PROCESS_STATUS_LABEL[v]?.[lang] ?? v} />
             {examinerOptions.length > 0 && (
               <FilterPillRow
                 options={examinerOptions.map((e) => e.id)}
                 value={examinerId}
-                onChange={setExaminerId}
+                onChange={(v) => setFilter({ examinerId: v })}
                 labelFor={(id) => examinerOptions.find((e) => e.id === id)?.displayName ?? id}
               />
             )}
             <TextInput
               style={{ borderWidth: 1.5, borderColor: '#D0DEFF', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, backgroundColor: '#fff' }}
               value={advisorId}
-              onChangeText={setAdvisorId}
+              onChangeText={(v) => setFilter({ advisorId: v })}
               placeholder={lang === 'he' ? 'מזהה מנחה' : 'Advisor ID'}
               accessibilityLabel={lang === 'he' ? 'מזהה מנחה' : 'Advisor ID'}
             />
           </View>
+        )}
+
+        {hasFilters && (
+          <Pressable
+            onPress={() => updatePrefs({ filters: NO_FILTERS })}
+            style={{ paddingHorizontal: 16, paddingTop: 10 }}
+            accessibilityRole="button"
+          >
+            <Text style={{ fontSize: 12, fontWeight: '600', color: '#DC2626' }}>✕ {lang === 'he' ? 'נקה סינון' : 'Clear filters'}</Text>
+          </Pressable>
         )}
 
         {/* Step 1 — report type selector */}
@@ -481,7 +464,7 @@ export default function Reports() {
                 backgroundColor: activeReport === r.key ? '#EAF2FF' : '#fff',
                 borderRadius: 14, padding: 12,
               }}
-              onPress={() => setActiveReport(r.key)}
+              onPress={() => updatePrefs({ reportType: r.key })}
               accessibilityRole="button"
               accessibilityState={{ selected: activeReport === r.key }}
             >
@@ -554,71 +537,83 @@ export default function Reports() {
           </View>
         )}
 
-        {/* Create Report + Export */}
+        {/* Step 3 — columns */}
+        {layout && (
+          <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: '#111' }}>
+              {lang === 'he' ? `3. בחר/י עמודות לדוח (${columnKeys.length} נבחרו)` : `3. Pick the report's columns (${columnKeys.length} selected)`}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 16, marginVertical: 8 }}>
+              <Pressable onPress={() => setColumns(layout.columns.map((c) => c.key))} accessibilityRole="button" hitSlop={8}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#2E86FF' }}>{lang === 'he' ? 'בחר/י הכול' : 'Select all'}</Text>
+              </Pressable>
+              <Pressable onPress={() => setColumns(layout.defaults)} accessibilityRole="button" hitSlop={8}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#2E86FF' }}>{lang === 'he' ? 'ברירת מחדל' : 'Default columns'}</Text>
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {layout.columns.map((c) => {
+                const checked = columnKeys.includes(c.key);
+                return (
+                  <Pressable
+                    key={c.key}
+                    onPress={() => setColumns(checked ? columnKeys.filter((k) => k !== c.key) : [...columnKeys, c.key])}
+                    style={{
+                      borderWidth: 1.5, borderColor: checked ? '#2E86FF' : '#D0DEFF',
+                      backgroundColor: checked ? '#EAF2FF' : '#fff',
+                      borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8,
+                    }}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: checked ? '#2E86FF' : '#445' }}>
+                      {checked ? '✓ ' : ''}{c[lang]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {columnKeys.length === 0 && (
+              <Text style={{ fontSize: 12, color: '#DC2626', marginTop: 8 }} accessibilityRole="alert">
+                {lang === 'he' ? 'יש לבחור לפחות עמודה אחת' : 'Choose at least one column'}
+              </Text>
+            )}
+          </View>
+        )}
+
+        {/* Show Report + Export */}
         <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 16, marginTop: 16 }}>
           <Pressable
             style={{
               flex: 1, backgroundColor: '#2E86FF', borderRadius: 10, paddingVertical: 10, alignItems: 'center',
-              opacity: (!activeReport || selectedIds.size === 0 || creating) ? 0.5 : 1,
+              opacity: canShow ? 1 : 0.5,
             }}
-            onPress={handleCreateReport}
-            disabled={!activeReport || selectedIds.size === 0 || creating}
+            onPress={handleShowReport}
+            disabled={!canShow}
             accessibilityRole="button"
           >
             {creating
               ? <ActivityIndicator color="#fff" />
-              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📊 {lang === 'he' ? 'צור דוח' : 'Create Report'}</Text>
+              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📊 {lang === 'he' ? 'הצג דוח' : 'Show Report'}</Text>
             }
           </Pressable>
           <Pressable
             style={{
               flex: 1, backgroundColor: '#10B981', borderRadius: 10, paddingVertical: 10, alignItems: 'center',
-              opacity: (!activeReport || exporting) ? 0.5 : 1,
+              opacity: canExport ? 1 : 0.5,
             }}
             onPress={handleExport}
-            disabled={!activeReport || exporting}
+            disabled={!canExport}
             accessibilityRole="button"
           >
             {exporting
               ? <ActivityIndicator color="#fff" />
-              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📤 {lang === 'he' ? 'ייצוא לאקסל' : 'Export to Excel'}</Text>
+              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📤 {lang === 'he' ? 'ייצוא כל התוצאות' : 'Export all matches'}</Text>
             }
           </Pressable>
         </View>
-
-        {/* Preview — only after "Create Report" */}
-        {rows !== null && def && (
-          <View style={{ paddingHorizontal: 16, paddingTop: 18 }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#111' }}>👁 {lang === 'he' ? def.he : def.en}</Text>
-            {meta?.threshold != null && (
-              <Text style={{ fontSize: 12, color: '#8899BB', marginTop: 4 }}>
-                {lang === 'he' ? `סף "תקוע": ${meta.threshold} ימים` : `"Stuck" threshold: ${meta.threshold} days`}
-              </Text>
-            )}
-            {rows.length === 0 ? (
-              <View style={{ alignItems: 'center', paddingVertical: 30 }}>
-                <Text style={{ fontSize: 36, marginBottom: 8 }}>📭</Text>
-                <Text style={{ fontSize: 13, color: '#8899BB' }}>{lang === 'he' ? 'אין נתונים' : 'No data'}</Text>
-              </View>
-            ) : (
-              <View style={{ marginTop: 10 }}>
-                {rows.map((row, idx) => (
-                  <View key={idx} style={{ backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#E0E8FF' }}>
-                    {displayFields.map((f) => (
-                      <View key={f.key} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
-                        <Text style={{ fontSize: 12, color: '#8899BB' }}>{lang === 'he' ? f.he : f.en}</Text>
-                        <Text style={{ fontSize: 13, color: '#111', fontWeight: '600', flexShrink: 1, textAlign: isRtl ? 'left' : 'right' }}>
-                          {displayValue(row[f.key])}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-        )}
       </ScrollView>
+      )}
     </SafeAreaView>
   );
 }

@@ -2,12 +2,13 @@
 //
 // The reports suite (requirements doc section 12). One dispatch endpoint per
 // report type, plus an Excel-export variant of each — see services/reports.ts
-// for the actual data-gathering logic, this file is dispatch + access control
-// + the Excel column mapping.
+// for the actual data-gathering logic and services/reportColumns.ts for the
+// columns and the Excel file; this file is dispatch + access control, plus
+// the fixed-column export older app versions still use.
 
 import { Response } from 'express';
 import * as XLSX from 'xlsx';
-import { AuthenticatedRequest, matchedRole } from '../middleware/auth.js';
+import { AuthenticatedRequest, getUserRoles, matchedRole } from '../middleware/auth.js';
 import {
   ReportFilters,
   fullStatusReport,
@@ -22,6 +23,8 @@ import {
   gradeExportReport,
   projectListReport,
 } from '../services/reports.js';
+import { buildReportWorkbook, pickColumns, reportLayoutsFor } from '../services/reportColumns.js';
+import { getReportPreferences, readReportPreferences, saveReportPreferences } from '../services/reportPreferences.js';
 import { effectiveFacultyIds, type RoleFacultyField } from '../services/scopeAuthorization.js';
 import { L } from '../utils/localize.js';
 
@@ -84,6 +87,18 @@ async function runReport(type: ReportType, filters: ReportFilters) {
     case 'repository':         return repositoryReport(filters);
     case 'grade-export':       return gradeExportReport(filters);
   }
+}
+
+/** A report's rows as the clients show them. The full milestone documents
+ *  (grades, comments, submissions) stay on the server: no column uses them. */
+function withoutMilestones(rows: any[]): Record<string, unknown>[] {
+  return rows.map(({ milestones: _milestones, ...row }) => row);
+}
+
+function sendWorkbook(res: Response, reportType: string, buffer: Buffer) {
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${reportType}.xlsx"`);
+  return res.status(200).send(buffer);
 }
 
 interface ResolvedScope {
@@ -189,6 +204,69 @@ export const getReportProjects = async (req: AuthenticatedRequest, res: Response
   }
 };
 
+/** The role the Reports screen is open as (a multi-role user switches between
+ *  theirs) — only ever a report role the caller really holds. */
+function requestedRole(req: AuthenticatedRequest, role: unknown): string | null {
+  return typeof role === 'string' && REPORT_ROLES.includes(role) && getUserRoles(req.user).includes(role) ? role : null;
+}
+
+// ─── GET /api/reports/setup?role= ──────────────────────────────────────────────
+// Everything the Reports screen needs before anything is picked: the columns
+// each report offers, and what this user chose last time.
+export const getReportSetup = async (req: AuthenticatedRequest, res: Response) => {
+  const role = requestedRole(req, req.query.role);
+  if (!role) return res.status(403).json({ message: L(req, 'You do not have permission to view reports.', 'אין לך הרשאה לצפות בדוחות.') });
+  try {
+    const preferences = await getReportPreferences(req.user!.uid, role, REPORT_TYPES);
+    return res.status(200).json({ reports: reportLayoutsFor(role), preferences });
+  } catch (error) {
+    console.error('getReportSetup error:', error);
+    return res.status(500).json({ message: L(req, 'Failed to load the reports screen.', 'טעינת מסך הדוחות נכשלה.') });
+  }
+};
+
+// ─── PUT /api/reports/preferences { role, preferences } ────────────────────────
+// The caller's own saved choices only; what's stored is always the server's
+// normalized shape, never the raw body.
+export const updateReportPreferences = async (req: AuthenticatedRequest, res: Response) => {
+  const role = requestedRole(req, req.body?.role);
+  if (!role) return res.status(403).json({ message: L(req, 'You do not have permission to view reports.', 'אין לך הרשאה לצפות בדוחות.') });
+  try {
+    await saveReportPreferences(req.user!.uid, role, readReportPreferences(req.body?.preferences, REPORT_TYPES));
+    return res.status(200).json({ saved: true });
+  } catch (error) {
+    console.error('updateReportPreferences error:', error);
+    return res.status(500).json({ message: L(req, 'Failed to save your report choices.', 'שמירת הבחירות שלך נכשלה.') });
+  }
+};
+
+const MAX_EXPORT_ROWS = 10_000;
+
+// ─── POST /api/reports/:reportType/export { columns, rows, lang } ──────────────
+// The report exactly as it's open on screen: the client sends back the rows
+// left after the user's own filtering and sorting. Reads no data — it only
+// turns rows the caller already has into a file, under the report's own
+// known columns.
+export const exportReportView = async (req: AuthenticatedRequest, res: Response) => {
+  const { reportType } = req.params;
+  if (!matchedRole(req.user, REPORT_ROLES)) {
+    return res.status(403).json({ message: L(req, 'You do not have permission to view reports.', 'אין לך הרשאה לצפות בדוחות.') });
+  }
+  const columns = typeof reportType === 'string' ? pickColumns(reportType, req.body?.columns) : [];
+  const rows = req.body?.rows;
+  if (columns.length === 0 || !Array.isArray(rows) || rows.length > MAX_EXPORT_ROWS
+    || !rows.every((r) => r && typeof r === 'object' && !Array.isArray(r))) {
+    return res.status(400).json({ message: L(req, 'Invalid export request.', 'בקשת הייצוא אינה תקינה.') });
+  }
+  try {
+    const buffer = await buildReportWorkbook(reportType as string, columns, rows, req.body.lang === 'en' ? 'en' : 'he');
+    return sendWorkbook(res, reportType as string, buffer);
+  } catch (error) {
+    console.error(`exportReportView(${reportType}) error:`, error);
+    return res.status(500).json({ message: L(req, 'Failed to export report.', 'ייצוא הדוח נכשל.') });
+  }
+};
+
 // ─── GET /api/reports/:reportType ──────────────────────────────────────────────
 export const getReport = async (req: AuthenticatedRequest, res: Response) => {
   const { reportType } = req.params;
@@ -201,7 +279,10 @@ export const getReport = async (req: AuthenticatedRequest, res: Response) => {
 
   try {
     const filters = parseFilters(req, scope);
-    const data = await runReport(reportType as ReportType, filters);
+    const result = await runReport(reportType as ReportType, filters);
+    const data = Array.isArray(result)
+      ? withoutMilestones(result)
+      : { ...result, students: withoutMilestones(result.students) };
     return res.status(200).json({ reportType, filters, data });
   } catch (error: any) {
     console.error(`getReport(${reportType}) error:`, error);
@@ -227,6 +308,18 @@ export const exportReport = async (req: AuthenticatedRequest, res: Response) => 
     // (AdminCoordinatorReportsFlow.tsx) sends ?lang=he alongside its Hebrew
     // on-page preview so the downloaded file matches what she already sees.
     const lang: 'he' | 'en' = req.query.lang === 'he' ? 'he' : 'en';
+
+    // The user's own column pick. App versions from before the column picker
+    // don't send one and keep getting the fixed-column file below.
+    if (typeof req.query.columns === 'string') {
+      const columns = pickColumns(reportType, req.query.columns.split(','));
+      if (columns.length === 0) {
+        return res.status(400).json({ message: L(req, 'Choose at least one column.', 'יש לבחור לפחות עמודה אחת.') });
+      }
+      const tableRows = (Array.isArray(data) ? data : data.students) as unknown as Record<string, unknown>[];
+      return sendWorkbook(res, reportType, await buildReportWorkbook(reportType, columns, tableRows, lang));
+    }
+
     const rows = flattenForExport(reportType as ReportType, data, lang);
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -237,11 +330,7 @@ export const exportReport = async (req: AuthenticatedRequest, res: Response) => 
     const workbook = XLSX.utils.book_new();
     if (lang === 'he') workbook.Workbook = { Views: [{ RTL: true }] };
     XLSX.utils.book_append_sheet(workbook, worksheet, reportType.slice(0, 31));
-    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
-
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename="${reportType}.xlsx"`);
-    return res.status(200).send(buffer);
+    return sendWorkbook(res, reportType, XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
   } catch (error: any) {
     console.error(`exportReport(${reportType}) error:`, error);
     return res.status(500).json({ message: L(req, 'Failed to export report.', 'ייצוא הדוח נכשל.') });

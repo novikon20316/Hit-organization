@@ -7,8 +7,14 @@
 // "every matching row" page body and administrative_secretary's own
 // single-project AdminCoordinatorReportsFlow. Project-first for everyone:
 // pick a report type, check off the project(s)/thesis you want it for from
-// the results list, "Create Report" previews it on the page, "Export to
-// Excel" downloads the current filter-wide set.
+// the results list, pick its columns, and "Show Report" opens it (ReportView)
+// to filter, sort and export. "Export all matches to Excel" skips the
+// checkboxes and downloads the whole filter-wide set.
+//
+// Filters, report type and columns are saved as they change and restored on
+// the next visit (useSavedPreferences), leaving only the projects to pick.
+// Each report's columns, and each role's defaults, come from the server
+// (server/src/services/reportColumns.ts).
 //
 // Every role sees only the projects its own permissions allow — the server
 // (reportsController.ts's resolveFacultyScope) already scopes
@@ -25,9 +31,13 @@ import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import type { AppRole } from '@/lib/roles';
-import { REPORTS, displayValue, fieldsForAdministrativeCoordinator, type ReportType } from './types';
+import { REPORTS, type ReportPreferences, type ReportSetup } from './types';
 import { downloadReportExport } from './downloadExport';
+import { ReportColumnPicker } from './ReportColumnPicker';
 import { ReportFiltersBar } from './ReportFiltersBar';
+import { ReportView, type OpenReport } from './ReportView';
+import type { ReportRow } from './reportTable';
+import { useSavedPreferences } from './useSavedPreferences';
 
 interface ProjectOption {
   id: string;
@@ -38,55 +48,68 @@ interface ProjectOption {
 }
 
 interface ProjectFirstReportsFlowProps {
-  activeRole: AppRole | null | undefined;
+  activeRole: AppRole;
 }
 
 export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowProps) {
   const { lang, t } = useLanguage();
   const isSystemAdmin = activeRole === 'system_admin';
-  // She manages a handful of specific projects rather than a whole faculty of
-  // students — every report's "Student" column becomes "Project/Thesis"
-  // instead, so a group project's several students don't show as identical
-  // rows (see fieldsForAdministrativeCoordinator). Her export also matches
-  // whichever language she's viewing in; everyone else's export stays
-  // English-only, unchanged.
-  const isAdminCoordinator = activeRole === 'administrative_secretary';
 
-  const [startYear, setStartYear] = useState('');
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const [degreeType, setDegreeType] = useState('');
-  const [projectType, setProjectType] = useState('');
-  const [milestoneType, setMilestoneType] = useState('');
-  const [processStatus, setProcessStatus] = useState('');
-  const [facultyId, setFacultyId] = useState('');
-  const [advisorId, setAdvisorId] = useState('');
-  const [examinerId, setExaminerId] = useState('');
+  // null until the saved choices arrive, so the project list loads once,
+  // already filtered by them, and a save can't overwrite them with blanks.
+  const [setup, setSetup] = useState<ReportSetup | null>(null);
+  const [setupError, setSetupError] = useState('');
+  const [prefs, setPrefs] = useState<ReportPreferences | null>(null);
+  const { save: savePreferences, flush: flushPreferences } = useSavedPreferences(activeRole);
+
   const [examinerOptions, setExaminerOptions] = useState<Array<{ id: string; displayName: string }>>([]);
   const [search, setSearch] = useState('');
-
-  const [activeReport, setActiveReport] = useState<ReportType | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const [projects, setProjects] = useState<ProjectOption[] | null>(null);
   const [projectsError, setProjectsError] = useState('');
 
-  const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
-  const [meta, setMeta] = useState<{ threshold?: number } | null>(null);
+  const [openReport, setOpenReport] = useState<OpenReport | null>(null);
   const [creating, setCreating] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
 
-  const filters = useMemo(() => ({
-    startYear: startYear ? Number(startYear) : undefined,
-    overdueOnly: overdueOnly || undefined,
-    degreeType: degreeType || undefined,
-    projectType: projectType || undefined,
-    milestoneType: milestoneType || undefined,
-    processStatus: processStatus || undefined,
-    facultyId: isSystemAdmin && facultyId ? facultyId : undefined,
-    advisorId: advisorId || undefined,
-    examinerId: examinerId || undefined,
-  }), [startYear, overdueOnly, degreeType, projectType, milestoneType, processStatus, facultyId, advisorId, examinerId, isSystemAdmin]);
+  const loadSetup = useCallback(() => {
+    apiClient.getReportSetup(activeRole)
+      .then((res) => {
+        setSetup(res);
+        setPrefs(res.preferences);
+      })
+      .catch((err) => setSetupError(err instanceof Error ? err.message : 'Failed to load'));
+  }, [activeRole]);
+
+  useEffect(() => {
+    loadSetup();
+  }, [loadSetup]);
+
+  const updatePrefs = (change: Partial<ReportPreferences>) => {
+    if (!prefs) return;
+    const next = { ...prefs, ...change };
+    setPrefs(next);
+    savePreferences(next);
+  };
+
+  const activeReport = prefs?.reportType ?? null;
+  const layout = setup && activeReport ? setup.reports[activeReport] : null;
+  const columnKeys = layout && activeReport ? prefs?.columns[activeReport] ?? layout.defaults : [];
+
+  const filterValues = prefs?.filters;
+  const filters = useMemo(() => filterValues && {
+    startYear: filterValues.startYear ? Number(filterValues.startYear) : undefined,
+    overdueOnly: filterValues.overdueOnly || undefined,
+    degreeType: filterValues.degreeType || undefined,
+    projectType: filterValues.projectType || undefined,
+    milestoneType: filterValues.milestoneType || undefined,
+    processStatus: filterValues.processStatus || undefined,
+    facultyId: isSystemAdmin && filterValues.facultyId ? filterValues.facultyId : undefined,
+    advisorId: filterValues.advisorId || undefined,
+    examinerId: filterValues.examinerId || undefined,
+  }, [filterValues, isSystemAdmin]);
 
   useEffect(() => {
     apiClient.getInternalExaminerList()
@@ -104,6 +127,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
   // wastefully processed once superseded.
   const loadProjectsAbortRef = useRef<AbortController | null>(null);
   const loadProjects = useCallback(() => {
+    if (!filters) return;
     loadProjectsAbortRef.current?.abort();
     const controller = new AbortController();
     loadProjectsAbortRef.current = controller;
@@ -114,7 +138,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         setProjects(list);
         // A filter change can drop a project out of the list out from under
         // an existing checkbox pick — un-check it rather than silently
-        // running "Create Report" against a project no longer shown.
+        // running "Show Report" against a project no longer shown.
         setSelectedIds((prev) => new Set([...prev].filter((id) => list.some((p) => p.id === id))));
       })
       .catch((err) => {
@@ -122,7 +146,6 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         setProjectsError(err instanceof Error ? err.message : lang === 'he' ? 'טעינת הפרויקטים נכשלה' : 'Failed to load projects');
         setProjects([]);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters, lang]);
 
   useEffect(() => {
@@ -146,35 +169,36 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     });
   };
 
-  const handleCreateReport = async () => {
-    if (!activeReport || selectedIds.size === 0) return;
+  const chosenColumns = () => layout?.columns.filter((c) => columnKeys.includes(c.key)) ?? [];
+
+  const handleShowReport = async () => {
+    if (!activeReport || !filters || selectedIds.size === 0 || columnKeys.length === 0) return;
+    const def = REPORTS.find((r) => r.key === activeReport)!;
+    const columns = chosenColumns();
     setCreating(true);
     setError('');
+    flushPreferences();
     try {
       const res = await apiClient.getReport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') });
-      const data = res.data;
-      if (activeReport === 'stuck-students') {
-        const d = data as { students?: Record<string, unknown>[]; threshold?: number };
-        setRows(d.students ?? []);
-        setMeta({ threshold: d.threshold });
-      } else {
-        setRows(Array.isArray(data) ? (data as Record<string, unknown>[]) : []);
-        setMeta(null);
-      }
+      const data = res.data as ReportRow[] | { students?: ReportRow[]; threshold?: number };
+      setOpenReport(Array.isArray(data)
+        ? { def, columns, rows: data }
+        : { def, columns, rows: data.students ?? [], threshold: data.threshold });
+      window.scrollTo({ top: 0 });
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'טעינת הדוח נכשלה' : 'Failed to load the report');
-      setRows([]);
     } finally {
       setCreating(false);
     }
   };
 
   const handleExport = async () => {
-    if (!activeReport) return;
+    if (!activeReport || !filters) return;
     setExporting(true);
     setError('');
+    flushPreferences();
     try {
-      await downloadReportExport(activeReport, isAdminCoordinator ? { ...filters, lang } : filters);
+      await downloadReportExport(activeReport, filters, columnKeys, lang);
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'הייצוא נכשל' : 'Export failed');
     } finally {
@@ -183,48 +207,45 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
   };
 
   const projectLabel = (p: ProjectOption) => (lang === 'he' ? p.projectTitleHe || p.projectTitleEn : p.projectTitleEn || p.projectTitleHe);
-  const def = activeReport ? REPORTS.find((r) => r.key === activeReport)! : null;
-  const displayFields = def ? (isAdminCoordinator ? fieldsForAdministrativeCoordinator(def) : def.fields) : [];
+  const title = lang === 'he' ? 'דוחות' : 'Reports';
+  const subtitle = isSystemAdmin
+    ? (lang === 'he' ? 'מעקב תהליכים והנחיה בכל הפקולטות' : 'Cross-faculty process and supervision tracking')
+    : (lang === 'he' ? 'מעקב תהליכים והנחיה בפקולטה' : 'Process and supervision tracking');
+
+  if (!setup || !prefs) {
+    return (
+      <DashboardShell title={title} subtitle={subtitle}>
+        {setupError ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">
+            {setupError}
+            <button type="button" onClick={() => { setSetupError(''); loadSetup(); }} className="font-semibold underline">
+              {lang === 'he' ? 'נסה/י שוב' : 'Try again'}
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">{t('loading')}</p>
+        )}
+      </DashboardShell>
+    );
+  }
+
+  // The selection below stays in state, so going back returns to it as it was.
+  if (openReport) {
+    return (
+      <DashboardShell title={title} subtitle={subtitle}>
+        <ReportView lang={lang} report={openReport} onBack={() => setOpenReport(null)} />
+      </DashboardShell>
+    );
+  }
 
   return (
-    <DashboardShell
-      title={lang === 'he' ? 'דוחות' : 'Reports'}
-      subtitle={isSystemAdmin
-        ? (lang === 'he' ? 'מעקב תהליכים והנחיה בכל הפקולטות' : 'Cross-faculty process and supervision tracking')
-        : (lang === 'he' ? 'מעקב תהליכים והנחיה בפקולטה' : 'Process and supervision tracking')}
-    >
+    <DashboardShell title={title} subtitle={subtitle}>
       <ReportFiltersBar
         lang={lang}
         isSystemAdmin={isSystemAdmin}
-        startYear={startYear} onStartYearChange={setStartYear}
-        facultyId={facultyId} onFacultyIdChange={setFacultyId}
-        degreeType={degreeType} onDegreeTypeChange={setDegreeType}
-        projectType={projectType} onProjectTypeChange={setProjectType}
-        milestoneType={milestoneType} onMilestoneTypeChange={setMilestoneType}
-        processStatus={processStatus} onProcessStatusChange={setProcessStatus}
-        examinerId={examinerId} onExaminerIdChange={setExaminerId} examinerOptions={examinerOptions}
-        advisorId={advisorId} onAdvisorIdChange={setAdvisorId}
-        overdueOnly={overdueOnly} onOverdueOnlyChange={setOverdueOnly}
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={handleCreateReport}
-              disabled={!activeReport || selectedIds.size === 0 || creating}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
-            >
-              {creating ? '…' : `📊 ${lang === 'he' ? 'צור דוח' : 'Create Report'}`}
-            </button>
-            <button
-              type="button"
-              onClick={handleExport}
-              disabled={!activeReport || exporting}
-              className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
-            >
-              {exporting ? '…' : `📤 ${lang === 'he' ? 'ייצוא לאקסל' : 'Export to Excel'}`}
-            </button>
-          </>
-        }
+        values={prefs.filters}
+        onChange={(values) => updatePrefs({ filters: values })}
+        examinerOptions={examinerOptions}
       />
 
       <p className="mb-2 text-sm font-medium text-ink">{lang === 'he' ? '1. בחר/י סוג דוח' : '1. Pick a report type'}</p>
@@ -233,7 +254,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
           <button
             key={r.key}
             type="button"
-            onClick={() => setActiveReport(r.key)}
+            onClick={() => updatePrefs({ reportType: r.key })}
             className={`rounded-[var(--radius)] border p-3.5 text-start transition-colors ${
               activeReport === r.key ? 'border-primary bg-primary/5' : 'border-line bg-surface hover:border-primary/40'
             }`}
@@ -265,7 +286,9 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
             : (lang === 'he' ? 'אין פרויקטים תואמים לסינון' : 'No projects match the current filters')}
         </p>
       ) : (
-        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        // Scrolls on its own so step 3 and the buttons stay within reach
+        // under a long project list.
+        <div className="mb-6 grid max-h-[28rem] gap-3 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
           {filteredProjects.map((p) => (
             <label
               key={p.id}
@@ -289,44 +312,42 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         </div>
       )}
 
-      {error && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
-
-      {rows !== null && def && (
+      {layout && activeReport && (
         <>
-          <p className="mb-2 text-sm font-semibold text-ink">👁 {lang === 'he' ? def.he : def.en}</p>
-          {meta?.threshold != null && (
-            <p className="mb-3 text-xs text-muted">{lang === 'he' ? `סף "תקוע": ${meta.threshold} ימים` : `"Stuck" threshold: ${meta.threshold} days`}</p>
-          )}
-          {rows.length === 0 ? (
-            <p className="text-sm text-muted">📭 {lang === 'he' ? 'אין נתונים' : 'No data'}</p>
-          ) : (
-            <div className="overflow-x-auto rounded-[var(--radius)] border border-line">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="bg-paper">
-                    {displayFields.map((f) => (
-                      <th key={f.key} className="border-b border-line px-3 py-2 text-start font-semibold text-ink">
-                        {lang === 'he' ? f.he : f.en}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, idx) => (
-                    <tr key={idx} className="bg-surface even:bg-paper/40">
-                      {displayFields.map((f) => (
-                        <td key={f.key} className="border-b border-line px-3 py-2 text-ink">
-                          {displayValue(row[f.key])}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <p className="mb-2 text-sm font-medium text-ink">
+            {lang === 'he' ? `3. בחר/י עמודות לדוח (${columnKeys.length} נבחרו)` : `3. Pick the report's columns (${columnKeys.length} selected)`}
+          </p>
+          <ReportColumnPicker
+            lang={lang}
+            columns={layout.columns}
+            selected={columnKeys}
+            defaults={layout.defaults}
+            onChange={(keys) => updatePrefs({ columns: { ...prefs.columns, [activeReport]: keys } })}
+          />
         </>
       )}
+
+      {error && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={handleShowReport}
+          disabled={!activeReport || selectedIds.size === 0 || columnKeys.length === 0 || creating}
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+        >
+          {creating ? '…' : `📊 ${lang === 'he' ? 'הצג דוח' : 'Show Report'}`}
+        </button>
+        <button
+          type="button"
+          onClick={handleExport}
+          disabled={!activeReport || columnKeys.length === 0 || exporting}
+          title={lang === 'he' ? 'כל הפרויקטים שמתאימים לסינון, גם אם לא סומנו' : 'Every project matching the filters, checked or not'}
+          className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+        >
+          {exporting ? '…' : `📤 ${lang === 'he' ? 'ייצוא כל התוצאות לאקסל' : 'Export all matches to Excel'}`}
+        </button>
+      </div>
     </DashboardShell>
   );
 }
