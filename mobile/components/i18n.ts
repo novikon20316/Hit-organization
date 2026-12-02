@@ -656,6 +656,19 @@ export const t = {
   // ADMIN PANEL
   // ══════════════════════════════════════════════════════════════════════════
   adminTitle:               { he: 'פאנל ניהול',                       en: 'Admin Panel' },
+  // Users tab: login-count / last-login filters (bucket logic in lib/loginFilters.ts).
+  adminLoginCountAll:       { he: 'כל מספרי הכניסות',                 en: 'Any login count' },
+  adminLoginCountNever:     { he: 'מעולם לא נכנס',                    en: 'Never signed in' },
+  adminLoginCountOne:       { he: 'כניסה אחת',                        en: 'Signed in once' },
+  adminLoginCountFew:       { he: '2–5 כניסות',                       en: '2–5 logins' },
+  adminLoginCountMany:      { he: 'יותר מ-5 כניסות',                  en: 'More than 5 logins' },
+  adminLastLoginAll:        { he: 'כל זמני הכניסה',                   en: 'Any last login' },
+  adminLastLoginDay:        { he: 'נכנס ב-24 השעות האחרונות',          en: 'Last login: past 24 hours' },
+  adminLastLoginWeek:       { he: 'נכנס בשבוע האחרון',                en: 'Last login: past week' },
+  adminLastLoginMonth:      { he: 'נכנס בחודש האחרון',                en: 'Last login: past month' },
+  adminLastLoginOlder:      { he: 'כניסה אחרונה לפני יותר מחודש',     en: 'Last login: over a month ago' },
+  adminLastLoginNever:      { he: 'מעולם לא נכנס',                    en: 'Never signed in' },
+  adminLoginCountLabel:     { he: 'כניסות',                           en: 'Logins' },
   adminUsers:               { he: 'ניהול משתמשים',                    en: 'User Management' },
   adminNewUser:             { he: 'משתמש חדש',                        en: 'New User' },
   adminEditUser:            { he: 'עריכת משתמש',                      en: 'Edit User' },

@@ -528,6 +528,8 @@ export interface UserRecord {
   // handlers — ISO strings, absent for an account that's never done the
   // corresponding action since this was added.
   lastLoginAt?: string | null;
+  /** Successful sign-ins (server logLogin increment + audit backfill). */
+  loginCount?: number;
   lastLoginPlatform?: 'web' | 'mobile' | null;
   lastLogoutAt?: string | null;
   lastLogoutPlatform?: 'web' | 'mobile' | null;

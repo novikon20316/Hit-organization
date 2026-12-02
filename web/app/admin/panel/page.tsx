@@ -28,6 +28,10 @@ import { facultyLabel, roleLabel, type FacultyId } from '@/lib/i18n';
 import { getFacultyColor } from '@/lib/facultyColors';
 import { VALID_FACULTY_IDS, VALID_ROLES, isStaff, type AppRole } from '@/lib/roles';
 import { UserRow } from './UserRow';
+import {
+  LOGIN_COUNT_FILTERS, LOGIN_COUNT_FILTER_KEYS, LAST_LOGIN_FILTERS, LAST_LOGIN_FILTER_KEYS,
+  matchesLoginCount, matchesLastLogin, type LoginCountFilter, type LastLoginFilter,
+} from '@/lib/loginFilters';
 import { NewUserModal } from './NewUserModal';
 import { MergeUsersModal } from './MergeUsersModal';
 import { EditUserModal } from './EditUserModal';
@@ -101,6 +105,8 @@ function AdminPanelContent() {
   const [roleFilter, setRoleFilter] = useState<'all' | AppRole>('all');
   const [staffFilter, setStaffFilter] = useState<'all' | 'staff' | 'student'>('all');
   const [facultyFilter, setFacultyFilter] = useState<'all' | FacultyId>('all');
+  const [loginCountFilter, setLoginCountFilter] = useState<LoginCountFilter>('all');
+  const [lastLoginFilter, setLastLoginFilter] = useState<LastLoginFilter>('all');
   const [showColorLegend, setShowColorLegend] = useState(false);
   const [showNewUser, setShowNewUser] = useState(false);
   const [showMergeUsers, setShowMergeUsers] = useState(false);
@@ -258,6 +264,7 @@ function AdminPanelContent() {
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const now = Date.now();
     return users
       .filter((u) => {
         const searchOk =
@@ -265,10 +272,12 @@ function AdminPanelContent() {
         const roleOk = roleFilter === 'all' || u.role === roleFilter || (u.roles ?? []).includes(roleFilter);
         const staffOk = staffFilter === 'all' || (staffFilter === 'staff' ? isStaff(u.role) : u.role === 'student');
         const facultyOk = facultyFilter === 'all' || u.facultyId === facultyFilter;
-        return searchOk && roleOk && staffOk && facultyOk;
+        const loginsOk = matchesLoginCount(u, loginCountFilter);
+        const lastLoginOk = matchesLastLogin(u, lastLoginFilter, now);
+        return searchOk && roleOk && staffOk && facultyOk && loginsOk && lastLoginOk;
       })
       .sort((a, b) => (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '', 'he'));
-  }, [users, search, roleFilter, staffFilter, facultyFilter]);
+  }, [users, search, roleFilter, staffFilter, facultyFilter, loginCountFilter, lastLoginFilter]);
 
   // Faculty-color legend for the Users tab — the colored rail on each
   // UserRow card is getFacultyColor(user.facultyId); this counts the
@@ -354,6 +363,26 @@ function AdminPanelContent() {
                 <option key={id} value={id}>
                   {facultyLabel(id, lang)}
                 </option>
+              ))}
+            </Select>
+            <Select
+              value={loginCountFilter}
+              onChange={(e) => setLoginCountFilter(e.target.value as LoginCountFilter)}
+              className={selectCls}
+              aria-label={t('adminLoginCountAll')}
+            >
+              {LOGIN_COUNT_FILTERS.map((f) => (
+                <option key={f} value={f}>{t(LOGIN_COUNT_FILTER_KEYS[f])}</option>
+              ))}
+            </Select>
+            <Select
+              value={lastLoginFilter}
+              onChange={(e) => setLastLoginFilter(e.target.value as LastLoginFilter)}
+              className={selectCls}
+              aria-label={t('adminLastLoginAll')}
+            >
+              {LAST_LOGIN_FILTERS.map((f) => (
+                <option key={f} value={f}>{t(LAST_LOGIN_FILTER_KEYS[f])}</option>
               ))}
             </Select>
             <button

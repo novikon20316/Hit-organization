@@ -17,7 +17,7 @@ import { omitFields, startChangeSignalWatcher } from './changeSignal.js';
 // Written on every login/logout — bumping on those would make every open
 // staff list re-fetch each time anyone signs in. A "last login" column going
 // briefly stale until the next real change/reload is fine.
-const VOLATILE_FIELDS = new Set(['lastLoginAt', 'lastLoginPlatform', 'lastLogoutAt', 'updatedAt']);
+const VOLATILE_FIELDS = new Set(['lastLoginAt', 'lastLoginPlatform', 'loginCount', 'lastLogoutAt', 'updatedAt']);
 
 export function startUsersChangeWatcher(): void {
   startChangeSignalWatcher('usersChangeSignal', [

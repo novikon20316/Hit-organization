@@ -3,12 +3,13 @@
 // app/admin/panel/UserRow.tsx
 // Ported from the `activeTab === 'users'` card in mobile's panel.tsx.
 
+import { effectiveLoginCount } from '@/lib/loginFilters';
 import { useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/lib/apiClient';
 import { getFacultyColor, getRoleAccent, getDegreeTypeColor, getTrackColor, withAlpha } from '@/lib/facultyColors';
-import { roleLabel, facultyLabel, type AppRole, type FacultyId } from '@/lib/i18n';
+import { roleLabel, facultyLabel, tx, type AppRole, type FacultyId } from '@/lib/i18n';
 import { staffFacultyMajorLabel } from '@/lib/permissions';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ReassignBeforeDeleteModal } from './ReassignBeforeDeleteModal';
@@ -202,6 +203,8 @@ export function UserRow({ user, statusConfig, onChanged, onEdit }: UserRowProps)
           <p className="truncate text-[11px] text-admin-on-surface-variant">
             {lang === 'he' ? 'כניסה אחרונה: ' : 'Last login: '}
             {formatLastAt(user.lastLoginAt, user.lastLoginPlatform, lang)}
+            {' · '}
+            {tx('adminLoginCountLabel', lang)}: {effectiveLoginCount(user)}
             {' · '}
             {lang === 'he' ? 'יציאה אחרונה: ' : 'Last logout: '}
             {formatLastAt(user.lastLogoutAt, user.lastLogoutPlatform, lang)}

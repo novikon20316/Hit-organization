@@ -60,7 +60,7 @@ function highestRankedRole(roles: string[]): string | undefined {
 const NON_INHERITED_USER_FIELDS = new Set([
   'email', 'uid', 'id', 'createdAt',
   'totp_enabled', 'twoFactorExempt', 'mustChangePassword', 'tempPasswordHash',
-  'expoPushToken', 'lastLoginAt', 'lastLoginPlatform', 'lastLogoutAt', 'lastLogoutPlatform',
+  'expoPushToken', 'lastLoginAt', 'lastLoginPlatform', 'loginCount', 'lastLogoutAt', 'lastLogoutPlatform',
   'pendingDeletion', 'deletionReason', 'deletionRequestedAt', 'deletionScheduledFor', 'accountDeletionClaimed',
   'mergedAccounts',
 ]);

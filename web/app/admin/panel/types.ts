@@ -62,6 +62,9 @@ export interface AdminUserRecord {
    *  corresponding action since this was added. */
   lastLoginAt?: string | null;
   lastLoginPlatform?: 'web' | 'mobile' | null;
+  /** Successful sign-ins — atomic increment in logLogin, backfilled from
+   *  audit 'login' events (server/src/scripts/backfillLoginCounts.ts). */
+  loginCount?: number;
   lastLogoutAt?: string | null;
   lastLogoutPlatform?: 'web' | 'mobile' | null;
 }

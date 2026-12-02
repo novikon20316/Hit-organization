@@ -477,9 +477,14 @@ export const logLogin = async (req: AuthenticatedRequest, res: Response) => {
     // getScopedSupervisors) — the audit-log event above already recorded the
     // event itself, but nothing before this read it back into a queryable
     // field on the user doc, same gap lastLogoutAt below fills for logout.
+    // loginCount feeds the Users panel's login-count filter. Atomic
+    // increment, so two sign-ins at once both count. Accounts that signed in
+    // before this field existed were backfilled from the audit log's 'login'
+    // events (server/scripts/backfillLoginCounts.ts).
     await db.collection('users').doc(uid).update({
       lastLoginAt: new Date().toISOString(),
       lastLoginPlatform: resolvePlatform(req.headers['x-client-platform']),
+      loginCount: FieldValue.increment(1),
     });
 
     return res.status(200).json({ success: true });

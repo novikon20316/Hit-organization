@@ -22,7 +22,11 @@ import { pickAndImportStaff, exportUsers, ImportSummary } from '@/src/api/userIm
 import { pickAndImportStudentRoster, downloadStudentRosterTemplate, listStudentRoster, updateStudentRosterEntry, deleteStudentRosterEntry, type RosterEntry } from '@/src/api/studentRoster';
 import { auth } from '../../src/firebase/firebase';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { facultyLabel, type Lang, type AppRole, type FacultyId } from '../../components/i18n';
+import { facultyLabel, tx, type Lang, type AppRole, type FacultyId } from '../../components/i18n';
+import {
+  LOGIN_COUNT_FILTERS, LOGIN_COUNT_FILTER_KEYS, LAST_LOGIN_FILTERS, LAST_LOGIN_FILTER_KEYS,
+  matchesLoginCount, matchesLastLogin, effectiveLoginCount, type LoginCountFilter, type LastLoginFilter,
+} from '../../utils/loginFilters';
 import { CROSS_FACULTY_ROLES } from '../../firebase/roles';
 import { staffFacultyMajorLabel, type ScopeRule, type CoordinatorScope } from '../../constants/permissions';
 import type { RoleFacultyField } from '../../constants/roleFacultyPicker';
@@ -201,6 +205,8 @@ export default function PanelScreen() {
   const [userStaffFilter, setUserStaffFilter] = useState<'all' | 'staff' | 'student'>('all');
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | AppRole>('all');
   const [userFacultyFilter, setUserFacultyFilter] = useState('all');
+  const [userLoginCountFilter, setUserLoginCountFilter] = useState<LoginCountFilter>('all');
+  const [userLastLoginFilter, setUserLastLoginFilter] = useState<LastLoginFilter>('all');
 
   const [userModal, setUserModal] = useState(false);
   const [editUser, setEditUser] = useState<UserRecord | null>(null);
@@ -1032,6 +1038,7 @@ export default function PanelScreen() {
     }, {})
   ), [milestones, projectsById, userNamesById]);
 
+  const usersFilterNow = Date.now();
   const filteredUsers = users
     .filter((u) => {
       const q = userSearch.toLowerCase();
@@ -1044,7 +1051,9 @@ export default function PanelScreen() {
         userStaffFilter === 'all' || (userStaffFilter === 'staff' ? isStaff(u.role as AppRole) : u.role === 'student');
       const roleOk = userRoleFilter === 'all' || u.role === userRoleFilter || (u.roles ?? []).includes(userRoleFilter);
       const facultyOk = userFacultyFilter === 'all' || u.facultyId === userFacultyFilter;
-      return searchOk && staffOk && roleOk && facultyOk;
+      const loginsOk = matchesLoginCount(u, userLoginCountFilter);
+      const lastLoginOk = matchesLastLogin(u, userLastLoginFilter, usersFilterNow);
+      return searchOk && staffOk && roleOk && facultyOk && loginsOk && lastLoginOk;
     })
     .sort((a, b) => (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '', 'he'));
 
@@ -1433,6 +1442,34 @@ export default function PanelScreen() {
                   </Text>
                 </Pressable>
               ))}
+            <View style={styles.userFilterDivider} />
+            {LOGIN_COUNT_FILTERS.map((f) => (
+              <Pressable
+                key={`logins-${f}`}
+                style={[styles.userFilterChip, userLoginCountFilter === f && styles.userFilterChipActive]}
+                onPress={() => setUserLoginCountFilter(f)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: userLoginCountFilter === f }}
+              >
+                <Text style={[styles.userFilterChipText, userLoginCountFilter === f && styles.userFilterChipTextActive]}>
+                  {tx(LOGIN_COUNT_FILTER_KEYS[f], lang)}
+                </Text>
+              </Pressable>
+            ))}
+            <View style={styles.userFilterDivider} />
+            {LAST_LOGIN_FILTERS.map((f) => (
+              <Pressable
+                key={`last-${f}`}
+                style={[styles.userFilterChip, userLastLoginFilter === f && styles.userFilterChipActive]}
+                onPress={() => setUserLastLoginFilter(f)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: userLastLoginFilter === f }}
+              >
+                <Text style={[styles.userFilterChipText, userLastLoginFilter === f && styles.userFilterChipTextActive]}>
+                  {tx(LAST_LOGIN_FILTER_KEYS[f], lang)}
+                </Text>
+              </Pressable>
+            ))}
           </ScrollView>
         </>
       )}
@@ -1602,6 +1639,8 @@ export default function PanelScreen() {
                       <Text style={styles.userEmail}>{u.email}</Text>
                       <Text style={{ fontSize: 10, color: ap.onSurfaceVariant }}>
                         {lang === 'he' ? 'כניסה: ' : 'Login: '}{formatLastAt(u.lastLoginAt, u.lastLoginPlatform, lang)}
+                        {'  ·  '}
+                        {tx('adminLoginCountLabel', lang)}: {effectiveLoginCount(u)}
                         {'  ·  '}
                         {lang === 'he' ? 'יציאה: ' : 'Logout: '}{formatLastAt(u.lastLogoutAt, u.lastLogoutPlatform, lang)}
                       </Text>
