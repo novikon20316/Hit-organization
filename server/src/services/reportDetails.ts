@@ -22,6 +22,10 @@ export const DETAILED_MILESTONE_TYPES = ['research_proposal', 'progress_report',
 
 const DONE_STATUSES = new Set(['coordinator_approved', 'completed']);
 
+/** A milestone grade cell's value when the milestone was approved without a
+ *  number (approve/reject only). */
+export const APPROVED_WITHOUT_GRADE = 'approved';
+
 type Doc = FirebaseFirestore.DocumentData;
 export type ReportDetails = Record<string, string | number | boolean | string[] | null>;
 
@@ -63,6 +67,11 @@ export function reportDetails(input: {
 }): ReportDetails {
   const { project, studentId, student, usersById, currentType } = input;
   const own = milestonesOf(input.milestones, studentId);
+  // Milestones go in order — one opens only once every earlier one is done
+  // (the student dashboard's isUnlocked). Later ones say nothing yet, so the
+  // milestone columns leave them out.
+  const reached = own.filter((m) => own.every((prev) =>
+    resolveMilestoneOrder(prev) >= resolveMilestoneOrder(m) || DONE_STATUSES.has(prev.status)));
   // The milestone the report names as current, in this student's own copy.
   const current = own.find((m) => m.type === currentType);
   const defense = own.find((m) => m.type === 'defense');
@@ -75,7 +84,7 @@ export function reportDetails(input: {
   const name = (id: string) => (usersById[id]?.displayName as string | undefined) ?? '';
 
   const named = (lang: 'he' | 'en', value: (m: MilestoneDoc) => string | null) =>
-    own.flatMap((m) => {
+    reached.flatMap((m) => {
       const v = value(m);
       const title = (lang === 'he' ? m.nameHe || m.nameEn : m.nameEn || m.nameHe) || m.type;
       return v === null ? [] : [`${title}: ${v}`];
@@ -133,12 +142,14 @@ export function reportDetails(input: {
   };
 
   for (const type of DETAILED_MILESTONE_TYPES) {
-    const m = own.find((x) => x.type === type);
+    const m = reached.find((x) => x.type === type);
     details[`${type}_status`] = m?.status ?? null;
     details[`${type}_due`] = toIso(m?.dueDate);
     details[`${type}_submitted`] = toIso(m?.submittedAt);
     details[`${type}_approved`] = toIso(m?.coordinatorApprovedAt);
-    details[`${type}_grade`] = studentGrade(m, studentId);
+    // An approve/reject-only milestone never gets a number; once approved,
+    // say so rather than leave the cell blank (labelled in reportColumns.ts).
+    details[`${type}_grade`] = studentGrade(m, studentId) ?? (m && DONE_STATUSES.has(m.status) ? APPROVED_WITHOUT_GRADE : null);
   }
   return details;
 }

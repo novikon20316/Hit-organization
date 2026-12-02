@@ -12,7 +12,7 @@
 
 import ExcelJS from 'exceljs';
 import type { Lang } from '../middleware/language.js';
-import { DETAILED_MILESTONE_TYPES } from './reportDetails.js';
+import { APPROVED_WITHOUT_GRADE, DETAILED_MILESTONE_TYPES } from './reportDetails.js';
 
 export type ReportColumnType = 'text' | 'number' | 'date' | 'boolean' | 'list';
 
@@ -123,7 +123,7 @@ function milestoneColumns(type: typeof DETAILED_MILESTONE_TYPES[number]): Report
     column('due', 'תאריך יעד', 'Due Date', 'date'),
     column('submitted', 'תאריך הגשה', 'Submitted', 'date'),
     column('approved', 'תאריך אישור', 'Approved', 'date'),
-    column('grade', 'ציון', 'Grade', 'number'),
+    { ...column('grade', 'ציון', 'Grade', 'number'), labels: { [APPROVED_WITHOUT_GRADE]: { he: 'מאושר', en: 'Approved' } } },
   ];
 }
 
@@ -399,7 +399,7 @@ function excelValue(col: ReportColumn, row: Record<string, unknown>, lang: Lang)
   const v = rawValue(col, row, lang);
   if (v == null) return null; // unknown, including for yes/no columns
   if (col.type === 'boolean') return v === true ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No');
-  if (col.type === 'number') return typeof v === 'number' ? v : String(v);
+  if (col.type === 'number') return typeof v === 'number' ? v : (col.labels?.[String(v)]?.[lang] ?? String(v));
   if (col.type === 'date') {
     const d = new Date(String(v));
     // Excel dates have no time zone and exceljs writes the UTC day, so the

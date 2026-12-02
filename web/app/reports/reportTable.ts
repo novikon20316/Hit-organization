@@ -184,7 +184,15 @@ function compare(col: ReportColumn, a: ReportRow, b: ReportRow, sort: ReportSort
   const vb = rawValue(col, b, lang);
   // Empty cells stay last in both directions.
   if (va == null || vb == null) return Number(va == null) - Number(vb == null);
-  if (col.type === 'number' || col.type === 'boolean') return sign * (Number(va) - Number(vb));
+  if (col.type === 'boolean') return sign * (Number(va) - Number(vb));
+  if (col.type === 'number') {
+    // A number column can hold a labelled word (a milestone approved without a
+    // grade): numbers first, the words after them.
+    const na = typeof va === 'number';
+    const nb = typeof vb === 'number';
+    if (na && nb) return sign * ((va as number) - (vb as number));
+    if (na !== nb) return Number(nb) - Number(na);
+  }
   if (col.type === 'date') return sign * dayOf(va).localeCompare(dayOf(vb));
   return sign * cellText(col, a, lang).localeCompare(cellText(col, b, lang), lang, { numeric: true });
 }
