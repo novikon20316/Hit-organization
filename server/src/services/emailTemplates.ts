@@ -54,6 +54,9 @@ export type NotificationType =
   // still not submitted (notificationScheduler.ts) — first late day, then
   // weekly. 'milestone_overdue' itself is worded to the student.
   | 'supervisor_student_overdue'
+  // To the project coordinator + administrative coordinator in scope: the
+  // same milestone is more than 7 days late — then weekly.
+  | 'coordinator_student_overdue'
   | 'broadcast'
   // A free-text message an administrative coordinator sent to students she
   // picked by hand on the Students Report (see projectCoordinatorController.ts's
@@ -369,6 +372,13 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
   supervisor_student_overdue: {
     subjectHe: '⏰ סטודנט/ית שלך באיחור באבן דרך',
     subjectEn: '⏰ Your student is late on a milestone',
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>${d.message || ''}</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>${d.message || ''}</p>`,
+  },
+
+  coordinator_student_overdue: {
+    subjectHe: '⏰ סטודנט/ית באיחור של יותר משבוע',
+    subjectEn: '⏰ A student is more than a week late',
     bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>${d.message || ''}</p>`,
     bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>${d.message || ''}</p>`,
   },

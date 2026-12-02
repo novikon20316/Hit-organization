@@ -20,7 +20,8 @@ import { db } from '../config/firebase.js';
 import { sendNotificationEmail } from './emailService.js';
 import { promoteNextExaminer } from './examinerEscalation.js';
 import { notifyUser } from './notify.js';
-import { resolveStaffForScope } from './scopeAuthorization.js';
+import { resolveStaffForScope, type ResourceScope } from './scopeAuthorization.js';
+import { resolveEnrolledTrack } from './studentTrack.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -82,44 +83,53 @@ async function notifyStudentOfOverdue(
   }
 }
 
-/** A supervisor hears about a late student on the first late day, then once a
- *  week while it stays late — the student gets the daily reminder. */
-const SUPERVISOR_OVERDUE_REPEAT_DAYS = 7;
+/** A late student's supervisor(s) are alerted from the first late day, and
+ *  the coordinators in scope once it's more than 7 days late — each then
+ *  once a week while it stays late. The student gets the daily reminder. */
+const OVERDUE_REPEAT_DAYS = 7;
+export const SUPERVISOR_OVERDUE_FIRST_DAY = 1;
+export const COORDINATOR_OVERDUE_FIRST_DAY = 8;
+/** The staff roles alerted once a milestone is COORDINATOR_OVERDUE_FIRST_DAY late. */
+const OVERDUE_COORDINATOR_ROLES = ['coordinator', 'administrative_secretary'] as const;
 
-/** Whether today's overdue sweep should also alert the supervisor(s), given
- *  how late the milestone is and how late it was at the last alert. */
-export function supervisorOverdueAlertDue(daysLate: number, lastAlertDaysLate: number | undefined): boolean {
-  if (daysLate < 1) return false;
+/** Whether today's overdue sweep should alert a group, given how late the
+ *  milestone is, how late it was at that group's last alert, and the late
+ *  day the group's alerts start on. */
+export function overdueAlertDue(daysLate: number, lastAlertDaysLate: number | undefined, firstDay: number): boolean {
+  if (daysLate < firstDay) return false;
   if (typeof lastAlertDaysLate !== 'number' || daysLate < lastAlertDaysLate) return true;
-  return daysLate - lastAlertDaysLate >= SUPERVISOR_OVERDUE_REPEAT_DAYS;
+  return daysLate - lastAlertDaysLate >= OVERDUE_REPEAT_DAYS;
 }
 
-async function notifySupervisorsOfOverdue(
-  milestone: FirebaseFirestore.DocumentData,
-  milestoneId: string,
-  daysLate: number,
-): Promise<void> {
-  const project = milestone.projectId
+/** Who and what a late milestone is about, for the staff alerts. */
+async function overdueContext(milestone: FirebaseFirestore.DocumentData, daysLate: number) {
+  const project: FirebaseFirestore.DocumentData = milestone.projectId
     ? (await db.collection('projects').doc(milestone.projectId).get()).data() ?? {}
     : {};
+  const studentIds: string[] = milestone.studentIds ?? [];
+  const students = (await Promise.all(studentIds.map((id) => db.collection('users').doc(id).get()))).map((s) => s.data() ?? {});
+  const studentNames = students.map((s) => (s.displayName as string | undefined) ?? '').filter(Boolean).join(', ')
+    || 'הסטודנט/ית';
   const supervisorIds = [...new Set([
     milestone.supervisorId ?? project.supervisorId,
     milestone.secondarySupervisorId ?? project.secondarySupervisorId,
   ].filter((id): id is string => typeof id === 'string' && id !== ''))];
-  if (supervisorIds.length === 0) return;
-
-  const studentIds: string[] = milestone.studentIds ?? [];
-  const students = await Promise.all(studentIds.map((id) => db.collection('users').doc(id).get()));
-  const studentNames = students.map((s) => (s.data()?.displayName as string | undefined) ?? '').filter(Boolean).join(', ')
-    || 'הסטודנט/ית';
   const nameHe = milestone.nameHe ?? milestone.type;
   const nameEn = milestone.nameEn ?? milestone.type;
   const dueHe = milestone.dueDate?.toDate?.()?.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }) ?? '';
   const dueEn = milestone.dueDate?.toDate?.()?.toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' }) ?? '';
-  const bodyHe = `אבן הדרך "${nameHe}" של ${studentNames} באיחור של ${daysLate} ${daysLate === 1 ? 'יום' : 'ימים'} (מועד ההגשה: ${dueHe}) ועדיין לא הוגשה. כדאי ליצור קשר עם הסטודנט/ית.`;
-  const bodyEn = `${studentNames}'s milestone "${nameEn}" is ${daysLate} day${daysLate === 1 ? '' : 's'} late (due ${dueEn}) and still hasn't been submitted. You may want to get in touch.`;
+  const lateHe = `באיחור של ${daysLate} ${daysLate === 1 ? 'יום' : 'ימים'} (מועד ההגשה: ${dueHe}) ועדיין לא הוגשה`;
+  const lateEn = `is ${daysLate} day${daysLate === 1 ? '' : 's'} late (due ${dueEn}) and still hasn't been submitted`;
+  const student: FirebaseFirestore.DocumentData = students[0] ?? {};
+  return { project, student, studentNames, supervisorIds, nameHe, nameEn, lateHe, lateEn };
+}
 
-  await Promise.all(supervisorIds.map((recipientId) => notifyUser({
+type OverdueContext = Awaited<ReturnType<typeof overdueContext>>;
+
+async function notifySupervisorsOfOverdue(milestone: FirebaseFirestore.DocumentData, milestoneId: string, ctx: OverdueContext): Promise<void> {
+  const bodyHe = `אבן הדרך "${ctx.nameHe}" של ${ctx.studentNames} ${ctx.lateHe}. כדאי ליצור קשר עם הסטודנט/ית.`;
+  const bodyEn = `${ctx.studentNames}'s milestone "${ctx.nameEn}" ${ctx.lateEn}. You may want to get in touch.`;
+  await Promise.all(ctx.supervisorIds.map((recipientId) => notifyUser({
     recipientId,
     type: 'supervisor_student_overdue',
     titleHe: '⏰ סטודנט/ית שלך באיחור באבן דרך',
@@ -132,7 +142,48 @@ async function notifySupervisorsOfOverdue(
     taskKind: 'milestone_action',
     taskRoleCandidates: ['supervisor', 'secondary_supervisor'],
   }).catch((err) => {
-    console.error(`notifySupervisorsOfOverdue: failed for supervisor ${recipientId} on milestone ${milestoneId}:`, err);
+    console.error(`notifySupervisorsOfOverdue: failed for ${recipientId} on milestone ${milestoneId}:`, err);
+  })));
+}
+
+/** The coordinators in the student's scope (project coordinator and
+ *  administrative coordinator) — never system_admin. */
+async function overdueCoordinatorIds(milestone: FirebaseFirestore.DocumentData, ctx: OverdueContext): Promise<string[]> {
+  const facultyId: string | undefined = ctx.project.facultyId ?? milestone.facultyId;
+  if (!facultyId) return [];
+  const track = resolveEnrolledTrack(ctx.project, ctx.student);
+  const degreeType = ctx.student.degreeType ?? ctx.project.degreeType;
+  const major: string | null = ctx.project.major ?? ctx.student.major ?? null;
+  const resource: ResourceScope = {
+    facultyId,
+    ...(major ? { major } : {}),
+    ...(degreeType === 'bachelors' || degreeType === 'masters' ? { degreeLevel: degreeType } : {}),
+    ...(track === 'thesis' || track === 'project' ? { processType: track } : {}),
+  };
+  const lists = await Promise.all(OVERDUE_COORDINATOR_ROLES.map((role) => resolveStaffForScope(role, resource, [], [], false)));
+  return [...new Set(lists.flat())];
+}
+
+async function notifyCoordinatorsOfOverdue(milestone: FirebaseFirestore.DocumentData, milestoneId: string, ctx: OverdueContext): Promise<void> {
+  const recipients = await overdueCoordinatorIds(milestone, ctx);
+  if (recipients.length === 0) return;
+  const supervisorNames = (await Promise.all(ctx.supervisorIds.map((id) => db.collection('users').doc(id).get())))
+    .map((s) => (s.data()?.displayName as string | undefined) ?? '').filter(Boolean).join(', ');
+  const bodyHe = `אבן הדרך "${ctx.nameHe}" של ${ctx.studentNames} ${ctx.lateHe}.${supervisorNames ? ` המנחה: ${supervisorNames}.` : ''}`;
+  const bodyEn = `${ctx.studentNames}'s milestone "${ctx.nameEn}" ${ctx.lateEn}.${supervisorNames ? ` Supervisor: ${supervisorNames}.` : ''}`;
+  await Promise.all(recipients.map((recipientId) => notifyUser({
+    recipientId,
+    type: 'coordinator_student_overdue',
+    titleHe: '⏰ סטודנט/ית באיחור של יותר משבוע',
+    titleEn: '⏰ A student is more than a week late',
+    bodyHe,
+    bodyEn,
+    relatedProjectId: milestone.projectId ?? null,
+    relatedMilestoneId: milestoneId,
+    emailData: { message: { he: bodyHe, en: bodyEn } },
+    taskKind: 'milestone_action',
+  }).catch((err) => {
+    console.error(`notifyCoordinatorsOfOverdue: failed for ${recipientId} on milestone ${milestoneId}:`, err);
   })));
 }
 
@@ -150,6 +201,7 @@ export function deadlineReminderResetFields(): Record<string, FirebaseFirestore.
     deadlineReminder1dSentAt: del,
     lastOverdueReminderDate: del,
     supervisorOverdueAlertDaysLate: del,
+    coordinatorOverdueAlertDaysLate: del,
     deadlineRemindersDueDateMs: del,
   };
 }
@@ -185,6 +237,7 @@ export async function sendMilestoneDeadlineReminders(): Promise<void> {
     const sent1d = !stale && !!data.deadlineReminder1dSentAt;
     const lastOverdue = stale ? null : data.lastOverdueReminderDate;
     const lastSupervisorAlert: number | undefined = stale ? undefined : data.supervisorOverdueAlertDaysLate;
+    const lastCoordinatorAlert: number | undefined = stale ? undefined : data.coordinatorOverdueAlertDaysLate;
     const resetIfStale = stale ? deadlineReminderResetFields() : {};
 
     try {
@@ -202,13 +255,19 @@ export async function sendMilestoneDeadlineReminders(): Promise<void> {
         if (lastOverdue !== today) {
           const daysLate = Math.floor(-daysLeft);
           await Promise.all(studentIds.map((sid) => notifyStudentOfOverdue(sid, data, doc.id, daysLate)));
-          const alertSupervisors = supervisorOverdueAlertDue(daysLate, lastSupervisorAlert);
-          if (alertSupervisors) await notifySupervisorsOfOverdue(data, doc.id, daysLate);
+          const alertSupervisors = overdueAlertDue(daysLate, lastSupervisorAlert, SUPERVISOR_OVERDUE_FIRST_DAY);
+          const alertCoordinators = overdueAlertDue(daysLate, lastCoordinatorAlert, COORDINATOR_OVERDUE_FIRST_DAY);
+          if (alertSupervisors || alertCoordinators) {
+            const ctx = await overdueContext(data, daysLate);
+            if (alertSupervisors) await notifySupervisorsOfOverdue(data, doc.id, ctx);
+            if (alertCoordinators) await notifyCoordinatorsOfOverdue(data, doc.id, ctx);
+          }
           await doc.ref.update({
             ...resetIfStale,
             lastOverdueReminderDate: today,
             deadlineRemindersDueDateMs: dueMs,
             ...(alertSupervisors ? { supervisorOverdueAlertDaysLate: daysLate } : {}),
+            ...(alertCoordinators ? { coordinatorOverdueAlertDaysLate: daysLate } : {}),
           });
         }
       } else if (stale) {
