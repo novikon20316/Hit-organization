@@ -6,8 +6,8 @@
 // project(s)/thesis you want it for from a permission-scoped results list
 // (server already restricts this per role — see resolveFacultyScope in
 // reportsController.ts), pick its columns, and "Show Report" opens it
-// (components/reports/ReportView) to filter, sort and export. "Export all
-// matches" downloads the whole filter-wide set independent of the checkboxes.
+// (components/reports/ReportView) to filter, sort and export. "Export
+// selected" downloads only the checked projects.
 // Filters, report type and columns are saved as they change (shared with web)
 // and restored on the next visit, leaving only the projects to pick.
 
@@ -341,11 +341,11 @@ export default function Reports() {
   };
 
   const handleExport = async () => {
-    if (!activeReport || columnKeys.length === 0) return;
+    if (!activeReport || columnKeys.length === 0 || selectedIds.size === 0) return;
     setExporting(true);
     flushPreferences();
     try {
-      await exportReport(activeReport, filters, columnKeys, lang);
+      await exportReport(activeReport, { ...filters, projectIds: [...selectedIds] }, columnKeys, lang);
     } catch (e: any) {
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', e.message || (lang === 'he' ? 'הייצוא נכשל' : 'Export failed'));
     } finally {
@@ -354,7 +354,7 @@ export default function Reports() {
   };
 
   const canShow = !!activeReport && selectedIds.size > 0 && columnKeys.length > 0 && !creating;
-  const canExport = !!activeReport && columnKeys.length > 0 && !exporting;
+  const canExport = !!activeReport && selectedIds.size > 0 && columnKeys.length > 0 && !exporting;
   const projectLabel = (p: ReportProject) => (lang === 'he' ? p.projectTitleHe || p.projectTitleEn : p.projectTitleEn || p.projectTitleHe);
 
   return (
@@ -583,7 +583,7 @@ export default function Reports() {
           >
             {exporting
               ? <ActivityIndicator color="#fff" />
-              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📤 {lang === 'he' ? 'ייצוא כל התוצאות' : 'Export all matches'}</Text>
+              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📤 {lang === 'he' ? 'ייצוא הנבחרים' : 'Export selected'}</Text>
             }
           </Pressable>
         </View>

@@ -8,8 +8,8 @@
 // single-project AdminCoordinatorReportsFlow. Project-first for everyone:
 // pick a report type, check off the project(s)/thesis you want it for from
 // the results list, pick its columns, and "Show Report" opens it (ReportView)
-// to filter, sort and export. "Export all matches to Excel" skips the
-// checkboxes and downloads the whole filter-wide set.
+// to filter, sort and export. "Export selected to Excel" downloads the
+// checked projects only — never ones the user didn't pick.
 //
 // Filters, report type and columns are saved as they change and restored on
 // the next visit (useSavedPreferences), leaving only the projects to pick.
@@ -191,12 +191,12 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
   };
 
   const handleExport = async () => {
-    if (!activeReport || !filters) return;
+    if (!activeReport || !filters || selectedIds.size === 0) return;
     setExporting(true);
     setError('');
     flushPreferences();
     try {
-      await downloadReportExport(activeReport, filters, columnKeys, lang);
+      await downloadReportExport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') }, columnKeys, lang);
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'הייצוא נכשל' : 'Export failed');
     } finally {
@@ -340,11 +340,11 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         <button
           type="button"
           onClick={handleExport}
-          disabled={!activeReport || columnKeys.length === 0 || exporting}
-          title={lang === 'he' ? 'כל הפרויקטים שמתאימים לסינון, גם אם לא סומנו' : 'Every project matching the filters, checked or not'}
+          disabled={!activeReport || selectedIds.size === 0 || columnKeys.length === 0 || exporting}
+          title={lang === 'he' ? 'רק הפרויקטים שסימנת' : 'Only the projects you checked'}
           className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
         >
-          {exporting ? '…' : `📤 ${lang === 'he' ? 'ייצוא כל התוצאות לאקסל' : 'Export all matches to Excel'}`}
+          {exporting ? '…' : `📤 ${lang === 'he' ? 'ייצוא הנבחרים לאקסל' : 'Export selected to Excel'}`}
         </button>
       </div>
     </DashboardShell>

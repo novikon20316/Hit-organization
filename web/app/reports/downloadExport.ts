@@ -5,7 +5,7 @@
 import { downloadAuthenticatedFile } from '@/lib/apiClient';
 import { columnsParam, exportRow, type ReportColumn, type ReportLang, type ReportRow } from './reportTable';
 
-/** Every project matching the filters, whether or not it's checked. */
+/** The checked projects (filters.projectIds), with the chosen columns. */
 export function downloadReportExport(
   reportType: string,
   filters: Record<string, string | number | boolean | undefined>,

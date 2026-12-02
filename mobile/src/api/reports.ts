@@ -114,8 +114,8 @@ async function shareReportFile(uri: string, reportType: ReportType): Promise<voi
   });
 }
 
-/** Every project matching the filters, checked or not, with the chosen
- *  columns — as .xlsx, opened in the native share/save sheet. */
+/** The checked projects (filters.projectIds), with the chosen columns —
+ *  as .xlsx, opened in the native share/save sheet. */
 export async function exportReport(
   reportType: ReportType, filters: ReportFilters, columns: string[], lang: ReportLang,
 ): Promise<void> {
