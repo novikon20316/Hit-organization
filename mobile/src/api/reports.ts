@@ -41,7 +41,23 @@ export interface ReportPreferences {
   reportType: ReportType | null;
   /** A report type missing here uses its default columns. */
   columns: Partial<Record<ReportType, string[]>>;
+  /** Named saved choices, newest last. */
+  saved: SavedReportChoice[];
 }
+
+/** A named set of filters + report type + columns, applied with one click so
+ *  only the projects are left to pick. Limits match the server's. */
+export interface SavedReportChoice {
+  id: string;
+  name: string;
+  filters: ReportFilterValues;
+  reportType: ReportType;
+  /** Empty = the report's default columns. */
+  columns: string[];
+}
+
+export const MAX_SAVED_CHOICES = 20;
+export const MAX_SAVED_CHOICE_NAME = 60;
 
 export interface ReportFilterValues {
   startYear: string;

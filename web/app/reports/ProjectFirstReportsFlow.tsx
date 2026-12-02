@@ -13,6 +13,8 @@
 //
 // Filters, report type and columns are saved as they change and restored on
 // the next visit (useSavedPreferences), leaving only the projects to pick.
+// The user can also keep named sets of them (SavedChoicesBar) and apply one
+// with a click.
 // Each report's columns, and each role's defaults, come from the server
 // (server/src/services/reportColumns.ts).
 //
@@ -31,11 +33,12 @@ import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import type { AppRole } from '@/lib/roles';
-import { REPORTS, type ReportPreferences, type ReportSetup } from './types';
+import { REPORTS, type ReportPreferences, type ReportSetup, type SavedReportChoice } from './types';
 import { downloadReportExport } from './downloadExport';
 import { ReportColumnPicker } from './ReportColumnPicker';
 import { ReportFiltersBar } from './ReportFiltersBar';
 import { ReportView, type OpenReport } from './ReportView';
+import { SavedChoicesBar } from './SavedChoicesBar';
 import { chosenColumns, type ReportRow } from './reportTable';
 import { useSavedPreferences } from './useSavedPreferences';
 
@@ -92,6 +95,21 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     const next = { ...prefs, ...change };
     setPrefs(next);
     savePreferences(next);
+  };
+
+  const applySavedChoice = (choice: SavedReportChoice) => {
+    if (!prefs) return;
+    const columns = { ...prefs.columns };
+    if (choice.columns.length > 0) columns[choice.reportType] = choice.columns;
+    else delete columns[choice.reportType];
+    updatePrefs({ filters: choice.filters, reportType: choice.reportType, columns });
+  };
+
+  // A saved list change is sent at once, not after the usual pause — it's a
+  // deliberate act, and the user may leave right after.
+  const updateSavedChoices = (saved: SavedReportChoice[]) => {
+    updatePrefs({ saved });
+    flushPreferences();
   };
 
   const activeReport = prefs?.reportType ?? null;
@@ -238,6 +256,14 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
 
   return (
     <DashboardShell title={title} subtitle={subtitle}>
+      <SavedChoicesBar
+        lang={lang}
+        saved={prefs.saved ?? []}
+        current={{ filters: prefs.filters, reportType: activeReport, columns: columnKeys }}
+        onApply={applySavedChoice}
+        onChange={updateSavedChoices}
+      />
+
       <ReportFiltersBar
         lang={lang}
         isSystemAdmin={isSystemAdmin}

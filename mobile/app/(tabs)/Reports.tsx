@@ -23,12 +23,13 @@ import { TopBar } from '../../components/shared';
 import { apiClient } from '../../src/api/apiClient';
 import {
   fetchReport, fetchReportProjects, fetchReportSetup, exportReport, NO_FILTERS,
-  type ReportFilterValues, type ReportPreferences, type ReportProject, type ReportSetup, type ReportType,
+  type ReportFilterValues, type ReportPreferences, type ReportProject, type ReportSetup, type ReportType, type SavedReportChoice,
 } from '../../src/api/reports';
 import ReportColumnPicker from '../../components/reports/ReportColumnPicker';
 import { chosenColumns } from '../../components/reports/reportTable';
 import ReportView, { type OpenReport } from '../../components/reports/ReportView';
 import { useSavedPreferences } from '../../components/reports/useSavedPreferences';
+import { SavedChoicesBar } from '../../components/reports/SavedChoicesBar';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
 
 // ─── Report type catalog ───────────────────────────────────────────────────────
@@ -260,6 +261,24 @@ export default function Reports() {
     if (prefs && activeReport) updatePrefs({ columns: { ...prefs.columns, [activeReport]: keys } });
   };
 
+  const applySavedChoice = (choice: SavedReportChoice) => {
+    if (!prefs) return;
+    const columns = { ...prefs.columns };
+    if (choice.columns.length > 0) columns[choice.reportType] = choice.columns;
+    else delete columns[choice.reportType];
+    updatePrefs({ filters: choice.filters, reportType: choice.reportType, columns });
+    // An applied filter must never be hidden behind the closed section.
+    const { startYear: _year, overdueOnly: _overdue, ...more } = choice.filters;
+    if (Object.values(more).some((v) => v !== '')) setShowMoreFilters(true);
+  };
+
+  // A saved list change is sent at once, not after the usual pause — it's a
+  // deliberate act, and the user may leave right after.
+  const updateSavedChoices = (saved: SavedReportChoice[]) => {
+    updatePrefs({ saved });
+    flushPreferences();
+  };
+
   // Examiner dropdown source — internal examiners only (external examiners
   // have no uid to filter defense.examinerIds by, see services/reports.ts).
   useEffect(() => {
@@ -383,6 +402,18 @@ export default function Reports() {
         <ActivityIndicator size="large" color="#2E86FF" style={{ marginTop: 40 }} />
       ) : (
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+        <SavedChoicesBar
+          lang={lang}
+          saved={prefs?.saved ?? []}
+          current={{ filters: filterValues, reportType: activeReport, columns: columnKeys }}
+          onApply={applySavedChoice}
+          onChange={updateSavedChoices}
+          reportName={(type) => {
+            const def = REPORTS.find((r) => r.key === type);
+            return def ? (lang === 'he' ? def.he : def.en) : type;
+          }}
+        />
+
         {/* Filter bar */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, gap: 12 }}>
           <TextInput
