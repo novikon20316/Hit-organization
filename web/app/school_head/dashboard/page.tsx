@@ -100,6 +100,9 @@ const URGENCY_COLOR: Record<PendingApproval['urgency'], string> = {
 // a real major, but avoids a blank label if it ever does).
 const FACULTY_IDS_FOR_MAJOR_LOOKUP = ['sciences', 'electrical', 'industrial', 'learning_tech', 'medical_tech', 'design', 'data_science'];
 function labelForMajor(major: string, lang: 'he' | 'en'): string {
+  // '' = the server couldn't resolve a major for the project (none on the
+  // project, its students, or a single-major faculty). Legacy 'unknown' too.
+  if (!major || major === 'unknown') return lang === 'he' ? 'ללא מגמה' : 'No major';
   for (const facultyId of FACULTY_IDS_FOR_MAJOR_LOOKUP) {
     const match = majorsForFaculty(facultyId).find((m) => m.slug === major);
     if (match) return match.label[lang];

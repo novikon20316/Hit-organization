@@ -23,6 +23,7 @@ import {
   MilestoneDoc,
 } from '../services/studentProgress.js';
 import { examinerScoreFor } from '../services/gradeEngine.js';
+import { majorsForFaculty } from '../config/majors.js';
 import { L } from '../utils/localize.js';
 
 const SCHOOL_HEAD_ROLES = ['school_head', 'system_admin'];
@@ -72,12 +73,38 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
     const majorFilter = (q: FirebaseFirestore.Query): FirebaseFirestore.Query =>
       majors === 'all' ? q : q.where('major', 'in', majors);
 
-    const [projectsSnap, milestonesSnap, examinerRecsSnap, templatesSnap] = await Promise.all([
-      majorFilter(db.collection('projects')).get(),
+    const [allProjectsSnap, milestonesSnap, examinerRecsSnap, templatesSnap] = await Promise.all([
+      // Not filtered by major in the query: a project's `major` is optional
+      // (omitted = open to every major in the faculty), so a Firestore
+      // `major in [...]` filter would silently drop those. Each project's
+      // effective major is resolved below and scoped by that instead.
+      db.collection('projects').get(),
       db.collection('milestones').get(),
       db.collection('examinerRecommendations').where('status', '==', 'coordinator_approved').get(),
       majorFilter(db.collection('facultyTemplates')).where('status', '==', 'pending').get(),
     ]);
+
+    // ── Effective major per project ─────────────────────────────────────────
+    // project.major → its enrolled students' major → the faculty's only
+    // major (e.g. data_science) → '' (unresolvable; the client labels that
+    // bucket "no major" instead of showing a raw sentinel like "unknown").
+    const studentIdsNeedingMajor = new Set<string>();
+    allProjectsSnap.docs.forEach((d) => {
+      const p = d.data();
+      if (!p.major) (p.enrolledStudentIds ?? []).forEach((sid: string) => studentIdsNeedingMajor.add(sid));
+    });
+    const studentMajorSnaps = await Promise.all([...studentIdsNeedingMajor].map((id) => db.collection('users').doc(id).get()));
+    const studentMajorById: Record<string, string> = {};
+    studentMajorSnaps.forEach((snap) => { const m = snap.data()?.major; if (typeof m === 'string' && m) studentMajorById[snap.id] = m; });
+    const effectiveMajorById: Record<string, string> = {};
+    allProjectsSnap.docs.forEach((d) => {
+      const p = d.data();
+      const fromStudents: string | undefined = (p.enrolledStudentIds ?? []).map((sid: string) => studentMajorById[sid]).find(Boolean);
+      const facultyMajors = majorsForFaculty(p.facultyId ?? '');
+      effectiveMajorById[d.id] = p.major || fromStudents || (facultyMajors.length === 1 ? facultyMajors[0] : '');
+    });
+    const projectDocs = allProjectsSnap.docs.filter((d) => majors === 'all' || majors.includes(effectiveMajorById[d.id] ?? ''));
+    const projectsSnap = { docs: projectDocs, size: projectDocs.length };
 
     const scopedProjectIds = new Set(projectsSnap.docs.map((d) => d.id));
 
@@ -130,7 +157,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
 
     projectsSnap.docs.forEach((doc) => {
       const data = doc.data();
-      const major: string = data.major ?? 'unknown';
+      const major: string = effectiveMajorById[doc.id] ?? '';
       if (!summariesByMajor[major]) summariesByMajor[major] = { total: 0, active: 0, stuck: 0, completed: 0, overdue: 0 };
       const summary = summariesByMajor[major];
       summary.total++;

@@ -28,6 +28,18 @@ import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import StudentsListSection from '@/components/StudentsListSection';
 import ChatbotFab from '@/components/ChatbotFab';
+import { HIT_FACULTIES } from '@/constants/faculties';
+
+// The server sends the raw major slug as majorNameHe/En; '' means it couldn't
+// resolve one for the project (legacy servers sent 'unknown').
+function labelForMajor(major: string, lang: Lang): string {
+  if (!major || major === 'unknown') return lang === 'he' ? 'ללא מגמה' : 'No major';
+  for (const f of HIT_FACULTIES) {
+    const p = f.programs.find((x) => x.slug === major);
+    if (p) return p.label[lang];
+  }
+  return major;
+}
 import { useNotifications } from '@/src/context/NotificationsContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -435,7 +447,7 @@ export default function SchoolHeadDashboard() {
             ) : (
               data!.processSummaries.map(m => (
                 <View key={m.major} style={[s.card, { borderLeftColor: '#7C3AED' }]}>
-                  <Text style={s.cardTitle}>{lang === 'he' ? m.majorNameHe : m.majorNameEn}</Text>
+                  <Text style={s.cardTitle}>{labelForMajor(m.major, lang)}</Text>
                   <View style={s.statsRow}>
                     {[
                       { label: lang === 'he' ? 'סה"כ' : 'Total',    value: m.total,     color: ap.onSurface },
