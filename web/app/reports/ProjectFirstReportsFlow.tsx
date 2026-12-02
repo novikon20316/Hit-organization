@@ -13,8 +13,8 @@
 //
 // Filters, report type and columns are saved as they change and restored on
 // the next visit (useSavedPreferences), leaving only the projects to pick.
-// The user can also keep named sets of them (SavedChoicesBar) and apply one
-// with a click.
+// Every "Show Report" / Excel export is also kept in the user's saved choices
+// (SavedChoicesBar), applied again with one click.
 // Each report's columns, and each role's defaults, come from the server
 // (server/src/services/reportColumns.ts).
 //
@@ -33,12 +33,14 @@ import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import type { AppRole } from '@/lib/roles';
-import { REPORTS, type ReportPreferences, type ReportSetup, type SavedReportChoice } from './types';
+import { REPORTS, type ReportFilterValues, type ReportPreferences, type ReportSetup, type SavedReportChoice } from './types';
 import { downloadReportExport } from './downloadExport';
 import { ReportColumnPicker } from './ReportColumnPicker';
 import { ReportFiltersBar } from './ReportFiltersBar';
 import { ReportView, type OpenReport } from './ReportView';
-import { SavedChoicesBar } from './SavedChoicesBar';
+import { SavedChoicesBar, rememberChoice } from './SavedChoicesBar';
+import { FACULTY_LABELS, type FacultyId } from '@/lib/i18n';
+import { DEGREE_TYPE_LABEL, MILESTONE_TYPE_LABEL, PROCESS_STATUS_LABEL, PROJECT_TYPE_LABEL } from './reportFilterOptions';
 import { chosenColumns, type ReportRow } from './reportTable';
 import { useSavedPreferences } from './useSavedPreferences';
 
@@ -111,6 +113,24 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     updatePrefs({ saved });
     flushPreferences();
   };
+
+  // Running a report keeps its choices in the saved list (sent right away).
+  const rememberCurrentChoices = () => {
+    if (!prefs) return;
+    updateSavedChoices(rememberChoice(prefs.saved ?? [], { filters: prefs.filters, reportType: activeReport, columns: columnKeys }, lang));
+  };
+
+  const describeFilters = (f: ReportFilterValues): string[] => [
+    f.facultyId && (FACULTY_LABELS[f.facultyId as FacultyId]?.[lang] ?? f.facultyId),
+    f.startYear && (lang === 'he' ? `שנת התחלה ${f.startYear}` : `Start year ${f.startYear}`),
+    f.degreeType && (DEGREE_TYPE_LABEL[f.degreeType]?.[lang] ?? f.degreeType),
+    f.projectType && (PROJECT_TYPE_LABEL[f.projectType]?.[lang] ?? f.projectType),
+    f.milestoneType && (MILESTONE_TYPE_LABEL[f.milestoneType]?.[lang] ?? f.milestoneType),
+    f.processStatus && (PROCESS_STATUS_LABEL[f.processStatus]?.[lang] ?? f.processStatus),
+    f.examinerId && `${lang === 'he' ? 'בוחן' : 'Examiner'}: ${examinerOptions.find((e) => e.id === f.examinerId)?.displayName ?? f.examinerId}`,
+    f.advisorId && `${lang === 'he' ? 'מנחה' : 'Advisor'}: ${f.advisorId}`,
+    f.overdueOnly && (lang === 'he' ? 'חריגה בלבד' : 'Overdue only'),
+  ].filter((x): x is string => !!x);
 
   const activeReport = prefs?.reportType ?? null;
   const layout = setup && activeReport ? setup.reports[activeReport] : null;
@@ -193,7 +213,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     const columns = chosenColumns(layout.columns, columnKeys);
     setCreating(true);
     setError('');
-    flushPreferences();
+    rememberCurrentChoices();
     try {
       const res = await apiClient.getReport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') });
       const data = res.data as ReportRow[] | { students?: ReportRow[]; threshold?: number };
@@ -212,7 +232,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     if (!activeReport || !filters || selectedIds.size === 0) return;
     setExporting(true);
     setError('');
-    flushPreferences();
+    rememberCurrentChoices();
     try {
       await downloadReportExport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') }, columnKeys, lang);
     } catch (err) {
@@ -260,6 +280,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         lang={lang}
         saved={prefs.saved ?? []}
         current={{ filters: prefs.filters, reportType: activeReport, columns: columnKeys }}
+        describeFilters={describeFilters}
         onApply={applySavedChoice}
         onChange={updateSavedChoices}
       />

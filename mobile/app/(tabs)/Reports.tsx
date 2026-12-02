@@ -29,7 +29,7 @@ import ReportColumnPicker from '../../components/reports/ReportColumnPicker';
 import { chosenColumns } from '../../components/reports/reportTable';
 import ReportView, { type OpenReport } from '../../components/reports/ReportView';
 import { useSavedPreferences } from '../../components/reports/useSavedPreferences';
-import { SavedChoicesBar } from '../../components/reports/SavedChoicesBar';
+import { SavedChoicesBar, rememberChoice } from '../../components/reports/SavedChoicesBar';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
 
 // ─── Report type catalog ───────────────────────────────────────────────────────
@@ -279,6 +279,29 @@ export default function Reports() {
     flushPreferences();
   };
 
+  const reportName = (type: ReportType) => {
+    const def = REPORTS.find((r) => r.key === type);
+    return def ? (lang === 'he' ? def.he : def.en) : type;
+  };
+
+  // Running a report keeps its choices in the saved list (sent right away).
+  const rememberCurrentChoices = () => {
+    if (!prefs || !activeReport) return;
+    updateSavedChoices(rememberChoice(prefs.saved ?? [], { filters: filterValues, reportType: activeReport, columns: columnKeys }, reportName(activeReport)));
+  };
+
+  const describeFilters = (f: ReportFilterValues): string[] => [
+    f.facultyId && (FACULTY_LABEL[f.facultyId]?.[lang] ?? f.facultyId),
+    f.startYear && (lang === 'he' ? `שנת התחלה ${f.startYear}` : `Start year ${f.startYear}`),
+    f.degreeType && (DEGREE_TYPE_LABEL[f.degreeType]?.[lang] ?? f.degreeType),
+    f.projectType && (PROJECT_TYPE_LABEL[f.projectType]?.[lang] ?? f.projectType),
+    f.milestoneType && (MILESTONE_TYPE_LABEL[f.milestoneType]?.[lang] ?? f.milestoneType),
+    f.processStatus && (PROCESS_STATUS_LABEL[f.processStatus]?.[lang] ?? f.processStatus),
+    f.examinerId && `${lang === 'he' ? 'בוחן' : 'Examiner'}: ${examinerOptions.find((e) => e.id === f.examinerId)?.displayName ?? f.examinerId}`,
+    f.advisorId && `${lang === 'he' ? 'מנחה' : 'Advisor'}: ${f.advisorId}`,
+    f.overdueOnly && (lang === 'he' ? 'חריגה בלבד' : 'Overdue only'),
+  ].filter((x): x is string => !!x);
+
   // Examiner dropdown source — internal examiners only (external examiners
   // have no uid to filter defense.examinerIds by, see services/reports.ts).
   useEffect(() => {
@@ -342,7 +365,7 @@ export default function Reports() {
     if (!activeReport || !layout || selectedIds.size === 0 || columnKeys.length === 0) return;
     const def = REPORTS.find((r) => r.key === activeReport)!;
     setCreating(true);
-    flushPreferences();
+    rememberCurrentChoices();
     try {
       const data = await fetchReport(activeReport, { ...filters, projectIds: [...selectedIds] });
       setOpenReport({
@@ -362,7 +385,7 @@ export default function Reports() {
   const handleExport = async () => {
     if (!activeReport || columnKeys.length === 0 || selectedIds.size === 0) return;
     setExporting(true);
-    flushPreferences();
+    rememberCurrentChoices();
     try {
       await exportReport(activeReport, { ...filters, projectIds: [...selectedIds] }, columnKeys, lang);
     } catch (e: any) {
@@ -406,12 +429,10 @@ export default function Reports() {
           lang={lang}
           saved={prefs?.saved ?? []}
           current={{ filters: filterValues, reportType: activeReport, columns: columnKeys }}
+          describeFilters={describeFilters}
+          reportName={reportName}
           onApply={applySavedChoice}
           onChange={updateSavedChoices}
-          reportName={(type) => {
-            const def = REPORTS.find((r) => r.key === type);
-            return def ? (lang === 'he' ? def.he : def.en) : type;
-          }}
         />
 
         {/* Filter bar */}
