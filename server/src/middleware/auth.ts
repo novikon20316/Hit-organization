@@ -59,6 +59,9 @@ const MAINTENANCE_BYPASS_ROLES = new Set(['system_admin']);
 // Firestore with just the password, and the apps need it to route to the
 // code screen). Deliberately NOT change-password: with only the password,
 // that would hand over the account.
+/** How long a system_admin sign-in stays valid — see verifyToken. */
+const ADMIN_MAX_SESSION_AGE_MS = 12 * 60 * 60 * 1000;
+
 const TWO_FACTOR_SESSION_ALLOWED_PATHS = new Set([
   '/api/users/logout',
   '/api/users/log-login',
@@ -227,6 +230,26 @@ export const verifyToken = async (
     }
 
     const requestPath = req.originalUrl.split('?')[0] ?? req.originalUrl;
+
+    // System admins must sign in again (password + 2FA) every
+    // ADMIN_MAX_SESSION_AGE_MS. Firebase keeps a browser signed in
+    // indefinitely, and the web idle timer only runs while a tab is open, so
+    // without this an admin session restored days later needed nothing.
+    // auth_time is the moment of the sign-in itself (token refreshes keep it),
+    // so this can't be extended without logging in again. Reuses the
+    // SESSION_REVOKED code so both clients — including mobile builds already
+    // installed — sign out and go to login.
+    const isSystemAdmin = userData?.role === 'system_admin'
+      || (Array.isArray(userData?.roles) && userData.roles.includes('system_admin'));
+    if (isSystemAdmin
+      && requestPath !== '/api/users/logout'
+      && Date.now() - decodedToken.auth_time * 1000 > ADMIN_MAX_SESSION_AGE_MS) {
+      return res.status(401).json({
+        error: 'SESSION_REVOKED',
+        reason: 'MAX_SESSION_AGE',
+        message: L(req, 'For security, admin sessions last 12 hours. Please sign in again.', 'מטעמי אבטחה, חיבור מנהל תקף ל-12 שעות. יש להתחבר מחדש.'),
+      });
+    }
 
     if (!MAINTENANCE_ALLOWED_PATHS.has(requestPath) && !MAINTENANCE_BYPASS_ROLES.has(userData?.role)) {
       const platform = resolvePlatform(req.headers['x-client-platform']);

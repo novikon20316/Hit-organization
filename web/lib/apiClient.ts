@@ -297,7 +297,9 @@ async function request<T = unknown>(path: string, options: RequestOptions = {}):
 
   // This session was signed in before the account's password was last
   // changed (server/src/middleware/auth.ts's tokensValidAfterMs) — e.g. a
-  // tab left open on another computer. Sign out locally and go to login.
+  // tab left open on another computer — or a system_admin sign-in older
+  // than 12 hours (ADMIN_MAX_SESSION_AGE_MS there). Sign out locally and go
+  // to login.
   if (res.status === 401 && data && typeof data === 'object' && (data as { error?: string }).error === 'SESSION_REVOKED' && typeof window !== 'undefined') {
     await signOut(auth).catch(() => {});
     window.location.href = '/login';

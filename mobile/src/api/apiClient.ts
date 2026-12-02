@@ -196,8 +196,9 @@ class ApiClient {
         }
 
         // Session signed in before the account's last password change
-        // (server/src/middleware/auth.ts's tokensValidAfterMs) — sign out
-        // locally and return to login.
+        // (server/src/middleware/auth.ts's tokensValidAfterMs), or a
+        // system_admin sign-in older than 12 hours (ADMIN_MAX_SESSION_AGE_MS
+        // there) — sign out locally and return to login.
         if (error.response?.status === 401 && error.response?.data?.error === 'SESSION_REVOKED') {
           signOut(auth).catch(() => {});
           try {
