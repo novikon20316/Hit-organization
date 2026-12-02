@@ -59,6 +59,90 @@ interface ProcessSummary {
   completed: number;
   overdue: number;
 }
+interface MajorProject {
+  id: string;
+  major: string;
+  titleHe: string;
+  titleEn: string;
+  studentNames: string[];
+  supervisorName: string;
+  active: boolean;
+  stuck: boolean;
+  completed: boolean;
+  overdue: boolean;
+  overdueMs: number;
+  daysInStage: number;
+}
+type MajorCategory = 'all' | 'active' | 'stuck' | 'completed' | 'overdue';
+const MAJOR_CATEGORY_LABEL: Record<MajorCategory, { he: string; en: string }> = {
+  all: { he: 'כל הפרויקטים', en: 'All projects' },
+  active: { he: 'פעילים', en: 'Active' },
+  stuck: { he: 'תקועים', en: 'Stuck' },
+  completed: { he: 'סיימו', en: 'Completed' },
+  overdue: { he: 'באיחור', en: 'Overdue' },
+};
+
+/** Days late, or "HH:MM hours" when under a day (e.g. 18:12 = 18h 12m). */
+function formatLateness(ms: number, lang: 'he' | 'en'): string {
+  const DAY = 24 * 60 * 60 * 1000;
+  if (ms >= DAY) {
+    const days = Math.floor(ms / DAY);
+    return lang === 'he' ? (days === 1 ? 'יום אחד' : `${days} ימים`) : `${days} day${days === 1 ? '' : 's'}`;
+  }
+  const totalMin = Math.floor(ms / 60000);
+  const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
+  const mm = String(totalMin % 60).padStart(2, '0');
+  return lang === 'he' ? `${hh}:${mm} שעות` : `${hh}:${mm} hours`;
+}
+
+function MajorDrillDown({ projects, category, majorLabel, lang, onClose }: {
+  projects: MajorProject[]; category: MajorCategory; majorLabel: string; lang: 'he' | 'en'; onClose: () => void;
+}) {
+  const rows = projects
+    .filter((p) => category === 'all' || p[category])
+    .sort((a, b) => b.overdueMs - a.overdueMs);
+  return (
+    <div className="mt-3 border-t border-grad-school-head-outline-variant pt-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-grad-school-head-on-surface">
+          {majorLabel} · {MAJOR_CATEGORY_LABEL[category][lang]} ({rows.length})
+        </p>
+        <button type="button" onClick={onClose} className="text-xs text-grad-school-head-on-surface-variant hover:underline">
+          {lang === 'he' ? 'סגירה ✕' : 'Close ✕'}
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-xs text-grad-school-head-on-surface-variant">{lang === 'he' ? 'אין פרויקטים בקטגוריה זו' : 'No projects in this category'}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-grad-school-head-on-surface-variant">
+                <th className="py-1 pe-2 text-start font-medium">{lang === 'he' ? 'סטודנט/ית' : 'Student'}</th>
+                <th className="py-1 pe-2 text-start font-medium">{lang === 'he' ? 'פרויקט / תזה' : 'Project / thesis'}</th>
+                <th className="py-1 pe-2 text-start font-medium">{lang === 'he' ? 'מנחה' : 'Supervisor'}</th>
+                <th className="py-1 text-start font-medium">{lang === 'he' ? 'איחור' : 'Late by'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.id} className="border-t border-grad-school-head-outline-variant align-top text-grad-school-head-on-surface">
+                  <td className="py-1.5 pe-2">{p.studentNames.join(', ') || (lang === 'he' ? 'ללא סטודנט' : 'No student')}</td>
+                  <td className="py-1.5 pe-2">{(lang === 'he' ? p.titleHe : p.titleEn) || '—'}</td>
+                  <td className="py-1.5 pe-2">{p.supervisorName}</td>
+                  <td className="py-1.5" style={p.overdue ? { color: 'var(--accent)', fontWeight: 600 } : undefined}>
+                    {p.overdue ? formatLateness(p.overdueMs, lang) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface StuckStudent {
   studentName: string;
   supervisorName: string;
@@ -125,6 +209,8 @@ function SchoolHeadDashboardContent() {
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [processSummaries, setProcessSummaries] = useState<ProcessSummary[]>([]);
   const [stuckStudents, setStuckStudents] = useState<StuckStudent[]>([]);
+  const [majorProjects, setMajorProjects] = useState<MajorProject[]>([]);
+  const [drill, setDrill] = useState<{ major: string; category: MajorCategory } | null>(null);
   const [examinerLoad, setExaminerLoad] = useState<ExaminerLoad[]>([]);
   const [approvedFinalGrades, setApprovedFinalGrades] = useState<ApprovedFinalGrade[]>([]);
   const [stats, setStats] = useState({ totalStudents: 0, pendingCount: 0, stuckCount: 0, completedThisYear: 0 });
@@ -149,6 +235,7 @@ function SchoolHeadDashboardContent() {
       setApprovals(data.pendingApprovals ?? []);
       setProcessSummaries(data.processSummaries ?? []);
       setStuckStudents(data.stuckStudents ?? []);
+      setMajorProjects(data.majorProjects ?? []);
       setExaminerLoad(data.examinerLoad ?? []);
       setApprovedFinalGrades(data.approvedFinalGrades ?? []);
       setStats(data.stats ?? { totalStudents: 0, pendingCount: 0, stuckCount: 0, completedThisYear: 0 });
@@ -368,12 +455,32 @@ function SchoolHeadDashboardContent() {
             <div key={m.major} className="role-rail rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4" style={{ '--rail-color': '#6E5A99' } as React.CSSProperties}>
               <p className="text-sm font-semibold text-grad-school-head-on-surface">{labelForMajor(m.major, lang)}</p>
               <div className="mt-2 grid grid-cols-5 gap-1 text-center">
-                <MiniStat value={m.total} label={lang === 'he' ? 'סה"כ' : 'Total'} />
-                <MiniStat value={m.active} label={lang === 'he' ? 'פעילים' : 'Active'} color="#3E6C8C" />
-                <MiniStat value={m.stuck} label={lang === 'he' ? 'תקועים' : 'Stuck'} color="var(--danger)" />
-                <MiniStat value={m.completed} label={lang === 'he' ? 'סיימו' : 'Done'} color="var(--success)" />
-                <MiniStat value={m.overdue} label={lang === 'he' ? 'באיחור' : 'Overdue'} color="var(--accent)" />
+                {([
+                  ['all', m.total, lang === 'he' ? 'סה"כ' : 'Total', undefined],
+                  ['active', m.active, lang === 'he' ? 'פעילים' : 'Active', '#3E6C8C'],
+                  ['stuck', m.stuck, lang === 'he' ? 'תקועים' : 'Stuck', 'var(--danger)'],
+                  ['completed', m.completed, lang === 'he' ? 'סיימו' : 'Done', 'var(--success)'],
+                  ['overdue', m.overdue, lang === 'he' ? 'באיחור' : 'Overdue', 'var(--accent)'],
+                ] as Array<[MajorCategory, number, string, string | undefined]>).map(([cat, value, label, color]) => (
+                  <MiniStat
+                    key={cat}
+                    value={value}
+                    label={label}
+                    color={color}
+                    selected={drill?.major === m.major && drill.category === cat}
+                    onClick={() => setDrill((d) => (d?.major === m.major && d.category === cat ? null : { major: m.major, category: cat }))}
+                  />
+                ))}
               </div>
+              {drill?.major === m.major && (
+                <MajorDrillDown
+                  projects={majorProjects.filter((p) => p.major === m.major)}
+                  category={drill.category}
+                  majorLabel={labelForMajor(m.major, lang)}
+                  lang={lang}
+                  onClose={() => setDrill(null)}
+                />
+              )}
             </div>
           ))}
           {processSummaries.length === 0 && <p className="text-sm text-grad-school-head-on-surface-variant">📊 {lang === 'he' ? 'אין נתונים' : 'No data'}</p>}
@@ -503,13 +610,24 @@ function StatCard({ value, label, color, href }: { value: number; label: string;
   );
 }
 
-function MiniStat({ value, label, color }: { value: number; label: string; color?: string }) {
-  return (
-    <div>
+function MiniStat({ value, label, color, onClick, selected }: { value: number; label: string; color?: string; onClick?: () => void; selected?: boolean }) {
+  const inner = (
+    <>
       <div className="text-sm font-semibold" style={{ color: color ?? 'var(--grad-school-head-on-surface)' }}>
         {value}
       </div>
       <div className="text-[10px] leading-tight text-grad-school-head-on-surface-variant">{label}</div>
-    </div>
+    </>
+  );
+  if (!onClick) return <div>{inner}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`cursor-pointer rounded-md py-1 transition-colors hover:bg-grad-school-head-surface-container ${selected ? 'bg-grad-school-head-surface-container ring-1 ring-grad-school-head-outline-variant' : ''}`}
+    >
+      {inner}
+    </button>
   );
 }

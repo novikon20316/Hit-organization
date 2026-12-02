@@ -3003,6 +3003,12 @@ export const apiClient = {
         completed: number;
         overdue: number;
       }>;
+      majorProjects?: Array<{
+        id: string; major: string; titleHe: string; titleEn: string;
+        studentNames: string[]; supervisorName: string;
+        active: boolean; stuck: boolean; completed: boolean; overdue: boolean;
+        overdueMs: number; daysInStage: number;
+      }>;
       stuckStudents: Array<{ studentName: string; supervisorName: string; major: string; currentMilestone: string; daysInStage: number; trackType: string }>;
       examinerLoad: Array<{ examinerName: string; institution: string; activeReviews: number; pending: number; overdue: number }>;
       approvedFinalGrades: Array<{

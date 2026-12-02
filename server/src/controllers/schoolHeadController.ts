@@ -152,6 +152,17 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
       currentMilestone: string; daysInStage: number; trackType: string;
     }> = [];
 
+    // One row per project carrying the same flags the per-major counts are
+    // tallied from, so the client can open the exact list behind each number.
+    const majorProjects: Array<{
+      id: string; major: string; titleHe: string; titleEn: string;
+      studentNames: string[]; supervisorName: string;
+      active: boolean; stuck: boolean; completed: boolean; overdue: boolean;
+      /** ms past the current milestone's due date; 0 when not overdue. */
+      overdueMs: number;
+      daysInStage: number;
+    }> = [];
+
     let completedThisYear = 0;
     const currentYear = new Date().getFullYear();
 
@@ -176,6 +187,18 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
         const approvedAt = defenseMilestone?.coordinatorApprovedAt;
         if (approvedAt?.toDate?.().getFullYear() === currentYear) completedThisYear++;
       }
+
+      const dueMs = progress.current?.dueDate?.toDate?.().getTime();
+      majorProjects.push({
+        id: doc.id, major,
+        titleHe: data.titleHe || data.titleEn || '', titleEn: data.titleEn || data.titleHe || '',
+        studentNames: (data.enrolledStudentIds ?? []).map((sid: string) => usersById[sid] ?? 'Unknown'),
+        supervisorName: data.supervisorId ? (usersById[data.supervisorId] ?? 'Unknown') : 'Unassigned',
+        active: data.status === 'active' || data.status === 'in_progress',
+        stuck: progress.isStuck, completed: isCompleted, overdue: progress.isOverdue,
+        overdueMs: progress.isOverdue && dueMs ? Math.max(0, Date.now() - dueMs) : 0,
+        daysInStage: progress.daysInStage,
+      });
 
       if (progress.isStuck) {
         const supervisorName = data.supervisorId ? (usersById[data.supervisorId] ?? 'Unknown') : 'Unassigned';
@@ -272,7 +295,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
     return res.status(200).json({
       headName: userData.displayName ?? '',
       assignedMajors: majors === 'all' ? [] : majors,
-      pendingApprovals, processSummaries, stuckStudents, examinerLoad, approvedFinalGrades,
+      pendingApprovals, processSummaries, majorProjects, stuckStudents, examinerLoad, approvedFinalGrades,
       stats: {
         totalStudents: projectsSnap.size,
         pendingCount: pendingApprovals.length,

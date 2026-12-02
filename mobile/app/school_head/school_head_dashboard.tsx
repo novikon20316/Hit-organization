@@ -65,6 +65,27 @@ interface ProcessSummary {
   overdue:        number;
 }
 
+interface MajorProject {
+  id: string; major: string; titleHe: string; titleEn: string;
+  studentNames: string[]; supervisorName: string;
+  active: boolean; stuck: boolean; completed: boolean; overdue: boolean;
+  overdueMs: number; daysInStage: number;
+}
+type MajorCategory = 'all' | 'active' | 'stuck' | 'completed' | 'overdue';
+
+/** Days late, or "HH:MM hours" when under a day (e.g. 18:12 = 18h 12m). */
+function formatLateness(ms: number, lang: Lang): string {
+  const DAY = 24 * 60 * 60 * 1000;
+  if (ms >= DAY) {
+    const days = Math.floor(ms / DAY);
+    return lang === 'he' ? (days === 1 ? 'יום אחד' : `${days} ימים`) : `${days} day${days === 1 ? '' : 's'}`;
+  }
+  const totalMin = Math.floor(ms / 60000);
+  const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
+  const mm = String(totalMin % 60).padStart(2, '0');
+  return lang === 'he' ? `${hh}:${mm} שעות` : `${hh}:${mm} hours`;
+}
+
 interface StuckStudent {
   studentName:      string;
   supervisorName:   string;
@@ -99,6 +120,7 @@ interface DashboardData {
   pendingApprovals:  PendingApproval[];
   processSummaries:  ProcessSummary[];
   stuckStudents:     StuckStudent[];
+  majorProjects?:    MajorProject[];
   examinerLoad:      ExaminerLoad[];
   approvedFinalGrades: ApprovedFinalGrade[];
   stats: {
@@ -148,6 +170,7 @@ export default function SchoolHeadDashboard() {
   }, [activeTab, unreadByTargetScreen, markTabSeen]);
 
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [drill, setDrill] = useState<{ major: string; category: MajorCategory } | null>(null);
   const [unlockTargetId, setUnlockTargetId] = useState<string | null>(null);
   const [unlockReason, setUnlockReason] = useState('');
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
@@ -449,19 +472,53 @@ export default function SchoolHeadDashboard() {
                 <View key={m.major} style={[s.card, { borderLeftColor: '#7C3AED' }]}>
                   <Text style={s.cardTitle}>{labelForMajor(m.major, lang)}</Text>
                   <View style={s.statsRow}>
-                    {[
-                      { label: lang === 'he' ? 'סה"כ' : 'Total',    value: m.total,     color: ap.onSurface },
-                      { label: lang === 'he' ? 'פעילים' : 'Active', value: m.active,    color: '#2E86FF' },
-                      { label: lang === 'he' ? 'תקועים' : 'Stuck',  value: m.stuck,     color: '#EF4444' },
-                      { label: lang === 'he' ? 'סיימו' : 'Done',    value: m.completed, color: '#10B981' },
-                      { label: lang === 'he' ? 'באיחור' : 'Overdue', value: m.overdue,  color: '#F59E0B' },
-                    ].map(st => (
-                      <View key={st.label} style={s.miniStat}>
-                        <Text style={[s.miniStatValue, { color: st.color }]}>{st.value}</Text>
-                        <Text style={s.miniStatLabel}>{st.label}</Text>
-                      </View>
-                    ))}
+                    {([
+                      { cat: 'all',       label: lang === 'he' ? 'סה"כ' : 'Total',    value: m.total,     color: ap.onSurface },
+                      { cat: 'active',    label: lang === 'he' ? 'פעילים' : 'Active', value: m.active,    color: '#2E86FF' },
+                      { cat: 'stuck',     label: lang === 'he' ? 'תקועים' : 'Stuck',  value: m.stuck,     color: '#EF4444' },
+                      { cat: 'completed', label: lang === 'he' ? 'סיימו' : 'Done',    value: m.completed, color: '#10B981' },
+                      { cat: 'overdue',   label: lang === 'he' ? 'באיחור' : 'Overdue', value: m.overdue,  color: '#F59E0B' },
+                    ] as Array<{ cat: MajorCategory; label: string; value: number; color: string }>).map(st => {
+                      const selected = drill?.major === m.major && drill.category === st.cat;
+                      return (
+                        <Pressable
+                          key={st.cat}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          onPress={() => setDrill(selected ? null : { major: m.major, category: st.cat })}
+                          style={[s.miniStat, { borderRadius: 8, paddingVertical: 4 }, selected && { backgroundColor: ap.surfaceContainer }]}
+                        >
+                          <Text style={[s.miniStatValue, { color: st.color }]}>{st.value}</Text>
+                          <Text style={s.miniStatLabel}>{st.label}</Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
+                  {drill?.major === m.major && (() => {
+                    const rows = (data?.majorProjects ?? [])
+                      .filter(p => p.major === m.major && (drill.category === 'all' || p[drill.category]))
+                      .sort((a, b) => b.overdueMs - a.overdueMs);
+                    return (
+                      <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: ap.outlineVariant, paddingTop: 8 }}>
+                        {rows.length === 0 ? (
+                          <Text style={s.cardSub}>{lang === 'he' ? 'אין פרויקטים בקטגוריה זו' : 'No projects in this category'}</Text>
+                        ) : rows.map(p => (
+                          <View key={p.id} style={{ paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: ap.outlineVariant }}>
+                            <Text style={[s.cardSub, { fontWeight: '600', color: ap.onSurface }]}>
+                              👤 {p.studentNames.join(', ') || (lang === 'he' ? 'ללא סטודנט' : 'No student')}
+                            </Text>
+                            <Text style={s.cardSub}>📄 {(lang === 'he' ? p.titleHe : p.titleEn) || '—'}</Text>
+                            <Text style={s.cardSub}>👨‍🏫 {p.supervisorName}</Text>
+                            {p.overdue && (
+                              <Text style={[s.cardSub, { color: '#F59E0B', fontWeight: '600' }]}>
+                                ⏰ {lang === 'he' ? 'איחור: ' : 'Late by: '}{formatLateness(p.overdueMs, lang)}
+                              </Text>
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })()}
                 </View>
               ))
             )}
