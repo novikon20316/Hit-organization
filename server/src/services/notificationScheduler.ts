@@ -82,6 +82,60 @@ async function notifyStudentOfOverdue(
   }
 }
 
+/** A supervisor hears about a late student on the first late day, then once a
+ *  week while it stays late — the student gets the daily reminder. */
+const SUPERVISOR_OVERDUE_REPEAT_DAYS = 7;
+
+/** Whether today's overdue sweep should also alert the supervisor(s), given
+ *  how late the milestone is and how late it was at the last alert. */
+export function supervisorOverdueAlertDue(daysLate: number, lastAlertDaysLate: number | undefined): boolean {
+  if (daysLate < 1) return false;
+  if (typeof lastAlertDaysLate !== 'number' || daysLate < lastAlertDaysLate) return true;
+  return daysLate - lastAlertDaysLate >= SUPERVISOR_OVERDUE_REPEAT_DAYS;
+}
+
+async function notifySupervisorsOfOverdue(
+  milestone: FirebaseFirestore.DocumentData,
+  milestoneId: string,
+  daysLate: number,
+): Promise<void> {
+  const project = milestone.projectId
+    ? (await db.collection('projects').doc(milestone.projectId).get()).data() ?? {}
+    : {};
+  const supervisorIds = [...new Set([
+    milestone.supervisorId ?? project.supervisorId,
+    milestone.secondarySupervisorId ?? project.secondarySupervisorId,
+  ].filter((id): id is string => typeof id === 'string' && id !== ''))];
+  if (supervisorIds.length === 0) return;
+
+  const studentIds: string[] = milestone.studentIds ?? [];
+  const students = await Promise.all(studentIds.map((id) => db.collection('users').doc(id).get()));
+  const studentNames = students.map((s) => (s.data()?.displayName as string | undefined) ?? '').filter(Boolean).join(', ')
+    || 'הסטודנט/ית';
+  const nameHe = milestone.nameHe ?? milestone.type;
+  const nameEn = milestone.nameEn ?? milestone.type;
+  const dueHe = milestone.dueDate?.toDate?.()?.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }) ?? '';
+  const dueEn = milestone.dueDate?.toDate?.()?.toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' }) ?? '';
+  const bodyHe = `אבן הדרך "${nameHe}" של ${studentNames} באיחור של ${daysLate} ${daysLate === 1 ? 'יום' : 'ימים'} (מועד ההגשה: ${dueHe}) ועדיין לא הוגשה. כדאי ליצור קשר עם הסטודנט/ית.`;
+  const bodyEn = `${studentNames}'s milestone "${nameEn}" is ${daysLate} day${daysLate === 1 ? '' : 's'} late (due ${dueEn}) and still hasn't been submitted. You may want to get in touch.`;
+
+  await Promise.all(supervisorIds.map((recipientId) => notifyUser({
+    recipientId,
+    type: 'supervisor_student_overdue',
+    titleHe: '⏰ סטודנט/ית שלך באיחור באבן דרך',
+    titleEn: '⏰ Your student is late on a milestone',
+    bodyHe,
+    bodyEn,
+    relatedProjectId: milestone.projectId ?? null,
+    relatedMilestoneId: milestoneId,
+    emailData: { message: { he: bodyHe, en: bodyEn } },
+    taskKind: 'milestone_action',
+    taskRoleCandidates: ['supervisor', 'secondary_supervisor'],
+  }).catch((err) => {
+    console.error(`notifySupervisorsOfOverdue: failed for supervisor ${recipientId} on milestone ${milestoneId}:`, err);
+  })));
+}
+
 /**
  * Fields to merge into a milestone update whenever its dueDate is moved, so
  * the 7d/1d/overdue reminders fire again for the NEW date instead of staying
@@ -95,6 +149,7 @@ export function deadlineReminderResetFields(): Record<string, FirebaseFirestore.
     deadlineReminder7dSentAt: del,
     deadlineReminder1dSentAt: del,
     lastOverdueReminderDate: del,
+    supervisorOverdueAlertDaysLate: del,
     deadlineRemindersDueDateMs: del,
   };
 }
@@ -129,6 +184,7 @@ export async function sendMilestoneDeadlineReminders(): Promise<void> {
     const sent7d = !stale && !!data.deadlineReminder7dSentAt;
     const sent1d = !stale && !!data.deadlineReminder1dSentAt;
     const lastOverdue = stale ? null : data.lastOverdueReminderDate;
+    const lastSupervisorAlert: number | undefined = stale ? undefined : data.supervisorOverdueAlertDaysLate;
     const resetIfStale = stale ? deadlineReminderResetFields() : {};
 
     try {
@@ -146,7 +202,14 @@ export async function sendMilestoneDeadlineReminders(): Promise<void> {
         if (lastOverdue !== today) {
           const daysLate = Math.floor(-daysLeft);
           await Promise.all(studentIds.map((sid) => notifyStudentOfOverdue(sid, data, doc.id, daysLate)));
-          await doc.ref.update({ ...resetIfStale, lastOverdueReminderDate: today, deadlineRemindersDueDateMs: dueMs });
+          const alertSupervisors = supervisorOverdueAlertDue(daysLate, lastSupervisorAlert);
+          if (alertSupervisors) await notifySupervisorsOfOverdue(data, doc.id, daysLate);
+          await doc.ref.update({
+            ...resetIfStale,
+            lastOverdueReminderDate: today,
+            deadlineRemindersDueDateMs: dueMs,
+            ...(alertSupervisors ? { supervisorOverdueAlertDaysLate: daysLate } : {}),
+          });
         }
       } else if (stale) {
         // Moved further out than 7 days — nothing to send yet, just clear

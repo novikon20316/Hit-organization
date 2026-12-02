@@ -51,6 +51,7 @@ const CATEGORY_BY_TYPE: Partial<Record<NotificationType, NotificationCategory>> 
   supervisor_reminder: 'deadlines',
   milestone_deadline_1d: 'deadlines',
   milestone_overdue: 'deadlines',
+  supervisor_student_overdue: 'deadlines',
   milestone_stuck: 'deadlines',
   milestone_stuck_reminder: 'deadlines',
   defense_dates_requested: 'deadlines',
