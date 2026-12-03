@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { View, Text, Image, ActivityIndicator, Platform, I18nManager, AppState } from 'react-native';
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../src/firebase/firebase";
-import { apiClient, setCurrentPathname } from "../src/api/apiClient";
+import { apiClient, setCurrentPathname, stripRouteGroups } from "../src/api/apiClient";
 import { useSafeKeepAwake } from '@/hooks/useSafeKeepAwake';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
@@ -217,15 +217,22 @@ function RootLayoutInner() {
   // the app restarted. Clearing immediately after acting, instead of
   // waiting for confirmation, means a redirect here is fire-and-forget: it
   // never outlives being superseded by a navigation from anywhere else.
+  // usePathname() drops route groups ('/verify2fa'), while redirect targets
+  // are written with them ('/(auth)/verify2fa') — compare with groups
+  // stripped, or a redirect to the screen the user is already on re-replaces
+  // it (remount: the 2FA screen lost the typed code right after login).
+  const samePath = (target: RouterTarget, path: string) =>
+    typeof target === 'string' && stripRouteGroups(target) === stripRouteGroups(path);
+
   useEffect(() => {
     if (!pendingRedirect) return;
-    if (pathname === pendingRedirect) { setPendingRedirect(null); return; }
+    if (samePath(pendingRedirect, pathname)) { setPendingRedirect(null); return; }
     router.replace(pendingRedirect);
     setPendingRedirect(null);
   }, [pathname, pendingRedirect, router]);
 
   const scheduleRedirect = useCallback((target: RouterTarget) => {
-    if (pathname === target)        return;
+    if (samePath(target, pathname)) return;
     if (pendingRedirect === target) return;
     setPendingRedirect(target);
   }, [pathname, pendingRedirect]);

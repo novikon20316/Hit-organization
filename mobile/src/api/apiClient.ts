@@ -71,8 +71,12 @@ let currentPathname = '';
 export function setCurrentPathname(path: string): void {
   currentPathname = path;
 }
+/** '/(auth)/verify2fa' → '/verify2fa' (usePathname() never includes groups). */
+export function stripRouteGroups(path: string): string {
+  return path.replace(/\/\([^/]+\)/g, '') || '/';
+}
 function isOnRoute(name: string): boolean {
-  return currentPathname === `/${name}` || currentPathname === `/(auth)/${name}`;
+  return stripRouteGroups(currentPathname) === `/${name}`;
 }
 
 export function getApiBaseUrl(): string {

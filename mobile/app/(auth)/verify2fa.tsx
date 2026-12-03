@@ -176,9 +176,18 @@ function RecoveryModal({ visible, onClose, onActivated }: RecoveryModalProps) {
   );
 }
 
+// Survives a remount of this screen (some navigation re-mounting it would
+// otherwise wipe a half-typed code). Dropped after 60s — authenticator codes
+// rotate every 30s, so anything older is useless — and on success/back.
+let draft = { code: '', at: 0 };
+const DRAFT_TTL_MS = 60_000;
+const readDraft = () => (Date.now() - draft.at < DRAFT_TTL_MS && draft.code.length < 6 ? draft.code : '');
+const saveDraft = (code: string) => { draft = { code, at: Date.now() }; };
+const clearDraft = () => { draft = { code: '', at: 0 }; };
+
 export default function Verify2FA() {
   const router = useRouter();
-  const [token,   setToken]   = useState('');
+  const [token,   setToken]   = useState(readDraft);
   const [error,   setError]   = useState('');
   const [loading, setLoading] = useState(false);
   const [showRecovery, setShowRecovery] = useState(false);
@@ -263,6 +272,7 @@ export default function Verify2FA() {
       setLoading(true);
       setError('');
       await apiClient.post('/api/auth/2fa/validate', { token: code });
+      clearDraft();
       await completeLoginAfter2FA();
     } catch (err: any) {
       setError(err.response?.data?.error || 'Invalid code. Please try again.');
@@ -291,6 +301,7 @@ export default function Verify2FA() {
         onChangeText={(t) => {
           const digits = t.replace(/\D/g, '');
           setToken(digits);
+          saveDraft(digits);
           // Auto-submit on the 6th digit (typed, pasted or autofilled).
           if (digits.length === 6 && !loading) handleVerify(digits);
         }}
@@ -324,6 +335,7 @@ export default function Verify2FA() {
 
       <TouchableOpacity
         onPress={async () => {
+          clearDraft();
           await signOut(auth);
           router.replace('/(auth)/login' as any);
         }}
