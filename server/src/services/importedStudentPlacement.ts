@@ -39,6 +39,11 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
     // milestones against (getActiveMilestonesFor).
     const { refs: workflowTemplateRefs } = await resolveWorkflowTemplateRefs(facultyId, [degreeType], [projectType], major);
 
+    // No start date at all (see RosterInProgress.startDate): enroll from the
+    // signup date — it only dates the milestones already done — and flag it.
+    const startDateMissing = !ip.startDate;
+    const startDate = ip.startDate ? new Date(ip.startDate) : new Date();
+
     const projectRef = db.collection('projects').doc();
     const recordNumber = await assignProjectRecordNumber(facultyId);
     await projectRef.set({
@@ -69,13 +74,19 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
       // moment before enrollment below runs (or if it fails).
       status: 'in_progress',
       importedFromRoster: true,
+      // The file had no title: a "תזה של …" placeholder that blocks the
+      // closing final approval until renamed (services/placeholderTitle.ts).
+      ...(ip.titleDefaulted ? { titleIsPlaceholder: true } : {}),
+      // The file had no start date and the academic calendar wasn't set —
+      // the supervisors enter it (updateSupervisorProject clears this).
+      ...(startDateMissing ? { startDateMissing: true } : {}),
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 
     await enrollStudentInProject(
       projectRef.id, uid, ip.supervisorId, facultyId,
       { degreeType, projectType },
-      { startDate: new Date(ip.startDate), completedMilestones: ip.completedMilestones },
+      { startDate, completedMilestones: ip.completedMilestones },
     );
 
     // Their track is a fact, not a choice still to be made — lock it so a
@@ -105,9 +116,37 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
       ? (await db.collection('milestones').where('projectId', '==', projectRef.id).where('importedAsDone', '==', true).get())
           .docs.filter((d) => !d.data().importedApprovalOnly).length
       : 0;
+    const supervisorIds = [ip.supervisorId, ip.secondarySupervisorId].filter((x): x is string => !!x);
+
+    // Details the file left out, for the supervisors to fill in.
+    if (ip.titleDefaulted || startDateMissing) {
+      const linesHe: string[] = [];
+      const linesEn: string[] = [];
+      if (ip.titleDefaulted) {
+        linesHe.push(`לפרויקט ניתן שם זמני ("${ip.titleHe}") — יש לעדכן את השם בכרטיס הפרויקט. אין מועד אחרון, אך האישור הסופי לא יתאפשר עד לעדכון.`);
+        linesEn.push(`The project was given a temporary name ("${ip.titleEn}") — rename it on the project card. No deadline, but the final approval is blocked until it's renamed.`);
+      }
+      if (startDateMissing) {
+        linesHe.push('חסר תאריך התחלה לפרויקט — יש להזין אותו בעריכת הפרויקט.');
+        linesEn.push("The project's start date is missing — please enter it in the project's edit form.");
+      }
+      for (const recipientId of supervisorIds) {
+        await notifyUser({
+          recipientId,
+          type: 'general',
+          titleHe: `${entry.fullName} — יש להשלים פרטי פרויקט`,
+          titleEn: `${entry.fullName} — project details to complete`,
+          bodyHe: linesHe.join(' '),
+          bodyEn: linesEn.join(' '),
+          relatedProjectId: projectRef.id,
+          targetScreen: 'supervisor_projects',
+        }).catch((err) => console.error(`placeImportedStudent: details notify ${recipientId} failed:`, err));
+      }
+    }
+
     if (gradesToEnter > 0) {
       const studentName = entry.fullName;
-      for (const recipientId of [ip.supervisorId, ip.secondarySupervisorId].filter((x): x is string => !!x)) {
+      for (const recipientId of supervisorIds) {
         await notifyUser({
           recipientId,
           type: 'general',
@@ -129,7 +168,9 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
       entityId: projectRef.id,
       newValue: {
         rosterEntryId: entry.id, supervisorId: ip.supervisorId, secondarySupervisorId: ip.secondarySupervisorId,
-        startDate: ip.startDate, completedMilestones: ip.completedMilestones, degreeType, projectType,
+        startDate: ip.startDate, startDateSource: ip.startDateSource ?? 'file', startDateMissing,
+        titleIsPlaceholder: !!ip.titleDefaulted,
+        completedMilestones: ip.completedMilestones, degreeType, projectType,
       },
       explanation: 'Student imported part-way through their project: project created and milestones fast-forwarded at first signup.',
     });

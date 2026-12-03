@@ -18,6 +18,8 @@ import { db } from '../config/firebase.js';
 import { VALID_FACULTIES, MAX_IMPORT_ROWS } from './userImportExport.js';
 import { nameMatchesRoster } from './studentNameMatch.js';
 import { deriveProcessType, getActiveMilestonesFor } from './workflowTemplates.js';
+import { academicYearStartFor, getAcademicCalendar, isAcademicCalendarConfigured } from './academicCalendar.js';
+import { placeholderProjectTitles } from './placeholderTitle.js';
 
 export type RosterDegreeType = 'bachelors' | 'masters';
 
@@ -51,8 +53,17 @@ export interface RosterInProgress {
   supervisorEmail: string;
   secondarySupervisorId: string | null;
   secondarySupervisorEmail: string | null;
-  /** ISO date-time (noon UTC of the given day). */
-  startDate: string;
+  /** ISO date-time (noon UTC of the given day). Null only when the file had
+   *  no StartDate and the academic calendar was never configured — the
+   *  supervisors then enter it after placement (project.startDateMissing). */
+  startDate: string | null;
+  /** Where startDate came from: the file, the academic calendar's year start
+   *  (the file left it empty), or nowhere yet. Absent on pre-change entries = 'file'. */
+  startDateSource?: 'file' | 'calendar' | 'unset';
+  /** The file had no ProjectTitleHe: titleHe/titleEn are the "תזה של …" /
+   *  "פרויקט של …" placeholder, which must be renamed before the project's
+   *  final approval (project.titleIsPlaceholder, services/placeholderTitle.ts). */
+  titleDefaulted?: boolean;
   completedMilestones: number;
   /** How many milestones the program's workflow template had at upload time
    *  — informational; placement re-resolves the template at signup. */
@@ -96,6 +107,14 @@ function parseStartDate(value: unknown): Date | null {
   return date;
 }
 
+/** An in-progress row with no StartDate starts at the current academic
+ *  year's start — only when a system_admin actually set the calendar; its
+ *  built-in defaults are a guess, not a date to write on a project. */
+async function defaultImportStartDate(): Promise<Date | null> {
+  if (!(await isAcademicCalendarConfigured())) return null;
+  return academicYearStartFor(await getAcademicCalendar());
+}
+
 async function findSupervisorByEmail(email: string): Promise<{ uid: string } | { error: string }> {
   const trimmed = email.trim();
   const lower = trimmed.toLowerCase();
@@ -118,7 +137,12 @@ async function findSupervisorByEmail(email: string): Promise<{ uid: string } | {
 async function parseInProgressColumns(
   raw: Record<string, string>,
   original: Record<string, unknown>,
-  ctx: { facultyId: string; degreeType: RosterDegreeType; major: string | null; milestoneCountCache: Map<string, number> },
+  ctx: {
+    facultyId: string; degreeType: RosterDegreeType; major: string | null; fullName: string;
+    milestoneCountCache: Map<string, number>;
+    /** Lazily resolved once per upload — see defaultImportStartDate. */
+    defaultStartDate: () => Promise<Date | null>;
+  },
 ): Promise<{ inProgress: RosterInProgress | null } | { error: string }> {
   const flag = parseYesNo(raw.inprogress);
   if (flag === null) return { error: `InProgress must be YES or NO (got "${raw.inprogress}")` };
@@ -132,9 +156,17 @@ async function parseInProgressColumns(
     return { error: 'ProjectType is required for an in-progress masters student: project or thesis' };
   }
 
-  const titleHe = (raw.projecttitlehe || '').trim();
-  if (!titleHe) return { error: 'ProjectTitleHe is required for an in-progress student' };
-  const titleEn = (raw.projecttitleen || '').trim() || titleHe;
+  // No title in the file → a placeholder named after the student, flagged so
+  // the project can't get its final approval until someone renames it.
+  let titleHe = (raw.projecttitlehe || '').trim();
+  let titleEn = (raw.projecttitleen || '').trim();
+  const titleDefaulted = !titleHe;
+  if (titleDefaulted) {
+    const placeholder = placeholderProjectTitles(projectType, ctx.fullName);
+    titleHe = placeholder.titleHe;
+    titleEn = titleEn || placeholder.titleEn;
+  }
+  titleEn = titleEn || titleHe;
 
   if (!raw.supervisoremail) return { error: 'SupervisorEmail is required for an in-progress student' };
   const sup = await findSupervisorByEmail(raw.supervisoremail);
@@ -150,9 +182,20 @@ async function parseInProgressColumns(
   // The untouched cell value — a real Excel date arrives as a Date object,
   // which the string-normalized `raw` copy would have flattened.
   const startKey = Object.keys(original).find((k) => k.trim().toLowerCase() === 'startdate');
-  const startDate = parseStartDate(startKey !== undefined ? original[startKey] : raw.startdate);
-  if (!startDate) return { error: `StartDate is missing or not a valid date (got "${raw.startdate ?? ''}") — use dd/mm/yyyy` };
-  if (startDate.getTime() > Date.now() + 24 * 60 * 60 * 1000) return { error: 'StartDate is in the future' };
+  // Empty StartDate → the start of the current academic year, or (calendar
+  // never configured) none yet: the row still imports and the supervisors
+  // enter the date after placement. A date that IS given must be valid.
+  let startDate: Date | null;
+  let startDateSource: 'file' | 'calendar' | 'unset';
+  if (!(raw.startdate || '').trim()) {
+    startDate = await ctx.defaultStartDate();
+    startDateSource = startDate ? 'calendar' : 'unset';
+  } else {
+    startDate = parseStartDate(startKey !== undefined ? original[startKey] : raw.startdate);
+    if (!startDate) return { error: `StartDate is not a valid date (got "${raw.startdate ?? ''}") — use dd/mm/yyyy, or leave it empty` };
+    if (startDate.getTime() > Date.now() + 24 * 60 * 60 * 1000) return { error: 'StartDate is in the future' };
+    startDateSource = 'file';
+  }
 
   // How many milestones this student's program has — the same template the
   // enrollment will use (approved for faculty+track+major, else the faculty
@@ -195,7 +238,9 @@ async function parseInProgressColumns(
       supervisorEmail: raw.supervisoremail.trim().toLowerCase(),
       secondarySupervisorId,
       secondarySupervisorEmail: raw.secondarysupervisoremail ? raw.secondarysupervisoremail.trim().toLowerCase() : null,
-      startDate: startDate.toISOString(),
+      startDate: startDate ? startDate.toISOString() : null,
+      startDateSource,
+      titleDefaulted,
       completedMilestones,
       milestoneCountAtImport: milestoneCount,
     },
@@ -241,6 +286,8 @@ export async function importApprovedStudentsFromBuffer(
 
   const details: RosterImportRowResult[] = [];
   const milestoneCountCache = new Map<string, number>();
+  let defaultStartDatePromise: Promise<Date | null> | null = null;
+  const defaultStartDate = () => (defaultStartDatePromise ??= defaultImportStartDate());
   let batch = db.batch();
   let batchCount = 0;
 
@@ -295,7 +342,8 @@ export async function importApprovedStudentsFromBuffer(
       }
 
       const progress = await parseInProgressColumns(raw, rows[i] ?? {}, {
-        facultyId, degreeType, major: (raw.major || '').toLowerCase() || null, milestoneCountCache,
+        facultyId, degreeType, major: (raw.major || '').toLowerCase() || null, fullName: raw.fullname,
+        milestoneCountCache, defaultStartDate,
       });
       if ('error' in progress) {
         details.push({ row: rowNumber, studentId, status: 'failed', reason: progress.error });

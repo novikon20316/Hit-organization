@@ -106,6 +106,7 @@ import { facultyName } from './studentProgress.js';
 import { logProjectRecordEntry } from './projectRecords.js';
 import { transferGradeToMichlol, computeProjectFinalGrade } from './gradeEngine.js';
 import { recordProjectCompletion } from './projectCompletion.js';
+import { hasPlaceholderTitle, PLACEHOLDER_TITLE_BLOCK_EN, PLACEHOLDER_TITLE_BLOCK_HE } from './placeholderTitle.js';
 import { getPrivateContact } from './privateContact.js';
 
 dayjs.extend(utc);
@@ -452,7 +453,7 @@ export interface ExamFinalApproval {
 }
 
 export class ThesisExamError extends Error {
-  constructor(public he: string, public en: string, public status = 400) { super(en); }
+  constructor(public he: string, public en: string, public status = 400, public extra?: Record<string, unknown>) { super(en); }
 }
 
 // ── Pure helpers (time + matching) ───────────────────────────────────────────
@@ -2270,6 +2271,11 @@ export async function approveExamFinalGrade(milestoneId: string, actor: { uid: s
   const { exam, milestone } = loaded;
   const breakdown = exam.gradeBreakdown;
   if (exam.status !== EXAM_COORDINATOR_APPROVAL || !breakdown) throw new ThesisExamError('הציון אינו ממתין לאישור הסופי.', "The grade isn't awaiting the final approval.", 409);
+  // This approval closes the project — not while it still has the roster
+  // import's placeholder title (services/placeholderTitle.ts).
+  if (hasPlaceholderTitle(await projectOf(exam.projectId))) {
+    throw new ThesisExamError(PLACEHOLDER_TITLE_BLOCK_HE, PLACEHOLDER_TITLE_BLOCK_EN, 409, { code: 'PLACEHOLDER_TITLE', projectId: exam.projectId });
+  }
   const note = typeof noteRaw === 'string' ? noteRaw.trim().slice(0, 5000) : '';
   const finalGradeByStudent = Object.fromEntries(Object.entries(breakdown.finalGradeByStudent).filter((e): e is [string, number] => e[1] != null));
   const examGrade = breakdown.exam.examGrade;

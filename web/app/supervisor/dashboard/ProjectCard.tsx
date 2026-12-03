@@ -12,6 +12,7 @@ import { RequestErasureModal } from './RequestErasureModal';
 import type { FacultyId } from '@/lib/i18n';
 import type { MyProject, SupervisorPendingMilestone, OpenMilestoneRequest } from './types';
 import { underADayLeftLabel } from '@/lib/timeLeft';
+import { ImportedProjectPills } from '@/components/ImportedProjectFixes';
 
 // Due-date urgency border color — green: more than a week left, orange:
 // 1-7 days left, red: due today or already past due. Matches the same
@@ -137,6 +138,11 @@ export function ProjectCard({ project: p, onEdit, onChanged, pendingGrades, onGr
           {lang === 'he' ? 'סטודנטים' : 'Students'}: {p.enrolledStudentIds?.length ?? 0}/{p.NumberOfStudents ?? 1}
         </p>
       </button>
+
+      {/* Outside the toggle button — the pills are buttons themselves. */}
+      {(p.titleIsPlaceholder || p.startDateMissing) && (
+        <div className="mt-1.5"><ImportedProjectPills project={p} onChanged={onChanged} /></div>
+      )}
 
       {expanded && (
       <>

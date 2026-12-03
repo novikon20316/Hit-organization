@@ -73,6 +73,11 @@ export interface MyProject {
    *  application and the project actually started. Used by the data_science
    *  final-grade certificate. */
   projectStartDate: string | null;
+  /** Roster-import leftovers (server/src/services/placeholderTitle.ts): the
+   *  file had no title / no start date. Absent on older payloads. */
+  importedFromRoster?: boolean;
+  titleIsPlaceholder?: boolean;
+  startDateMissing?: boolean;
   enrolledStudentIds: string[];
   applicationIds: string[];
   NumberOfStudents: number;

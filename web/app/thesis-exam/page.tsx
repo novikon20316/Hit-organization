@@ -13,6 +13,7 @@
 // approval (FinalApprovalPanel) before Michlol. Each card shows only the actions open to the viewer; the server
 // enforces every one of them.
 
+import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/components/ImportedProjectFixes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useRequireRole } from '@/hooks/useRequireRole';
@@ -593,6 +594,7 @@ function FinalApprovalPanel({ exam, lang, onDone }: { exam: ThesisExamCard; lang
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [placeholderBlockedId, setPlaceholderBlockedId] = useState<string | null>(null);
   const approve = async () => {
     if (!window.confirm(he ? 'לאשר סופית? הסטודנט/ית יסיים/תסיים את התזה והציון יועבר למכלול.' : 'Give the final approval? The student completes the thesis and the grade goes to Michlol.')) return;
     setBusy(true);
@@ -601,6 +603,8 @@ function FinalApprovalPanel({ exam, lang, onDone }: { exam: ThesisExamCard; lang
       await apiClient.approveThesisExamFinalGrade(exam.milestoneId, note.trim());
       await onDone();
     } catch (err) {
+      const blockedProjectId = placeholderBlockedProjectId(err);
+      if (blockedProjectId) { setPlaceholderBlockedId(blockedProjectId); return; }
       setError(err instanceof Error ? err.message : he ? 'הפעולה נכשלה' : 'Action failed');
     } finally {
       setBusy(false);
@@ -615,6 +619,7 @@ function FinalApprovalPanel({ exam, lang, onDone }: { exam: ThesisExamCard; lang
       <label htmlFor={`final-approval-${exam.milestoneId}`} className="mt-2 block text-xs text-muted">{he ? 'הערה (לא חובה)' : 'Note (optional)'}</label>
       <textarea id={`final-approval-${exam.milestoneId}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
       {error && <p className="mt-2 text-xs text-danger" role="alert">{error}</p>}
+      {placeholderBlockedId && <PlaceholderTitleBlockedNotice projectId={placeholderBlockedId} onRenamed={() => setPlaceholderBlockedId(null)} />}
       <button type="button" onClick={approve} disabled={busy} className="mt-2 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-ink hover:bg-primary-hover disabled:opacity-60">
         {busy ? '…' : (he ? '✓ אישור סופי' : '✓ Final approval')}
       </button>

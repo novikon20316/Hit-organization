@@ -14,6 +14,7 @@
 // ExaminerOpinionFormModal everywhere else — the data source is passed in
 // (`source`), since external examiners go through their access token.
 
+import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/components/ImportedProjectFixes';
 import { useCallback, useEffect, useState } from 'react';
 import { useServerDraft, examinerDraftPath, externalDraftPath } from '@/hooks/useServerDraft';
 import { DraftNotice } from './DraftNotice';
@@ -69,6 +70,7 @@ export function ExaminerOpinionForm({ source, onChanged }: { source: ExaminerOpi
   const [parseNote, setParseNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [placeholderBlockedId, setPlaceholderBlockedId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   // Coordinator actions
   const [grades, setGrades] = useState<Record<string, string>>({});
@@ -192,6 +194,8 @@ export function ExaminerOpinionForm({ source, onChanged }: { source: ExaminerOpi
       onChanged?.();
       await load();
     } catch (err) {
+      const blockedProjectId = placeholderBlockedProjectId(err);
+      if (blockedProjectId) { setPlaceholderBlockedId(blockedProjectId); return; }
       setError(err instanceof Error ? err.message : he ? 'אישור הציון נכשל' : 'Failed to approve the grade');
     } finally {
       setBusy(false);
@@ -435,6 +439,7 @@ export function ExaminerOpinionForm({ source, onChanged }: { source: ExaminerOpi
       )}
 
       {error && <p className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
+      {placeholderBlockedId && <PlaceholderTitleBlockedNotice projectId={placeholderBlockedId} onRenamed={() => setPlaceholderBlockedId(null)} />}
       {message && <p className="mt-4 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">{message}</p>}
     </div>
   );

@@ -299,6 +299,9 @@ export default function SupervisorHome() {
   const [editDescHe,      setEditDescHe]      = useState('');
   const [editDescEn,      setEditDescEn]      = useState('');
   const [editSkills,      setEditSkills]      = useState('');
+  // dd/mm/yyyy — only on a roster-imported project (the import may have
+  // defaulted or left out its start date).
+  const [editStartDate,   setEditStartDate]   = useState('');
   // ── Recommend examiners modal ─────────────────────────────────────────────
   const [recommendModal, setRecommendModal]   = useState(false);
   const [selectedProjectForRec, setSelectedProjectForRec] = useState<MyProject | null>(null);
@@ -469,6 +472,9 @@ export default function SupervisorHome() {
         projectTypes:       data.projectTypes       ?? undefined,
         academicYear:       data.academicYear       ?? '',
         projectStartDate:   data.projectStartDate?.toDate?.()?.toISOString() ?? null,
+        importedFromRoster: data.importedFromRoster === true,
+        titleIsPlaceholder: data.titleIsPlaceholder === true,
+        startDateMissing:   data.startDateMissing === true,
         applicationIds:     data.applicationIds     ?? [],
         enrolledStudentIds: data.enrolledStudentIds ?? [],
         NumberOfStudents:   data.maxStudents        ?? data.NumberOfStudents ?? 1,
@@ -905,6 +911,9 @@ export default function SupervisorHome() {
     // Previously never reset — editing project A then B without touching
     // this field silently carried A's skills/file over onto B's save.
     setEditSkills((project.requiredSkills ?? []).join(', '));
+    setEditStartDate(project.projectStartDate && !project.startDateMissing
+      ? (() => { const d = new Date(project.projectStartDate); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; })()
+      : '');
     setEditProjectFile(project.projectFileUrl ?? null);
     setEditProjectFileName(project.projectFileUrl ? (lang === 'he' ? 'קובץ קיים' : 'Existing file') : null);
     setProjectModal(true);
@@ -920,6 +929,16 @@ export default function SupervisorHome() {
       );
       return;
     }
+    // dd/mm/yyyy → yyyy-mm-dd for the server; empty = leave as is.
+    let projectStartDate: string | undefined;
+    if (project.importedFromRoster && editStartDate.trim()) {
+      const m = editStartDate.trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+      if (!m) {
+        Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? 'תאריך ההתחלה צריך להיות בפורמט dd/mm/yyyy' : 'Start date must be dd/mm/yyyy');
+        return;
+      }
+      projectStartDate = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    }
     setSaving(true);
     try {
       await apiClient.put(`/api/supervisor/projects/${project.id}`, {
@@ -931,12 +950,13 @@ export default function SupervisorHome() {
         projectType:   editProjectType,
         requiredSkills: editSkills.split(',').map(s => s.trim()).filter(Boolean),
         ...(editProjectFile ? { projectFileUrl: editProjectFile } : {}),
+        ...(projectStartDate ? { projectStartDate } : {}),
       });
       Alert.alert('Success', 'Project updated!');
       setProjectModal(false);
       fetchDashboardData();
-    } catch (e) {
-      Alert.alert('Error', 'Update failed.');
+    } catch (e: any) {
+      Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', e?.response?.data?.message || (lang === 'he' ? 'העדכון נכשל.' : 'Update failed.'));
     } finally {
       setSaving(false);
     }
@@ -1279,6 +1299,24 @@ export default function SupervisorHome() {
                     <Text style={[styles.cardTitle, isRtl && styles.textRight]}>
                       {lang === 'he' ? p.titleHe : p.titleEn}
                     </Text>
+                    {(p.titleIsPlaceholder || p.startDateMissing) && (
+                      <Pressable
+                        onPress={() => handleOpenEditModal(p)}
+                        accessibilityRole="button"
+                        style={[styles.row, isRtl && styles.rowReverse, { flexWrap: 'wrap', gap: 6, marginTop: 6 }]}
+                      >
+                        {p.titleIsPlaceholder && (
+                          <Text style={{ backgroundColor: '#FEE2E2', color: '#DC2626', fontWeight: '700', fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                            ✏️ {lang === 'he' ? 'שם זמני — יש לעדכן' : 'Temporary name — rename'}
+                          </Text>
+                        )}
+                        {p.startDateMissing && (
+                          <Text style={{ backgroundColor: '#FEE2E2', color: '#DC2626', fontWeight: '700', fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                            📅 {lang === 'he' ? 'חסר תאריך התחלה' : 'Start date missing'}
+                          </Text>
+                        )}
+                      </Pressable>
+                    )}
                     <View style={[styles.row, isRtl && styles.rowReverse, { marginTop: 6 }]}>
                       <Text style={[styles.cardMeta, isRtl && styles.textRight]}>
                         {(p.degreeTypes?.length ? p.degreeTypes : [p.degreeType])
@@ -2130,6 +2168,21 @@ export default function SupervisorHome() {
                 />
               </View>
             ))}
+            {editProject?.importedFromRoster && (
+              <View>
+                <Text style={[styles.fieldLabel, isRtl && styles.textRight]}>
+                  {lang === 'he' ? 'תאריך תחילת הפרויקט (dd/mm/yyyy)' : 'Project start date (dd/mm/yyyy)'}
+                  {editProject.startDateMissing ? (lang === 'he' ? ' · חסר — יש להזין' : ' · missing — please enter') : ''}
+                </Text>
+                <TextInput accessibilityLabel={lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date'}
+                  style={[styles.input, { textAlign: 'left' }]}
+                  value={editStartDate}
+                  onChangeText={setEditStartDate}
+                  placeholder="15/10/2025"
+                  keyboardType="numbers-and-punctuation"
+                />
+              </View>
+            )}
             <Text style={[styles.fieldLabel, isRtl && styles.textRight]}>
                         {tx('uploadProjectInfo', lang)} 
             </Text>

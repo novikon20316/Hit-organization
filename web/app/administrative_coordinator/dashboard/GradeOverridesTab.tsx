@@ -12,6 +12,7 @@
 // approval of a defense is also what marks the student as having finished
 // the project or thesis, with its date and time (projectCompletion.ts).
 
+import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/components/ImportedProjectFixes';
 import { useEffect, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
@@ -61,6 +62,10 @@ export function GradeOverridesTab() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [formFor, setFormFor] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  // An approve/keep failure shows above the list instead of replacing it
+  // (`error` is only for the list failing to load).
+  const [actionError, setActionError] = useState('');
+  const [placeholderBlockedId, setPlaceholderBlockedId] = useState<string | null>(null);
 
   const fetchRows = () => {
     setLoading(true);
@@ -85,12 +90,16 @@ export function GradeOverridesTab() {
       : 'Final approval: the grade is locked and the student(s) are marked as finished, with the date and time of this approval. Continue?')) return;
     setBusyId(milestoneId);
     setNotice('');
+    setActionError('');
+    setPlaceholderBlockedId(null);
     try {
       await apiClient.decideGradeOverride(milestoneId, decision);
       await fetchRows();
       setNotice(lang === 'he' ? 'האישור הסופי נשמר ונרשם בתיק הפרויקט.' : 'The final approval was saved in the project record.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : lang === 'he' ? 'הפעולה נכשלה' : 'The action failed');
+      const blockedProjectId = placeholderBlockedProjectId(err);
+      if (blockedProjectId) setPlaceholderBlockedId(blockedProjectId);
+      else setActionError(err instanceof Error ? err.message : lang === 'he' ? 'הפעולה נכשלה' : 'The action failed');
     } finally {
       setBusyId(null);
     }
@@ -98,7 +107,15 @@ export function GradeOverridesTab() {
 
   if (loading) return <p className="text-sm text-administrative-coordinator-on-surface-variant">…</p>;
   if (error) return <p className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>;
-  const noticeLine = notice && <p className="mb-3 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">{notice}</p>;
+  const noticeLine = (
+    <>
+      {notice && <p className="mb-3 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">{notice}</p>}
+      {actionError && <p className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{actionError}</p>}
+      {placeholderBlockedId && (
+        <div className="mb-3"><PlaceholderTitleBlockedNotice projectId={placeholderBlockedId} onRenamed={() => { setPlaceholderBlockedId(null); fetchRows(); }} /></div>
+      )}
+    </>
+  );
   if (rows.length === 0) {
     return (
       <>

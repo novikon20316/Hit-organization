@@ -33,6 +33,10 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
   const [degreeType, setDegreeType] = useState(project.degreeType);
   const [projectType, setProjectType] = useState(project.projectType);
   const [skills, setSkills] = useState('');
+  // Start date: editable only on a roster-imported project (the import may
+  // have defaulted it or left it missing).
+  const initialStart = project.projectStartDate ? project.projectStartDate.slice(0, 10) : '';
+  const [startDate, setStartDate] = useState(initialStart);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -62,6 +66,8 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        ...(project.importedFromRoster && startDate && (startDate !== initialStart || project.startDateMissing)
+          ? { projectStartDate: startDate } : {}),
       });
       onSaved();
       onClose();
@@ -152,6 +158,15 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
             </span>
             <input value={skills} onChange={(e) => setSkills(e.target.value)} className={inputCls} placeholder="React, Python, ..." />
           </label>
+          {project.importedFromRoster && (
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium text-supervisor-on-surface">
+                {lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date'}
+                {project.startDateMissing && <span className="text-danger"> · {lang === 'he' ? 'חסר — יש להזין' : 'missing — please enter'}</span>}
+              </span>
+              <input type="date" max={new Date().toISOString().slice(0, 10)} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
+            </label>
+          )}
         </div>
 
         {error && <p className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}

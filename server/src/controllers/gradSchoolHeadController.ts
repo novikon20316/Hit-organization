@@ -34,6 +34,7 @@ import { deriveProcessType, resolveFinalGradeSignoffRole } from '../services/wor
 import { issueFinalReportLinks } from '../services/finalReport.js';
 import { formSignoffsComplete } from '../services/formSignoffs.js';
 import { recordProjectCompletion, reopenProjectCompletion } from '../services/projectCompletion.js';
+import { hasPlaceholderTitle, PLACEHOLDER_TITLE_BLOCK_EN, PLACEHOLDER_TITLE_BLOCK_HE } from '../services/placeholderTitle.js';
 import { L } from '../utils/localize.js';
 
 const GRAD_SCHOOL_HEAD_ROLES = ['grad_school_head', 'system_admin'];
@@ -440,6 +441,11 @@ export const decideGradeOverride = async (req: AuthenticatedRequest, res: Respon
         return res.status(403).json({ message: L(req, 'You do not have permission to decide on this grade override.', 'אין לך הרשאה להכריע בשינוי ציון זה.') });
       }
     }
+    // This decision closes the project (recordProjectCompletion below) — not
+    // while it still has the roster import's placeholder title.
+    if (isFinalGrade && hasPlaceholderTitle(project)) {
+      return res.status(409).json({ code: 'PLACEHOLDER_TITLE', projectId: milestone.projectId ?? null, message: L(req, PLACEHOLDER_TITLE_BLOCK_EN, PLACEHOLDER_TITLE_BLOCK_HE) });
+    }
 
     // Per-student milestones (finalGradeComponents.perStudent) carry one
     // grade per student; finalGrade keeps the team average for project-level
@@ -617,6 +623,11 @@ export const approveFinalGrade = async (req: AuthenticatedRequest, res: Response
       if (!uids.includes(uid)) {
         return res.status(403).json({ message: L(req, 'You do not have permission to approve grades.', 'אין לך הרשאה לאשר ציונים.') });
       }
+    }
+    // This approval closes the project (recordProjectCompletion below) — not
+    // while it still has the roster import's placeholder title.
+    if (hasPlaceholderTitle(project)) {
+      return res.status(409).json({ code: 'PLACEHOLDER_TITLE', projectId: milestone.projectId ?? null, message: L(req, PLACEHOLDER_TITLE_BLOCK_EN, PLACEHOLDER_TITLE_BLOCK_HE) });
     }
 
     // Transaction, not the plain get()-then-update() this used to be: two

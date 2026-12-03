@@ -2146,6 +2146,11 @@ export const getActiveProjects = async(req: AuthenticatedRequest, res: Response)
         projectType: project.projectType || '',
         requiredSkills: project.requiredSkills ?? [],
         maxStudents: project.maxStudents ?? project.NumberOfStudents ?? 1,
+        // Roster-import leftovers to fix (services/placeholderTitle.ts).
+        importedFromRoster: project.importedFromRoster === true,
+        titleIsPlaceholder: project.titleIsPlaceholder === true,
+        startDateMissing: project.startDateMissing === true,
+        projectStartDate: project.projectStartDate?.toDate?.()?.toISOString() ?? null,
         students: studentsArray // Custom nested block containing targeted progress loops
       };
     });

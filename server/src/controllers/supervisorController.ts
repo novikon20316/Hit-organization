@@ -229,6 +229,10 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
         // supervisor accepted the student's application and the project
         // actually started. Used by the data_science final-grade certificate.
         projectStartDate:   data.projectStartDate?.toDate?.()?.toISOString() ?? null,
+        // Roster-import leftovers to fix (services/placeholderTitle.ts).
+        importedFromRoster: data.importedFromRoster === true,
+        titleIsPlaceholder: data.titleIsPlaceholder === true,
+        startDateMissing:   data.startDateMissing === true,
         applicationIds:     data.applicationIds     ?? [],
         enrolledStudentIds: data.enrolledStudentIds ?? [],
         NumberOfStudents:   data.maxStudents        ?? data.NumberOfStudents ?? 1,
@@ -1130,6 +1134,23 @@ const EDITABLE_PROJECT_FIELDS = [
 // write action several of those roles legitimately need.
 const PROJECT_EDIT_COORDINATOR_ROLES = ['coordinator', 'faculty_admin', 'administrative_secretary', 'system_admin'];
 
+// Heads above the coordinator may fix only what a roster import left
+// temporary — the placeholder title and the start date of an imported
+// project in their scope (services/placeholderTitle.ts) — not other fields.
+const PROJECT_IMPORT_FIX_HEAD_ROLES = ['grad_school_head', 'program_head', 'school_head', 'division_head', 'dean'];
+const IMPORT_FIX_FIELDS = new Set(['titleHe', 'titleEn', 'projectStartDate']);
+
+/** A start-date value from the edit form: yyyy-mm-dd (or a full ISO string).
+ *  Noon UTC so no timezone shift moves it to the neighbouring day. */
+function parseProjectStartDate(value: unknown): Date | null {
+  const m = String(value ?? '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d, 12, 0, 0));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+  return date;
+}
+
 export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Response) => {
   const requesterId = req.user?.uid;
   const { id: projectId } = req.params;
@@ -1173,8 +1194,44 @@ export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Re
       degreeLevel: projectData.degreeType || undefined,
       processType: projectData.projectType || undefined,
     });
-    if (!isOwner && !inCoordinatorScope)
+    const projectScope = {
+      facultyId: projectData.facultyId ?? '',
+      major: projectData.major || undefined,
+      degreeLevel: projectData.degreeType || undefined,
+      processType: projectData.projectType || undefined,
+    };
+    const isHeadFixingImport = !isOwner && !inCoordinatorScope && projectData.importedFromRoster === true
+      && hasAnyRole(req.user, PROJECT_IMPORT_FIX_HEAD_ROLES) && withinCoordinatorScope(req.user, projectScope);
+    if (!isOwner && !inCoordinatorScope && !isHeadFixingImport)
       return res.status(403).json({ message: L(req, 'Forbidden.', 'הפעולה אסורה.') });
+    if (isHeadFixingImport) {
+      const sent = [...Object.keys(updateData), ...(req.body?.projectStartDate !== undefined ? ['projectStartDate'] : [])];
+      if (sent.some((k) => !IMPORT_FIX_FIELDS.has(k)))
+        return res.status(403).json({ message: L(req, 'You can change only the title and start date of this project.', 'ניתן לשנות רק את שם הפרויקט ואת תאריך ההתחלה.') });
+    }
+
+    // Start date: only on a roster-imported project (the import may have
+    // left it defaulted or missing). Never in the future; milestone due
+    // dates are not recomputed — they no longer depend on it.
+    if (req.body?.projectStartDate !== undefined) {
+      if (projectData.importedFromRoster !== true)
+        return res.status(400).json({ message: L(req, "This project's start date can't be changed.", 'לא ניתן לשנות את תאריך ההתחלה של פרויקט זה.') });
+      const start = parseProjectStartDate(req.body.projectStartDate);
+      if (!start) return res.status(400).json({ message: L(req, 'Start date is not a valid date.', 'תאריך ההתחלה אינו תקין.') });
+      if (start.getTime() > Date.now() + 24 * 60 * 60 * 1000)
+        return res.status(400).json({ message: L(req, 'Start date cannot be in the future.', 'תאריך ההתחלה לא יכול להיות בעתיד.') });
+      updateData.projectStartDate = admin.firestore.Timestamp.fromDate(start);
+      updateData.startDateMissing = admin.firestore.FieldValue.delete();
+    }
+
+    // A real rename of the import's placeholder title lifts the final-
+    // approval block; re-saving the placeholder text unchanged does not.
+    if (projectData.titleIsPlaceholder === true && updateData.titleHe !== undefined
+        && String(updateData.titleHe).trim() !== String(projectData.titleHe ?? '').trim()) {
+      updateData.titleIsPlaceholder = admin.firestore.FieldValue.delete();
+      updateData.titleRenamedFromPlaceholderBy = requesterId;
+      updateData.titleRenamedFromPlaceholderAt = admin.firestore.FieldValue.serverTimestamp();
+    }
 
     await projectRef.update({ ...updateData, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
 
@@ -1186,8 +1243,8 @@ export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Re
     // coordinator fixing another supervisor's typo isn't the student's own
     // supervisor, so the notification stays role-agnostic whenever the edit
     // came from coordinator scope instead of ownership.
-    const actorHe = isOwner ? 'על ידי המנחה' : 'על ידי הרכז/ת';
-    const actorEn = isOwner ? 'by your supervisor' : 'by the coordinator';
+    const actorHe = isOwner ? 'על ידי המנחה' : isHeadFixingImport ? 'על ידי הסגל' : 'על ידי הרכז/ת';
+    const actorEn = isOwner ? 'by your supervisor' : isHeadFixingImport ? 'by the staff' : 'by the coordinator';
 
     await Promise.all(enrolledStudentIds.map(async (studentId) => {
       await createNotification({

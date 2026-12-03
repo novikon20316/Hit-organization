@@ -28,6 +28,7 @@ import {
 } from '../services/examinerOpinion.js';
 import { formSignoffLines, formSignoffsComplete } from '../services/formSignoffs.js';
 import { recordProjectCompletion } from '../services/projectCompletion.js';
+import { hasPlaceholderTitle, PLACEHOLDER_TITLE_BLOCK_EN, PLACEHOLDER_TITLE_BLOCK_HE } from '../services/placeholderTitle.js';
 import { logProjectRecordEntry } from '../services/projectRecords.js';
 import { gradesAsSignedScores, signerFacultyFor } from './evaluationFormController.js';
 
@@ -216,6 +217,11 @@ export const approveThesisFinalGrade = async (req: AuthenticatedRequest, res: Re
     }
     if (data.gradeApproved) {
       return res.status(409).json({ message: L(req, 'This grade has already been approved.', 'ציון זה כבר אושר.') });
+    }
+    // This approval closes the project — not while it still has the roster
+    // import's placeholder title (services/placeholderTitle.ts).
+    if (hasPlaceholderTitle(project)) {
+      return res.status(409).json({ code: 'PLACEHOLDER_TITLE', projectId: data.projectId ?? null, message: L(req, PLACEHOLDER_TITLE_BLOCK_EN, PLACEHOLDER_TITLE_BLOCK_HE) });
     }
     const studentIds: string[] = data.studentIds ?? [];
     const grades: Record<string, number> = {};

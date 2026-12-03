@@ -15,6 +15,7 @@
 // the Suspense boundary during prerendering (Next.js requirement) — wrapped
 // below so the rest of the app shell can still be prerendered.
 
+import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/components/ImportedProjectFixes';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -199,6 +200,8 @@ function GradSchoolHeadDashboardContent() {
   const [stats, setStats] = useState({ totalMasters: 0, pendingCount: 0, stuckCount: 0, completedThisYear: 0 });
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState('');
+  // Closing approval refused: the imported project still has its placeholder title.
+  const [placeholderBlockedId, setPlaceholderBlockedId] = useState<string | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [unlockTargetId, setUnlockTargetId] = useState<string | null>(null);
   const [unlockReason, setUnlockReason] = useState('');
@@ -255,8 +258,11 @@ function GradSchoolHeadDashboardContent() {
     setApprovingId(item.id);
     try {
       await apiClient.approveFinalGrade(item.id);
+      setPlaceholderBlockedId(null);
       await fetchDashboard();
     } catch (err) {
+      const blockedProjectId = placeholderBlockedProjectId(err);
+      if (blockedProjectId) { setPlaceholderBlockedId(blockedProjectId); return; }
       setLoadError(err instanceof Error ? err.message : lang === 'he' ? 'אישור הציון נכשל' : 'Failed to approve the grade');
     } finally {
       setApprovingId(null);
@@ -377,6 +383,9 @@ function GradSchoolHeadDashboardContent() {
       </div>
 
       {loadError && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{loadError}</p>}
+      {placeholderBlockedId && (
+        <div className="mb-4"><PlaceholderTitleBlockedNotice projectId={placeholderBlockedId} onRenamed={() => { setPlaceholderBlockedId(null); fetchDashboard(); }} /></div>
+      )}
 
       {loadingData ? (
         <p className="text-sm text-grad-school-head-on-surface-variant">{t('loading')}</p>

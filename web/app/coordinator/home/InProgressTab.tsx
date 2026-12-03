@@ -17,6 +17,7 @@ import { TrackChangeControl } from '@/components/TrackChangeControl';
 import { ProjectStageChain } from '@/components/ProjectStageChain';
 import { EditProjectModal } from './EditProjectModal';
 import { underADayLeftLabel } from '@/lib/timeLeft';
+import { ImportedProjectPills } from '@/components/ImportedProjectFixes';
 
 interface InProgressTabProps {
   projects: InProgressProject[];
@@ -157,6 +158,14 @@ export function InProgressTab({ projects, currentUserId, onChanged }: InProgress
               </div>
             </button>
 
+            {(p.titleIsPlaceholder || p.startDateMissing) && (
+              <div className="mt-1.5">
+                <ImportedProjectPills
+                  project={{ id: p.id, titleHe: p.projectTitleHe, titleEn: p.projectTitleEn, titleIsPlaceholder: p.titleIsPlaceholder, startDateMissing: p.startDateMissing }}
+                  onChanged={() => onChanged?.()}
+                />
+              </div>
+            )}
             <ClockPauseControl projectId={p.id} />
             <TrackChangeControl projectId={p.id} />
             <button

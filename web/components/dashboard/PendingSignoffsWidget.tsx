@@ -12,6 +12,7 @@
 // pending, so it never clutters a dashboard for staff who don't hold a
 // configured sign-off role.
 
+import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/components/ImportedProjectFixes';
 import Link from 'next/link';
 import { Select } from '@/components/ui/Select';
 import { useCallback, useEffect, useState } from 'react';
@@ -87,6 +88,8 @@ export function PendingSignoffsWidget({ showEmptyState = false, onlyTypes }: Pen
   const [items, setItems] = useState<PendingSignoffItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Closing approval refused: the imported project still has its placeholder title.
+  const [placeholderBlockedId, setPlaceholderBlockedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -142,8 +145,11 @@ export function PendingSignoffsWidget({ showEmptyState = false, onlyTypes }: Pen
       setFormTargetId(null);
       setStageFormValues({});
       setConfirmedReadIds((v) => ({ ...v, [item.id]: false }));
+      setPlaceholderBlockedId(null);
       await fetchItems();
     } catch (err) {
+      const blockedProjectId = placeholderBlockedProjectId(err);
+      if (blockedProjectId) { setPlaceholderBlockedId(blockedProjectId); return; }
       setError(err instanceof Error ? err.message : lang === 'he' ? 'האישור נכשל' : 'Approval failed');
     } finally {
       setBusyId(null);
@@ -181,6 +187,9 @@ export function PendingSignoffsWidget({ showEmptyState = false, onlyTypes }: Pen
         ✍️ {lang === 'he' ? 'ממתין לאישורך' : 'Awaiting your approval'}
       </h3>
       {error && <p className="mb-2 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
+      {placeholderBlockedId && (
+        <div className="mb-2"><PlaceholderTitleBlockedNotice projectId={placeholderBlockedId} onRenamed={() => { setPlaceholderBlockedId(null); fetchItems(); }} /></div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         {items.map((item) => (
           <div

@@ -40,6 +40,26 @@ export async function getAcademicCalendar(): Promise<AcademicCalendar> {
   };
 }
 
+/** Whether a system_admin ever saved the calendar. getAcademicCalendar()
+ *  falls back to provisional defaults when they didn't — callers that must
+ *  not treat those guesses as real dates (the roster import's start-date
+ *  default) check this first. */
+export async function isAcademicCalendarConfigured(): Promise<boolean> {
+  const snap = await db.collection(CONFIG_DOC_PATH[0]).doc(CONFIG_DOC_PATH[1]).get();
+  return snap.exists;
+}
+
+/** The start of the academic year `now` falls in: the most recent fall-
+ *  semester start (calendar month/day) on or before `now`, at noon UTC so no
+ *  timezone shift moves it to the neighbouring day. */
+export function academicYearStartFor(calendar: AcademicCalendar, now: Date = new Date()): Date {
+  const y = now.getUTCFullYear();
+  const thisYear = new Date(Date.UTC(y, calendar.fallSemesterStartMonth - 1, calendar.fallSemesterStartDay, 12, 0, 0));
+  return thisYear.getTime() <= now.getTime()
+    ? thisYear
+    : new Date(Date.UTC(y - 1, calendar.fallSemesterStartMonth - 1, calendar.fallSemesterStartDay, 12, 0, 0));
+}
+
 export async function updateAcademicCalendar(
   updates: Partial<AcademicCalendar>,
   updatedBy: string,

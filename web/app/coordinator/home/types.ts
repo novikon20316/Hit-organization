@@ -125,6 +125,11 @@ export interface InProgressProject {
   projectType?: string;
   requiredSkills?: string[];
   maxStudents?: number;
+  /** Roster-import leftovers (server/src/services/placeholderTitle.ts). */
+  importedFromRoster?: boolean;
+  titleIsPlaceholder?: boolean;
+  startDateMissing?: boolean;
+  projectStartDate?: string | null;
   students: InProgressStudent[];
 }
 

@@ -116,7 +116,7 @@ export async function buildRosterTemplate(scope: RosterTemplateScope): Promise<{
   // ── Students (first sheet — the importer reads sheet #1) ──
   const ws = wb.addWorksheet('Students', { views: [{ rightToLeft: true, state: 'frozen', xSplit: 2, ySplit: 1 }] });
   const msNote = (k: number) => [
-    `אבן דרך ${k} — YES = כבר הושלמה. אבני דרך שהושלמו חייבות להיות רצופות מ-Milestone1.`, '',
+    `אבן דרך ${k} — רשות. YES = כבר הושלמה; ריק = לא הושלמה. אבני דרך שהושלמו חייבות להיות רצופות מ-Milestone1.`, '',
     ...named.map((r) => `${r.label} · ${TRACK_HE[r.processType]}: ${r.names[k - 1] ?? '— (אין אבן דרך כזו)'}`),
   ].join('\n');
   const cols: { h: string; w: number; color: string; note: string }[] = [
@@ -127,11 +127,11 @@ export async function buildRosterTemplate(scope: RosterTemplateScope): Promise<{
     { h: 'FacultyId', w: 14, color: NAVY, note: `${fac} בלבד בקובץ הזה. העלאה של מנהל/ת מערכת: חובה. רכז/ת: אפשר להשאיר ריק.` },
     { h: 'InProgress', w: 12, color: TEAL, note: 'האם הסטודנט/ית כבר באמצע הפרויקט/התזה? YES או NO.\nNO (או ריק) — מתחיל/ה מההתחלה; שאר העמודות מימין נשארות אפורות.\nYES — ממלאים את העמודות הבאות.' },
     ...(hasMasters ? [{ h: 'ProjectType', w: 12, color: TEAL, note: 'project (פרויקט גמר) או thesis (תזה). בתואר ראשון תמיד project — אפשר להשאיר ריק.' }] : []),
-    { h: 'ProjectTitleHe', w: 30, color: TEAL, note: 'חובה כש-InProgress=YES. שם הפרויקט/התזה בעברית.' },
+    { h: 'ProjectTitleHe', w: 30, color: TEAL, note: 'רשות. שם הפרויקט/התזה בעברית. ריק = שם זמני "תזה של {שם}" / "פרויקט של {שם}" — חובה לעדכן אותו לפני האישור הסופי.' },
     { h: 'ProjectTitleEn', w: 30, color: TEAL, note: 'רשות. שם הפרויקט באנגלית (ריק = כמו העברית).' },
     { h: 'SupervisorEmail', w: 28, color: TEAL, note: 'חובה כש-InProgress=YES. האימייל של המנחה — משתמש קיים במערכת עם תפקיד מנחה.' },
     { h: 'SecondarySupervisorEmail', w: 28, color: TEAL, note: 'רשות. אימייל מנחה משני (משתמש קיים במערכת).' },
-    { h: 'StartDate', w: 13, color: TEAL, note: 'חובה כש-InProgress=YES. תאריך תחילת הפרויקט (dd/mm/yyyy).' },
+    { h: 'StartDate', w: 13, color: TEAL, note: 'רשות. תאריך תחילת הפרויקט (dd/mm/yyyy). ריק = תחילת שנת הלימודים הנוכחית (לפי לוח השנה האקדמי); אם הוא לא הוגדר — המנחה מזין/ה את התאריך אחרי הייבוא.' },
     ...Array.from({ length: nMs }, (_, i) => ({ h: `Milestone${i + 1}`, w: 12, color: TEAL, note: msNote(i + 1) })),
   ];
   const idx: Record<string, number> = {};
@@ -201,17 +201,17 @@ export async function buildRosterTemplate(scope: RosterTemplateScope): Promise<{
     dv.add(range('ProjectType'), { type: 'custom', formulae: [`AND(${F2}="YES",OR(${pt}="project",${pt}="thesis",${pt}="פרויקט",${pt}="תזה"))`], allowBlank: true,
       ...prompt('ProjectType', 'project (פרויקט גמר) או thesis (תזה)', 'project או thesis — ורק כש-InProgress = YES') });
   }
-  for (const [h, text] of [['ProjectTitleHe', 'שם הפרויקט/התזה בעברית'], ['ProjectTitleEn', 'שם באנגלית (רשות)'],
+  for (const [h, text] of [['ProjectTitleHe', 'שם הפרויקט/התזה בעברית (רשות — ריק = שם זמני)'], ['ProjectTitleEn', 'שם באנגלית (רשות)'],
     ['SupervisorEmail', 'אימייל המנחה (משתמש קיים במערכת)'], ['SecondarySupervisorEmail', 'אימייל מנחה משני (רשות)']] as const) {
     dv.add(range(h), { type: 'custom', formulae: [`${F2}="YES"`], allowBlank: true, ...prompt(h, text, 'ממלאים רק כש-InProgress = YES') });
   }
   const sd = `${L('StartDate')}2`;
   dv.add(range('StartDate'), { type: 'custom', formulae: [`AND(${F2}="YES",ISNUMBER(${sd}),${sd}<=TODAY())`], allowBlank: true,
-    ...prompt('StartDate', 'תאריך תחילת הפרויקט, dd/mm/yyyy', 'תאריך תקין שאינו בעתיד — ורק כש-InProgress = YES') });
+    ...prompt('StartDate', 'תאריך תחילת הפרויקט, dd/mm/yyyy (רשות — ריק = תחילת שנת הלימודים)', 'תאריך תקין שאינו בעתיד — ורק כש-InProgress = YES') });
   const m1 = L('Milestone1');
   const mN = L(`Milestone${nMs}`);
   dv.add(`${m1}2:${mN}${LAST_ROW}`, { type: 'list', formulae: [listRef.YesNo!], allowBlank: true,
-    ...prompt('Milestone', 'YES = אבן הדרך כבר הושלמה. שמות: הערת הכותרת או גיליון Programs') });
+    ...prompt('Milestone', 'רשות. YES = אבן הדרך כבר הושלמה; ריק = לא הושלמה. שמות: הערת הכותרת או גיליון Programs') });
 
   // ── Conditional formatting: grey = not applicable, red = filled anyway ──
   const facCell = `IF($${L('FacultyId')}2="","${fac}",$${L('FacultyId')}2)`;
@@ -256,8 +256,10 @@ export async function buildRosterTemplate(scope: RosterTemplateScope): Promise<{
     ['', null],
     ['חלק ב׳ — סטודנט/ית שכבר באמצע הפרויקט/התזה (רשות)', 'h'],
     ['5. InProgress = NO (או ריק): מתחיל/ה מההתחלה כרגיל. שאר העמודות נשארות אפורות וריקות.', null],
-    [`6. InProgress = YES: ממלאים את העמודות הירוקות-כהות —${hasMasters ? ' ProjectType,' : ''} ProjectTitleHe, SupervisorEmail, StartDate, ואבני הדרך.`, null],
-    [`7. Milestone1…Milestone${nMs} — YES לכל אבן דרך שכבר הושלמה, לפי הסדר. תאים אפורים לא רלוונטיים לתוכנית/למסלול של השורה. שם כל אבן דרך — בהערה על כותרת העמודה ובגיליון Programs.`, null],
+    [`6. InProgress = YES: חובה —${hasMasters ? ' ProjectType,' : ''} SupervisorEmail. רשות — ProjectTitleHe, StartDate ואבני הדרך.`, null],
+    ['   • בלי ProjectTitleHe: המערכת נותנת שם זמני — "תזה של {שם}" / "פרויקט של {שם}". אין מועד אחרון לשינוי, אך הפרויקט/התזה לא יקבלו אישור סופי (סיום התהליך) עד שהמנחה או הסגל הממונה ישנו את השם.', null],
+    ['   • בלי StartDate: נרשם תאריך תחילת שנת הלימודים הנוכחית. אם לוח השנה האקדמי לא הוגדר במערכת — השורה עדיין נקלטת, והמנחה מזין/ה את התאריך בעריכת הפרויקט אחרי הייבוא.', null],
+    [`7. Milestone1…Milestone${nMs} (רשות) — YES לכל אבן דרך שכבר הושלמה, לפי הסדר. ריק = לא הושלמה; בלי אף YES הסטודנט/ית מתחיל/ה מאבן דרך 1 עם המנחה שצוין. תאים אפורים לא רלוונטיים לתוכנית/למסלול של השורה. שם כל אבן דרך — בהערה על כותרת העמודה ובגיליון Programs.`, null],
     ['8. המנחה (ומנחה משני) חייבים להיות משתמשים קיימים במערכת עם תפקיד מנחה — אחרת השורה תיכשל עם הסבר.', null],
     ['9. בכניסה הראשונה של הסטודנט/ית: המערכת יוצרת את הפרויקט/התזה עם המנחה, מסמנת את אבני הדרך שהושלמו, והסטודנט/ית ממשיך/ה מאבן הדרך הבאה.', null],
     ['10. מועדי הגשה: אבן הדרך הנוכחית — היום + משך הזמן שלה; כל אבן דרך אחריה מקבלת מועד רק כשהקודמת מסתיימת.', null],

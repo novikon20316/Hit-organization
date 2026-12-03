@@ -1887,8 +1887,18 @@ export const apiClient = {
        *  whose scope covers this project's faculty, not just its own
        *  supervisor — see withinCoordinatorScope in the same handler. */
       maxStudents?: number;
+      /** yyyy-mm-dd — accepted only on a roster-imported project. */
+      projectStartDate?: string;
     }
   ) {
+    return request<{ success?: boolean; message?: string }>(`/api/supervisor/projects/${projectId}`, { method: 'PUT', body: payload });
+  },
+
+  /** Fixes what a roster import left temporary: the placeholder title
+   *  and/or the start date. Same endpoint as updateSupervisorProject; also
+   *  open to heads in scope (grad school / program / school / division
+   *  head, dean) for these fields only. */
+  async fixImportedProject(projectId: string, payload: { titleHe?: string; titleEn?: string; projectStartDate?: string }) {
     return request<{ success?: boolean; message?: string }>(`/api/supervisor/projects/${projectId}`, { method: 'PUT', body: payload });
   },
 

@@ -78,7 +78,7 @@ import { getPrivateContact } from '../services/privateContact.js';
 import { withinCoordinatorScope, type ResourceScope } from '../services/scopeAuthorization.js';
 
 function sendError(req: Request, res: Response, err: unknown, en: string, he: string) {
-  if (err instanceof ThesisExamError) return res.status(err.status).json({ message: L(req, err.en, err.he) });
+  if (err instanceof ThesisExamError) return res.status(err.status).json({ ...(err.extra ?? {}), message: L(req, err.en, err.he) });
   console.error(en, err);
   return res.status(500).json({ message: L(req, en, he) });
 }
