@@ -121,7 +121,34 @@ export async function runTrackedJob(jobId: SystemJobId, job: () => Promise<unkno
   }, { merge: true }).catch((err) => console.error(`runTrackedJob: failed to record ${jobId}:`, err));
 }
 
-export const DELIVERY_CHANNELS = ['email', 'push', 'sms', 'whatsapp'] as const;
+/** Runs a long-interval job (daily) only once its interval has passed since
+ *  the last recorded start, so call it often (hourly + at boot). A plain
+ *  setInterval(…, ONE_DAY_MS) restarts from zero on every deploy or Cloud
+ *  Run instance restart and so almost never fired. The claim is a
+ *  transaction on systemJobRuns/{jobId}.lastStartedAt, so two instances
+ *  checking at the same moment run the job once. */
+export async function runTrackedJobIfDue(jobId: SystemJobId, job: () => Promise<unknown>): Promise<void> {
+  const intervalMs = SYSTEM_JOBS[jobId].intervalMs;
+  // Small slack so an hourly check that lands a few minutes early still runs.
+  const dueAfterMs = intervalMs - 10 * ONE_MINUTE_MS;
+  const ref = db.collection(JOBS_COLLECTION).doc(jobId);
+  let claimed = false;
+  try {
+    claimed = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const last = toMs(snap.get('lastStartedAt'));
+      if (last != null && Date.now() - last < dueAfterMs) return false;
+      tx.set(ref, { lastStartedAt: Timestamp.now() }, { merge: true });
+      return true;
+    });
+  } catch (err) {
+    console.error(`runTrackedJobIfDue: claim failed for ${jobId}:`, err);
+    return;
+  }
+  if (claimed) await runTrackedJob(jobId, job);
+}
+
+export const DELIVERY_CHANNELS =['email', 'push', 'sms', 'whatsapp'] as const;
 export type DeliveryChannel = typeof DELIVERY_CHANNELS[number];
 
 /** Adds one notification's per-channel outcomes (notify.ts's `statuses`:

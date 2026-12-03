@@ -65,7 +65,7 @@ import { advancePastFixedMilestoneDates } from './services/fixedDateRollover.js'
 import { samplePresenceHistory, prunePresenceHistory } from './services/presenceHistory.js';
 import { pruneAuditLog } from './services/auditLog.js';
 import { pruneFormDrafts } from './services/formDrafts.js';
-import { runTrackedJob } from './services/systemHealth.js';
+import { runTrackedJob, runTrackedJobIfDue } from './services/systemHealth.js';
 import { sendEmailDigests } from './services/emailDigest.js';
 import { sendScheduledReminders } from './services/supervisorReminders.js';
 import { startUsersChangeWatcher } from './services/usersChangeSignal.js';
@@ -322,19 +322,28 @@ app.use((req, res, next) => {
 // scheduled function exists in this repo today. If this ever moves to
 // serverless/multi-instance, these should become real Cloud Scheduler jobs.
 const ONE_HOUR_MS = 60 * 60 * 1000;
-const ONE_DAY_MS  = 24 * ONE_HOUR_MS;
 setInterval(() => {
   void runTrackedJob('purgeDueAccounts', purgeDueAccounts);
 }, ONE_HOUR_MS);
-setInterval(() => {
-  void runTrackedJob('flagGraduatedStudents', flagGraduatedStudents);
-}, ONE_DAY_MS);
-// Rolls a workflow template's fixed-calendar-date milestones forward a year
-// once the date's passed and this cycle actually saw a submission — see
-// services/fixedDateRollover.ts. Daily is plenty for a calendar-year check.
-setInterval(() => {
-  void runTrackedJob('advancePastFixedMilestoneDates', advancePastFixedMilestoneDates);
-}, ONE_DAY_MS);
+// Daily jobs. Not setInterval(…, ONE_DAY_MS): that timer restarts on every
+// deploy / instance restart and so almost never fired. Instead check hourly
+// (and shortly after boot) and run each one once 24h have passed since its
+// last recorded start — services/systemHealth.ts's runTrackedJobIfDue.
+//  - flagGraduatedStudents: services/accountDeletion.ts
+//  - advancePastFixedMilestoneDates: rolls a template's fixed-calendar-date
+//    milestones forward a year once the date's passed and this cycle saw a
+//    submission (services/fixedDateRollover.ts)
+//  - prunePresenceHistory: services/presenceHistory.ts
+//  - pruneFormDrafts: examiner form drafts expire after 60 days
+//    (services/formDrafts.ts)
+const runDueDailyJobs = () => {
+  void runTrackedJobIfDue('flagGraduatedStudents', flagGraduatedStudents);
+  void runTrackedJobIfDue('advancePastFixedMilestoneDates', advancePastFixedMilestoneDates);
+  void runTrackedJobIfDue('prunePresenceHistory', prunePresenceHistory);
+  void runTrackedJobIfDue('pruneFormDrafts', pruneFormDrafts);
+};
+setTimeout(runDueDailyJobs, 2 * 60 * 1000);
+setInterval(runDueDailyJobs, ONE_HOUR_MS);
 // Deadline/escalation notifications — see services/notificationScheduler.ts.
 // Hourly (not daily) so a reminder fires promptly once its threshold is
 // crossed; per-doc dedup flags keep repeated runs from resending it.
@@ -376,9 +385,6 @@ void runTrackedJob('samplePresenceHistory', samplePresenceHistory);
 setInterval(() => {
   void runTrackedJob('samplePresenceHistory', samplePresenceHistory);
 }, PRESENCE_SAMPLE_MS);
-setInterval(() => {
-  void runTrackedJob('prunePresenceHistory', prunePresenceHistory);
-}, ONE_DAY_MS);
 // Keeps the "Live Transportation" audit log capped at its own display limit
 // (100 rows) — see services/auditLog.ts's pruneAuditLog for why hourly is
 // fine even though writes happen continuously: new entries are never
@@ -396,10 +402,6 @@ setInterval(() => {
 setInterval(() => {
   void runTrackedJob('sendEmailDigests', sendEmailDigests);
 }, ONE_HOUR_MS);
-// Examiner form drafts expire after 60 days — see services/formDrafts.ts.
-setInterval(() => {
-  void runTrackedJob('pruneFormDrafts', pruneFormDrafts);
-}, ONE_DAY_MS);
 // Alerts system admins when the nightly encrypted recovery file stops
 // arriving (the backup itself runs in the recovery-backup Cloud Run Job).
 setInterval(() => {
