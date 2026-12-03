@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { View, Text, Image, ActivityIndicator, Platform, I18nManager, AppState } from 'react-native';
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../src/firebase/firebase";
-import { apiClient } from "../src/api/apiClient";
+import { apiClient, setCurrentPathname } from "../src/api/apiClient";
 import { useSafeKeepAwake } from '@/hooks/useSafeKeepAwake';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
@@ -198,7 +198,7 @@ function RootLayoutInner() {
     twoFactorSetupRequired?: boolean;
   } | null>(null);
 
-  useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
+  useEffect(() => { pathnameRef.current = pathname; setCurrentPathname(pathname); }, [pathname]);
 
   // ── Redirect state machine ─────────────────────────────────────────────────
   // CRITICAL FIX: confirmed live — used to only clear pendingRedirect once

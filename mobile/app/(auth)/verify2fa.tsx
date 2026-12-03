@@ -1,9 +1,10 @@
 // app/(auth)/verify2fa.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
-  ActivityIndicator, Modal, ScrollView, Image,
+  ActivityIndicator, Modal, ScrollView, Image, AppState,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { apiClient } from '../../src/api/apiClient';
 import { signOut } from 'firebase/auth';
@@ -184,6 +185,49 @@ export default function Verify2FA() {
 
   const checkMaintenance = useMaintenanceCheck(); // ← NEW
 
+  // ── Clipboard auto-fill ──────────────────────────────────────────────────
+  // No app can read Google Authenticator's codes directly (it exposes no API
+  // and its storage is sandboxed). What it does do is copy a code when the
+  // user taps it (long-press on Android) — so when the user comes back here
+  // from the authenticator, read the clipboard and, if it holds a 6-digit
+  // code, fill it in and submit. Not done on first mount, only on return
+  // from the background, so iOS's paste prompt only appears when the user
+  // actually went to fetch a code. `lastTriedRef` stops a rejected/stale
+  // code from being resubmitted on every foreground.
+  const loadingRef   = useRef(false);
+  const lastTriedRef = useRef<string | null>(null);
+
+  const extractCode = (text: string | null | undefined): string | null => {
+    const digits = (text ?? '').replace(/[\s-]/g, '');
+    return /^\d{6}$/.test(digits) ? digits : null;
+  };
+
+  const fillFromClipboard = async (manual: boolean) => {
+    try {
+      if (!manual && !(await Clipboard.hasStringAsync())) return;
+      const code = extractCode(await Clipboard.getStringAsync());
+      if (!code) {
+        if (manual) setError('The clipboard does not contain a 6-digit code.');
+        return;
+      }
+      if (!manual && code === lastTriedRef.current) return;
+      setToken(code);
+      if (!loadingRef.current) handleVerify(code);
+    } catch {
+      if (manual) setError('Could not read the clipboard.');
+    }
+  };
+
+  useEffect(() => {
+    let prev = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (prev !== 'active' && next === 'active') fillFromClipboard(false);
+      prev = next;
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Shared "2FA is now confirmed" continuation — used by both the normal
   // code-entry path and the recovery flow's final activation step.
   const completeLoginAfter2FA = async () => {
@@ -214,6 +258,8 @@ export default function Verify2FA() {
     }
 
     try {
+      lastTriedRef.current = code;
+      loadingRef.current = true;
       setLoading(true);
       setError('');
       await apiClient.post('/api/auth/2fa/validate', { token: code });
@@ -221,6 +267,7 @@ export default function Verify2FA() {
     } catch (err: any) {
       setError(err.response?.data?.error || 'Invalid code. Please try again.');
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   };
@@ -230,6 +277,9 @@ export default function Verify2FA() {
       <Text style={styles.title}>Two-Factor Authentication</Text>
       <Text style={styles.subtitle}>
         Open your authenticator app and enter the 6-digit code
+      </Text>
+      <Text style={styles.subtitle}>
+        Tip: tap the code in Google Authenticator to copy it (long-press on Android), then come back — it fills in automatically.
       </Text>
 
       <TextInput
@@ -262,6 +312,10 @@ export default function Verify2FA() {
           ? <ActivityIndicator color="#fff" />
           : <Text style={styles.buttonText}>Verify</Text>
         }
+      </TouchableOpacity>
+
+      <TouchableOpacity onPress={() => fillFromClipboard(true)} disabled={loading} accessibilityRole="button">
+        <Text style={styles.recoveryLink}>📋 Paste code from clipboard</Text>
       </TouchableOpacity>
 
       <TouchableOpacity onPress={() => setShowRecovery(true)} accessibilityRole="button">

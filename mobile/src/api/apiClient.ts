@@ -63,6 +63,18 @@ function isRetryable(config: InternalAxiosRequestConfig | undefined): boolean {
   return method === 'post' && RETRYABLE_UPLOAD_PATHS.has(path);
 }
 
+// Current route, kept in sync by app/_layout.tsx. The 403 2FA redirects below
+// fire for *any* rejected request — including background ones like the 25s
+// presence heartbeat — so without this they re-`replace` the 2FA screen the
+// user is already on, remounting it and wiping the code being typed.
+let currentPathname = '';
+export function setCurrentPathname(path: string): void {
+  currentPathname = path;
+}
+function isOnRoute(name: string): boolean {
+  return currentPathname === `/${name}` || currentPathname === `/(auth)/${name}`;
+}
+
 export function getApiBaseUrl(): string {
   return SERVER_URL;
 }
@@ -181,7 +193,7 @@ class ApiClient {
         // bounce to the same forced QR-setup screen app/_layout.tsx's own
         // re-check effect uses. /(auth)/setup2fa's own calls (2fa/setup,
         // 2fa/verify) are server-side allowlisted, so this never loops.
-        if (error.response?.status === 403 && error.response?.data?.error === 'TWO_FACTOR_REQUIRED') {
+        if (error.response?.status === 403 && error.response?.data?.error === 'TWO_FACTOR_REQUIRED' && !isOnRoute('setup2fa')) {
           try {
             router.replace('/(auth)/setup2fa' as any);
           } catch {}
@@ -189,7 +201,7 @@ class ApiClient {
 
         // 2FA is on but this sign-in session hasn't entered its code yet —
         // checked by the server (server/src/services/twoFactorSessions.ts).
-        if (error.response?.status === 403 && error.response?.data?.error === 'TWO_FACTOR_VERIFICATION_REQUIRED') {
+        if (error.response?.status === 403 && error.response?.data?.error === 'TWO_FACTOR_VERIFICATION_REQUIRED' && !isOnRoute('verify2fa')) {
           try {
             router.replace('/(auth)/verify2fa' as any);
           } catch {}
