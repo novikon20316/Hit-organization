@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
-  ActivityIndicator, Modal, ScrollView, Image, AppState,
+  ActivityIndicator, Modal, ScrollView, Image, AppState, BackHandler,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
@@ -227,6 +227,26 @@ export default function Verify2FA() {
     }
   };
 
+  // Leaving this screen means abandoning the sign-in: sign out and land on a
+  // fresh login page. Used by the "Back to login" link and the Android
+  // hardware back button — plain back navigation would pop to whatever is
+  // underneath (possibly another verify2fa instance) while still signed in.
+  const backToLogin = async () => {
+    clearDraft();
+    await signOut(auth).catch(() => {});
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/(auth)/login' as any);
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      backToLogin();
+      return true;
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     let prev = AppState.currentState;
     const sub = AppState.addEventListener('change', (next) => {
@@ -334,11 +354,7 @@ export default function Verify2FA() {
       </TouchableOpacity>
 
       <TouchableOpacity
-        onPress={async () => {
-          clearDraft();
-          await signOut(auth);
-          router.replace('/(auth)/login' as any);
-        }}
+        onPress={backToLogin}
         accessibilityRole="link"
       >
         <Text style={styles.backLink}>← Back to login</Text>

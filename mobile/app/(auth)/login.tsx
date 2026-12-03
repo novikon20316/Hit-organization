@@ -150,7 +150,7 @@ export default function LoginScreen() {
       return;
     }
     if (userData?.totp_enabled) {
-      router.push('/(auth)/verify2fa');
+      router.replace('/(auth)/verify2fa'); // replace — see completeLoginFlow
       return;
     }
     const maintenance = await checkMaintenance(role);
@@ -341,8 +341,11 @@ export default function LoginScreen() {
     }
 
     // ── 2FA check (unchanged) ──────────────────────────────────────────────
+    // replace, not push: app/_layout.tsx's onAuthStateChanged may already
+    // have replaced login with verify2fa by now — a push would stack a second
+    // copy, and the hardware back button then revealed the first one.
     if (userData?.totp_enabled) {
-      router.push('/(auth)/verify2fa');
+      router.replace('/(auth)/verify2fa');
       return;
     }
 
