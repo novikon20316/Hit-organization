@@ -361,6 +361,18 @@ export default function Reports() {
     });
   };
 
+  // Select all / clear all acts on the projects currently shown (after the
+  // search box), so a search narrows what gets picked.
+  const allShownSelected = filteredProjects.length > 0 && filteredProjects.every((p) => selectedIds.has(p.id));
+  const toggleSelectAllShown = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allShownSelected) filteredProjects.forEach((p) => next.delete(p.id));
+      else filteredProjects.forEach((p) => next.add(p.id));
+      return next;
+    });
+  };
+
   const handleShowReport = async () => {
     if (!activeReport || !layout || selectedIds.size === 0 || columnKeys.length === 0) return;
     const def = REPORTS.find((r) => r.key === activeReport)!;
@@ -543,6 +555,19 @@ export default function Reports() {
           placeholder={lang === 'he' ? 'חיפוש פרויקט/תזה או מנחה...' : 'Search project/thesis or advisor...'}
           accessibilityLabel={lang === 'he' ? 'חיפוש פרויקט' : 'Search projects'}
         />
+        {!projectsLoading && filteredProjects.length > 0 && (
+          <Pressable
+            onPress={toggleSelectAllShown}
+            style={{ alignSelf: 'flex-start', marginHorizontal: 16, marginTop: 8, borderWidth: 1.5, borderColor: '#2E86FF', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}
+            accessibilityRole="button"
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF' }}>
+              {allShownSelected
+                ? (lang === 'he' ? 'בטל/י בחירת הכל' : 'Clear all')
+                : (lang === 'he' ? `בחר/י הכל (${filteredProjects.length})` : `Select all (${filteredProjects.length})`)}
+            </Text>
+          </Pressable>
+        )}
 
         {projectsLoading ? (
           <ActivityIndicator size="small" color="#2E86FF" style={{ marginTop: 16 }} />

@@ -207,6 +207,18 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     });
   };
 
+  // Select all / clear all acts on the projects currently shown (after the
+  // search box), so a search narrows what gets picked.
+  const allShownSelected = filteredProjects.length > 0 && filteredProjects.every((p) => selectedIds.has(p.id));
+  const toggleSelectAllShown = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allShownSelected) filteredProjects.forEach((p) => next.delete(p.id));
+      else filteredProjects.forEach((p) => next.add(p.id));
+      return next;
+    });
+  };
+
   const handleShowReport = async () => {
     if (!activeReport || !layout || !filters || selectedIds.size === 0 || columnKeys.length === 0) return;
     const def = REPORTS.find((r) => r.key === activeReport)!;
@@ -315,12 +327,25 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
       <p className="mb-3 text-sm font-medium text-ink">
         {lang === 'he' ? `2. בחר/י פרויקטים/תזות (${selectedIds.size} נבחרו)` : `2. Pick project(s)/thesis (${selectedIds.size} selected)`}
       </p>
-      <input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder={lang === 'he' ? 'חיפוש פרויקט/תזה או מנחה...' : 'Search project/thesis or advisor...'}
-        className="mb-3 w-full max-w-sm rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
-      />
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={lang === 'he' ? 'חיפוש פרויקט/תזה או מנחה...' : 'Search project/thesis or advisor...'}
+          className="w-full max-w-sm rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+        />
+        {filteredProjects.length > 0 && (
+          <button
+            type="button"
+            onClick={toggleSelectAllShown}
+            className="rounded-lg border border-primary px-3.5 py-2 text-sm font-semibold text-primary hover:bg-primary/5"
+          >
+            {allShownSelected
+              ? (lang === 'he' ? 'בטל/י בחירת הכל' : 'Clear all')
+              : (lang === 'he' ? `בחר/י הכל (${filteredProjects.length})` : `Select all (${filteredProjects.length})`)}
+          </button>
+        )}
+      </div>
       {projectsError && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{projectsError}</p>}
       {projects === null ? (
         <p className="text-sm text-muted">{t('loading')}</p>
