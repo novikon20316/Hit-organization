@@ -14,7 +14,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
 import { getAuth, browserLocalPersistence, setPersistence, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getAppCheckToken } from 'firebase/app-check';
+import { withTimeout } from './withTimeout';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? 'AIzaSyD7v2PB_ics4bDV346BxeIZjFvkbSHvjiM',
@@ -68,6 +69,27 @@ export const appCheck = typeof window !== 'undefined' && recaptchaSiteKey
       isTokenAutoRefreshEnabled: true,
     })
   : undefined;
+
+// App Check's auto-refresh runs on timers the browser throttles or freezes in
+// an idle/background tab, so after a long idle period the token is expired
+// and the next Auth/Firestore/API call has to wait for a fresh reCAPTCHA
+// assessment first — that wait is what froze the login button. Fetching a
+// token as soon as the tab is back in view (or back online) means it is
+// usually fresh again before the user even clicks. Never throws; bounded.
+export function warmAppCheck(): Promise<void> {
+  if (!appCheck) return Promise.resolve();
+  return withTimeout(getAppCheckToken(appCheck), 10_000, 'appCheck.getToken')
+    .then(() => undefined)
+    .catch(() => undefined);
+}
+
+if (typeof window !== 'undefined' && appCheck) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void warmAppCheck();
+  });
+  window.addEventListener('online', () => void warmAppCheck());
+  window.addEventListener('focus', () => void warmAppCheck());
+}
 
 // "Sign in with Google" — requires Google enabled as a sign-in provider in
 // Firebase Console (Authentication > Sign-in method) before this does

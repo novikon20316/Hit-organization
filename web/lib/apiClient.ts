@@ -9,6 +9,7 @@ import type { SeminarAttempt, SeminarSlot } from './seminar';
 import type { ReportPreferences, ReportSetup } from '@/app/reports/types';
 import { auth, appCheck } from './firebase';
 import { getToken as getAppCheckToken } from 'firebase/app-check';
+import { withTimeout } from './withTimeout';
 import { signOut } from 'firebase/auth';
 import { reportClientError, reportTransportFailure } from './errorReporting';
 import type { DefenseLogisticsPayload, DefenseMode, DefenseStaffBasePath, DefenseZoomMeeting } from './defenseDisplay';
@@ -199,17 +200,21 @@ async function request<T = unknown>(path: string, options: RequestOptions = {}):
   // session, so currentUser is null for a moment — a call made on mount
   // (e.g. /setup-2fa's QR fetch after the TWO_FACTOR_REQUIRED redirect)
   // would otherwise go out with no token and get a 401.
-  await auth.authStateReady();
+  //
+  // Each of these waits is bounded: none has a timeout of its own, and the
+  // fetch timeout below only starts after them — an App Check token stuck
+  // refreshing after a long idle tab used to hang the request indefinitely.
+  await withTimeout(auth.authStateReady(), 10_000, 'auth.authStateReady').catch(() => {});
   const currentUser = auth.currentUser;
   if (currentUser) {
     try {
-      const idToken = await currentUser.getIdToken();
+      const idToken = await withTimeout(currentUser.getIdToken(), 10_000, 'getIdToken');
       finalHeaders.set('Authorization', `Bearer ${idToken}`);
     } catch {}
   }
   if (appCheck) {
     try {
-      const { token: appCheckToken } = await getAppCheckToken(appCheck);
+      const { token: appCheckToken } = await withTimeout(getAppCheckToken(appCheck), 10_000, 'appCheck.getToken');
       finalHeaders.set('X-Firebase-AppCheck', appCheckToken);
     } catch {}
   }
