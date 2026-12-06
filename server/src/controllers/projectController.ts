@@ -29,6 +29,7 @@ import { submissionRequirementMet, resolveMilestoneOrder, resolveProjectTemplate
 import { onMilestoneNeedsParallelSignoffs } from '../services/parallelSignoffs.js';
 import { notifyExaminersOfResubmission } from '../services/examinerOpinion.js';
 import { resolveEffectiveTrack } from '../config/studentTrack.js';
+import { notifyMilestoneApprovalComplete } from './coordinatorController.js';
 
 const db = admin.firestore();
 
@@ -307,6 +308,9 @@ export const submitMilestoneGrade = async (req: AuthenticatedRequest, res: Respo
       // (e.g. supervisor:grade → coordinator:approve) — that stage's actors
       // are told it's now awaiting them, same as approveChainMilestone does.
       let advancedToStage: ChainStage | undefined;
+      // Set when this grade was the chain's last stage and finalized the
+      // milestone — the student is told after the transaction commits.
+      let finalizedByGrade: FirebaseFirestore.DocumentData | undefined;
 
       await db.runTransaction(async (transaction) => {
         const freshSnap = await transaction.get(milestoneRef);
@@ -420,6 +424,20 @@ export const submitMilestoneGrade = async (req: AuthenticatedRequest, res: Respo
           Object.assign(update, seminarHandoffFields(freshRouting));
           responseStatus = 'graded';
           seminarHandedOff = true;
+        } else if (!nextStage && !fresh.requiresExaminers) {
+          // The chain ENDS on this grade (e.g. Electrical's "ספר הפרויקט":
+          // student submits, supervisor grades, nobody approves after) —
+          // finalize here exactly like approveChainMilestone's last stage
+          // does (same 'coordinator_approved' done-status every report and
+          // unlock check reads), instead of parking at 'graded', which is
+          // the "awaiting approval" state nobody would ever act on.
+          update.finalGrade = computeChainFinalGrade(stageScores);
+          update.gradedAt   = admin.firestore.FieldValue.serverTimestamp();
+          update.status     = 'coordinator_approved';
+          update.coordinatorApprovedAt = admin.firestore.FieldValue.serverTimestamp();
+          update.closedByFinalGradeStage = true;
+          responseStatus     = 'graded';
+          finalizedByGrade = { ...fresh, ...update, finalGrade: update.finalGrade };
         } else {
           update.finalGrade = computeChainFinalGrade(stageScores);
           update.gradedAt   = admin.firestore.FieldValue.serverTimestamp();
@@ -500,6 +518,10 @@ export const submitMilestoneGrade = async (req: AuthenticatedRequest, res: Respo
 
       if (seminarHandedOff) {
         await onSeminarChainComplete(milestoneId, data);
+      }
+
+      if (finalizedByGrade) {
+        await notifyMilestoneApprovalComplete(finalizedByGrade, milestoneId, 'supervisor_grade');
       }
 
       if (precheckCompleted) {

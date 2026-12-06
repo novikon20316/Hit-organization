@@ -800,7 +800,40 @@ export const getCoordinatorDashboard = async (req: AuthenticatedRequest, res: Re
  *  approve — grade is already final by this point, notify student(s) with
  *  their grade plus the supervisor, best-effort (a notify failure must never
  *  turn an already-committed approval into a 500). */
-export async function notifyMilestoneApprovalComplete(milestone: FirebaseFirestore.DocumentData, milestoneId: string): Promise<void> {
+export async function notifyMilestoneApprovalComplete(
+  milestone: FirebaseFirestore.DocumentData, milestoneId: string,
+  // 'supervisor_grade': the chain ended on the supervisor's own grade stage
+  // (no approval stage after it — e.g. Electrical's "ספר הפרויקט"), so no
+  // coordinator approved anything: the student is told the grade was
+  // published, and the supervisor isn't told about their own action.
+  closedBy: 'approval' | 'supervisor_grade' = 'approval',
+): Promise<void> {
+  if (closedBy === 'supervisor_grade') {
+    const milestoneTitle = { he: milestone.nameHe ?? milestone.type ?? '', en: milestone.nameEn ?? milestone.type ?? '' };
+    const finalGradeByStudent: Record<string, number> | undefined = milestone.finalGradeByStudent;
+    await Promise.all(((milestone.studentIds ?? []) as string[]).map(async (studentId) => {
+      const grade = finalGradeByStudent?.[studentId] ?? milestone.finalGrade;
+      try {
+        await notifyUser({
+          recipientId: studentId,
+          type: 'milestone_graded',
+          titleHe: 'אבן דרך נוקדה',
+          titleEn: 'Milestone graded',
+          bodyHe: `המנחה נתן/ה ציון לאבן הדרך "${milestoneTitle.he}"${grade != null ? `: ${grade}` : ''}. בדוק/י בטאב הציונים של הפרויקט שלך.`,
+          bodyEn: `Your supervisor graded milestone "${milestoneTitle.en}"${grade != null ? `: ${grade}` : ''}. Check your project's Grades section.`,
+          pushBodyHe: `אבן הדרך "${milestoneTitle.he}" נוקדה. פתח/י את האפליקציה לפרטים.`,
+          pushBodyEn: `Your milestone "${milestoneTitle.en}" was graded. Open the app for details.`,
+          relatedProjectId: milestone.projectId ?? null,
+          relatedMilestoneId: milestoneId,
+          emailData: { milestoneTitle, grade: grade != null ? String(grade) : '' },
+          taskKind: 'grade_published',
+        });
+      } catch (notifyError) {
+        console.error(`notifyMilestoneApprovalComplete: student notify failed for ${studentId} on milestone ${milestoneId}:`, notifyError);
+      }
+    }));
+    return;
+  }
   const projectId: string | undefined = milestone.projectId;
   const supervisorId: string | undefined = milestone.supervisorId;
   const studentIds: string[] = milestone.studentIds ?? [];
