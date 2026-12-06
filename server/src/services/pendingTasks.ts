@@ -7,14 +7,18 @@
 // (`taskMode`); reconcileTaskDocs flips them to `pendingTask: false` once:
 //
 //  - 'state'        — the related milestone moved on (status/stage changed,
-//                     or it's gone). Used for review/approve/grade tasks:
-//                     the item has left this person's queue for good,
-//                     whoever acted on it.
-//  - 'action'       — same as 'state', OR the recipient themself made a
-//                     successful write referencing that milestone. For
-//                     per-person tasks that don't change the milestone's
-//                     status (a committee member's vote, a sign-off, an
-//                     examiner's defense dates).
+//                     or it's gone), OR the recipient did their part (see
+//                     below). Used for review/approve/grade tasks.
+//  - 'action'       — same rules. For per-person tasks that don't change
+//                     the milestone's status (a committee member's vote, a
+//                     sign-off, an examiner's defense dates).
+//
+//  In both milestone modes, "did their part" = the recipient made a
+//  successful write referencing that milestone, or the milestone carries
+//  their own grade/approval stamp from after the notification (actedSince).
+//  Status/stage alone is not enough: a defense pre-check grade, one of
+//  several examiners, one of two required supervisor signatures don't move
+//  them, and the badge used to stay lit after the work was done.
 //  - 'applications' — the project has no application still awaiting the
 //                     supervisor's decision.
 //
@@ -59,6 +63,32 @@ export async function pendingTaskFields(mode: TaskMode | null, relatedMilestoneI
   return { pendingTask: true, taskMode: mode, taskStateKey: milestoneStateKey(snap.data()) };
 }
 
+function millis(ts: unknown): number | null {
+  const t = ts as { toMillis?: () => number } | null | undefined;
+  return typeof t?.toMillis === 'function' ? t.toMillis() : null;
+}
+
+/**
+ * Did `uid` record their own grade/approval on this milestone's current
+ * round after `since`? Reads the per-person stamps the review endpoints
+ * write (stageScores gradedBy / examinerScores, supervisorApprovals,
+ * examinerApprovals) — all reset on every fresh submission, so a stamp
+ * here always belongs to the round now under review.
+ */
+export function actedSince(m: FirebaseFirestore.DocumentData | undefined, uid: unknown, since: unknown): boolean {
+  if (!m || typeof uid !== 'string' || !uid) return false;
+  const sinceMs = millis(since);
+  if (sinceMs === null) return false;
+  const after = (ts: unknown) => { const ms = millis(ts); return ms !== null && ms >= sinceMs; };
+  for (const entry of Object.values((m.stageScores ?? {}) as Record<string, any>)) {
+    if (entry?.gradedBy === uid && after(entry.gradedAt)) return true;
+    if (after(entry?.examinerScores?.[uid]?.gradedAt)) return true;
+  }
+  if (after(m.supervisorApprovals?.[uid]?.signedAt)) return true;
+  if (after(m.examinerApprovals?.[uid]?.signedAt)) return true;
+  return false;
+}
+
 function chunk<T>(arr: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -72,7 +102,7 @@ function chunk<T>(arr: T[], size: number): T[][] {
  */
 export async function reconcileTaskDocs(
   docs: FirebaseFirestore.QueryDocumentSnapshot[],
-  actor?: { uid: string; haystack: string },
+  actor?: { uid: string; haystack: string; startedAt?: number | undefined },
 ): Promise<number> {
   const open = docs.filter((d) => d.data().pendingTask === true);
   if (!open.length) return 0;
@@ -98,9 +128,23 @@ export async function reconcileTaskDocs(
     if (n.taskMode === 'applications') return !projectsWithOpenApps.has(n.relatedProjectId);
     const milestoneId: string | undefined = n.relatedMilestoneId;
     if (!milestoneId) return true;
-    const key = milestoneStateKey(milestones.get(milestoneId));
+    const milestone = milestones.get(milestoneId);
+    const key = milestoneStateKey(milestone);
     if (key === null || key !== n.taskStateKey) return true;
-    return n.taskMode === 'action' && !!actor && n.recipientId === actor.uid && actor.haystack.includes(milestoneId);
+    // Many reviews record this person's part without moving status/stage:
+    // a defense pre-check grade, one examiner of a panel, one of two
+    // required supervisor signatures, a parallel form signature. So in
+    // BOTH modes, the recipient's own successful write on the milestone
+    // finishes their task — waiting for the milestone itself to move left
+    // the "waiting for your check" badge lit after the check was done.
+    // Only tasks that existed before the write: one this same request just
+    // created for its own actor (the next stage is theirs too) stays open.
+    if (actor && n.recipientId === actor.uid && actor.haystack.includes(milestoneId)
+      && (actor.startedAt === undefined || (millis(n.createdAt) ?? Infinity) < actor.startedAt)) return true;
+    // Same thing, read from the milestone (works retroactively, on sign-in
+    // and tab open): the recipient already stamped this round after the
+    // notification was sent.
+    return actedSince(milestone, n.recipientId, n.createdAt);
   });
   if (!done.length) return 0;
 
@@ -134,7 +178,7 @@ const FIRESTORE_ID = /[A-Za-z0-9]{20}/g;
  * — tied to a milestone id that appears in the request (another approver
  * acting on it finishes theirs too).
  */
-export async function resolveTasksAfterMutation(uid: string, haystack: string): Promise<void> {
+export async function resolveTasksAfterMutation(uid: string, haystack: string, startedAt?: number): Promise<void> {
   const ids = [...new Set(haystack.match(FIRESTORE_ID) ?? [])].slice(0, 60);
   const [own, ...related] = await Promise.all([
     db.collection('notifications').where('recipientId', '==', uid).where('pendingTask', '==', true).get(),
@@ -142,5 +186,5 @@ export async function resolveTasksAfterMutation(uid: string, haystack: string): 
   ]);
   const byId = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
   [own, ...related].forEach((s) => s.docs.forEach((d) => { if (d.data().pendingTask === true) byId.set(d.id, d); }));
-  await reconcileTaskDocs([...byId.values()], { uid, haystack });
+  await reconcileTaskDocs([...byId.values()], { uid, haystack, startedAt });
 }

@@ -218,12 +218,16 @@ app.use((req, res, next) => {
   // /api/assistant only reads (it answers a help question) — skipping it
   // also keeps the user's question text out of this scan.
   if (req.method === 'GET' || req.method === 'OPTIONS' || req.method === 'HEAD' || req.originalUrl.startsWith('/api/notifications') || req.originalUrl.startsWith('/api/assistant')) return next();
+  // Draft saves and upload previews mention the milestone id without
+  // finishing anything — they must not close the task.
+  if (/\/drafts\/|\/parse(\?|$)/.test(req.originalUrl)) return next();
+  const startedAt = Date.now();
   res.on('finish', () => {
     const uid = (req as AuthenticatedRequest).user?.uid;
     if (!uid || res.statusCode >= 400) return;
     let body = '';
     try { body = JSON.stringify(req.body ?? {}).slice(0, 20_000); } catch { /* unserializable body — URL alone */ }
-    resolveTasksAfterMutation(uid, `${req.originalUrl} ${body}`).catch((err) => console.error('resolveTasksAfterMutation failed:', err));
+    resolveTasksAfterMutation(uid, `${req.originalUrl} ${body}`, startedAt).catch((err) => console.error('resolveTasksAfterMutation failed:', err));
   });
   next();
 });
