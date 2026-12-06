@@ -51,8 +51,11 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
   );
   const [facultyId, setFacultyId] = useState<string>(user.facultyId);
   const [assignedMajors, setAssignedMajors] = useState<string[]>(user.assignedMajors ?? []);
-  // Student-only "Department" (major) + degree level — see isOnlyStudent
-  // below for when these are actually shown/edited. Defaults mirror
+  // Student "Department" (major) + degree level — shown whenever the account
+  // holds the student role, primary OR additional (a staff member who is also
+  // a student in another project/thesis needs these too, or the student
+  // browse list filters every project out — degree defaults to bachelors and
+  // a project with a major hides from a major-less student). Defaults mirror
   // NewUserModal's own default for a brand-new student.
   const [degreeType, setDegreeType] = useState<DegreeLevel>((user.degreeType as DegreeLevel) ?? 'bachelors');
   const [major, setMajor] = useState<string>(user.major ?? '');
@@ -130,9 +133,8 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
   const isSecondarySupervisor = role === 'secondary_supervisor' || additionalRoles.includes('secondary_supervisor');
   const isSupervisorLike = isSupervisor || isSecondarySupervisor;
   const isStudent = role === 'student' || additionalRoles.includes('student');
-  // Narrows the three student-specific layout rules below (hide Granular
-  // Permissions, show the Department field, move Additional Roles to the
-  // bottom) to an account whose ONLY role is student — a student holding an
+  // Narrows the two student-specific layout rules below (hide Granular
+  // Permissions, move Additional Roles to the bottom) to an account whose ONLY role is student — a student holding an
   // additional staff-type role still gets the normal staff layout, since
   // permissions/role-ordering are meaningful for them.
   const isOnlyStudent = role === 'student' && additionalRoles.length === 0;
@@ -164,20 +166,20 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
   // idea as NewUserModal, just reactive instead of inline in a change
   // handler since facultyId can also change in handleFacultyChange above.
   useEffect(() => {
-    if (!isOnlyStudent) return;
+    if (!isStudent) return;
     if (!availableDegreeLevels.includes(degreeType)) {
       setDegreeType(availableDegreeLevels[0] ?? 'bachelors');
     }
-  }, [isOnlyStudent, availableDegreeLevels, degreeType]);
+  }, [isStudent, availableDegreeLevels, degreeType]);
 
   useEffect(() => {
-    if (!isOnlyStudent) return;
+    if (!isStudent) return;
     if (major && !departmentOptions.some((m) => m.slug === major)) {
       setMajor(departmentOptions.length === 1 ? departmentOptions[0]!.slug : '');
     } else if (!major && departmentOptions.length === 1) {
       setMajor(departmentOptions[0]!.slug);
     }
-  }, [isOnlyStudent, departmentOptions, major]);
+  }, [isStudent, departmentOptions, major]);
 
   const toggleAdditionalRole = (r: AppRole) => {
     setAdditionalRoles((prev) => (prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]));
@@ -201,7 +203,9 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
   };
 
   const handleSave = async () => {
-    if (isOnlyStudent && !major) {
+    // departmentOptions can be empty for a cross-faculty ('all') staff
+    // account — don't block the rest of the save on a field with no options.
+    if (isStudent && !major && departmentOptions.length > 0) {
       setError(lang === 'he' ? 'יש לבחור מגמה' : 'Please select a department');
       return;
     }
@@ -221,8 +225,8 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
         internalExaminerFacultyIds: pickerRoles.includes('internal_examiner') ? facultyIdsByField.internalExaminerFacultyIds : undefined,
         permissionRules,
         coordinatorScopes: showCoordinatorScopes ? coordinatorScopes : undefined,
-        major: isOnlyStudent ? major : undefined,
-        degreeType: isOnlyStudent ? degreeType : undefined,
+        major: isStudent && major ? major : undefined,
+        degreeType: isStudent ? degreeType : undefined,
       });
 
       if (isStudent) {
@@ -315,11 +319,18 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
             </label>
           )}
 
-          {/* ── Degree + Department (student-only accounts) — degree comes
+          {/* ── Degree + Department (any account holding the student role) — degree comes
                 first since it narrows which departments are even valid (e.g.
                 Sciences' Applied Math only exists at the bachelor's level). ── */}
-          {isOnlyStudent && (
+          {isStudent && (
             <>
+              {!isOnlyStudent && (
+                <p className="rounded-lg bg-admin-surface-container-low px-3 py-2 text-xs text-admin-on-surface-variant">
+                  {lang === 'he'
+                    ? '🎓 למשתמש זה יש גם תפקיד סטודנט — התואר והמגמה קובעים אילו פרויקטים/תזות יוצגו לו כסטודנט.'
+                    : '🎓 This user also holds the student role — the degree and department decide which projects/theses they see as a student.'}
+                </p>
+              )}
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-admin-on-surface">{lang === 'he' ? 'תואר' : 'Degree'}</span>
                 <Select

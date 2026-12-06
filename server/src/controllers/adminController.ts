@@ -1095,8 +1095,8 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
 
   // A student's department (major) and degree level, editable here for the
   // first time (previously only settable at account-creation time via
-  // createAdminUser) — EditUserModal only sends these for a student-only
-  // account (see its isOnlyStudent gating), and both are optional per-field:
+  // createAdminUser) — EditUserModal sends these for any account holding
+  // the student role (primary or additional), and both are optional per-field:
   // a caller that omits them (editing a non-student, or an older screen that
   // hasn't been updated) leaves whatever is already on the doc untouched —
   // never wiped, since scope-matching (coordinatorScopes/permissionRules)

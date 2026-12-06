@@ -222,9 +222,9 @@ export default function PanelScreen() {
   // Majors restriction (supervisor / secondary_supervisor only) — unlike the
   // two above, this one IS persisted server-side (see updateUserRoleAdmin).
   const [editAssignedMajors, setEditAssignedMajors] = useState<string[]>([]);
-  // Student-only department (major) + degree level — IS persisted server-side
-  // too, only shown/edited for an account whose ONLY role is student (see
-  // EditUserModal's isOnlyStudent).
+  // Student department (major) + degree level — IS persisted server-side
+  // too, shown/edited for any account holding the student role, primary or
+  // additional (see EditUserModal's showDepartment).
   const [editMajor, setEditMajor] = useState('');
   const [editDegreeType, setEditDegreeType] = useState<'bachelors' | 'masters'>('bachelors');
   // Extra faculties this user holds a given role in, beyond their own
@@ -1108,11 +1108,13 @@ export default function PanelScreen() {
 
   const handleSaveUser = async () => {
     if (!editUser) return;
-    // Mirrors EditUserModal's own isOnlyStudent — the Degree/Department
-    // fields are only shown/editable for an account whose ONLY role is
-    // student, so only send them in that case.
-    const isOnlyStudentEdit = editRole === 'student' && editRoles.every((r) => r === editRole);
-    if (isOnlyStudentEdit && !editMajor) {
+    // Mirrors EditUserModal's showDepartment — the Degree/Department fields
+    // are shown for any account holding the student role (a staff member who
+    // is also a student elsewhere needs them, or the student browse list
+    // hides every project). A cross-faculty ('all') account has no majors to
+    // pick, so don't block its save on one.
+    const isStudentEdit = editRole === 'student' || editRoles.includes('student');
+    if (isStudentEdit && !editMajor && editFaculty !== 'all') {
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? 'יש לבחור מגמה' : 'Please select a department');
       return;
     }
@@ -1126,8 +1128,8 @@ export default function PanelScreen() {
         // secondary_supervisor (see updateUserRoleAdmin) — sent unconditionally
         // here since the server already gates on role.
         assignedMajors: editAssignedMajors,
-        major: isOnlyStudentEdit ? editMajor : undefined,
-        degreeType: isOnlyStudentEdit ? editDegreeType : undefined,
+        major: isStudentEdit && editMajor ? editMajor : undefined,
+        degreeType: isStudentEdit ? editDegreeType : undefined,
         supervisorFacultyIds: editFacultyIdsByField.supervisorFacultyIds,
         secondarySupervisorFacultyIds: editFacultyIdsByField.secondarySupervisorFacultyIds,
         facultyAdminFacultyIds: editFacultyIdsByField.facultyAdminFacultyIds,

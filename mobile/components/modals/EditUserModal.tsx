@@ -82,8 +82,8 @@ type Props = {
 
   // Student-only department (major) + degree level — optional, same pattern
   // as assignedMajors above. IS persisted server-side (see
-  // adminController.ts's updateUserRoleAdmin) but only ever shown/edited when
-  // the user being edited holds ONLY the student role (see isOnlyStudent).
+  // adminController.ts's updateUserRoleAdmin), shown/edited whenever the user
+  // holds the student role, primary or additional (see showDepartment).
   major?:          string;
   setMajor?:       (major: string) => void;
   degreeType?:     DegreeLevel;
@@ -154,14 +154,17 @@ export default function EditUserModal({
   const [scopesModalVisible, setScopesModalVisible] = useState(false);
   // An account whose ONLY role is student — holding any additional role
   // still gets the normal staff layout (permissions/role-ordering remain
-  // meaningful for them). Drives three layout differences below: Granular
-  // Permissions is hidden, a Degree/Department picker appears under Faculty,
-  // and Additional Roles moves to the very bottom of the form.
+  // meaningful for them). Drives two layout differences below: Granular
+  // Permissions is hidden, and Additional Roles moves to the very bottom.
   const isOnlyStudent = role === 'student' && roles.every((r) => r === role);
+  // Degree/Department appears for ANY account holding the student role — a
+  // staff member who is also a student in another project/thesis needs them
+  // too, or the student browse list filters every project out.
+  const isStudent = role === 'student' || roles.includes('student');
   const showPermissions = permissionRules !== undefined && !!setPermissionRules && !isOnlyStudent;
   const showTwoFactorExempt = twoFactorExempt !== undefined && !!setTwoFactorExempt;
   const showDepartment =
-    major !== undefined && !!setMajor && degreeType !== undefined && !!setDegreeType && isOnlyStudent;
+    major !== undefined && !!setMajor && degreeType !== undefined && !!setDegreeType && isStudent;
   // Same generic scope field also used to assign an administrative coordinator
   // to one or more specific subjects (facultyId+major) — "keep a separation
   // between degrees" for the workflow-templates screen. See
@@ -190,7 +193,6 @@ export default function EditUserModal({
   const pickerRoles = facultyIdsByField && setFacultyIdsByField
     ? Array.from(new Set([role, ...roles])).filter((r) => ROLE_FACULTY_PICKER_FIELD[r])
     : [];
-  const isStudent = role === 'student' || roles.includes('student');
   const showPrimaryStatus = primaryStatus !== undefined && !!setPrimaryStatus && isStudent;
   const showSecondaryStatus = secondaryStatus !== undefined && !!setSecondaryStatus && isStudent;
   const showStudentStatus = showPrimaryStatus || showSecondaryStatus;
@@ -400,7 +402,7 @@ export default function EditUserModal({
             </>
           )}
 
-          {/* ── Degree + Department (student-only accounts) — degree comes
+          {/* ── Degree + Department (any account holding the student role) — degree comes
                 first since it narrows which departments are even valid (e.g.
                 Sciences' Applied Math only exists at the bachelor's level). ── */}
           {showDepartment && (
