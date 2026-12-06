@@ -4,8 +4,13 @@
 // tab), applied by notify.ts's notifyUser. Rules (agreed with the product
 // owner 2026-11-08):
 //   - Users choose, per category, whether a notification ALSO goes out by
-//     email / push / SMS / WhatsApp, and may get one daily email digest
-//     instead of instant emails (see emailDigest.ts).
+//     push / SMS / WhatsApp.
+//   - Email is NOT optional (product owner, 2026-12-06): every notification
+//     that has an email is sent instantly, whatever is stored in a user's
+//     settings. A staff member had stopped getting submission emails, and
+//     users must not be able to switch them all off. The daily digest is
+//     retired the same way: emailDigest is always read as false, and the
+//     email channel is always read as true.
 //   - In-app notifications and pending-task badges are always on — nothing
 //     here can hide a task from the dashboard.
 //   - Security & account notifications (login alerts, 2FA/recovery codes,
@@ -90,16 +95,22 @@ export function readPrefs(raw: unknown): NotificationPrefs {
       if (typeof v === 'boolean') prefs.channels[category][channel] = v;
     }
   }
-  if (typeof r.emailDigest === 'boolean') prefs.emailDigest = r.emailDigest;
+  // Email is mandatory and instant, so stored or client-sent values that
+  // say otherwise are ignored (see the header).
+  for (const category of NOTIFICATION_CATEGORIES) prefs.channels[category].email = true;
+  prefs.emailDigest = false;
   return prefs;
 }
 
 export function channelAllowed(prefs: NotificationPrefs, type: NotificationType, channel: OptionalChannel): boolean {
   const category = categoryFor(type);
-  if (category === 'security') return true;
+  if (category === 'security' || channel === 'email') return true;
   return prefs.channels[category][channel];
 }
 
-export function sendsToDigest(prefs: NotificationPrefs, type: NotificationType): boolean {
-  return prefs.emailDigest && categoryFor(type) !== 'security';
+/** Always false now: emails are never held for a digest (see the header).
+ *  Kept so notify.ts's call site and the digest job still compile; items
+ *  queued before this change are still flushed by that job. */
+export function sendsToDigest(_prefs: NotificationPrefs, _type: NotificationType): boolean {
+  return false;
 }

@@ -2,9 +2,10 @@
 // The signed-in user's own notification settings — mobile counterpart of
 // web's app/notifications/NotificationSettingsModal.tsx, on the same
 // GET/PUT /api/users/me/notification-prefs (server notificationPrefs.ts).
-// Per category: which outside channels also carry a notification, plus an
-// optional daily email digest. In-app notifications, task badges and
-// security & account alerts are always on.
+// Per category: which outside channels also carry a notification. Email is
+// mandatory (shown locked on; the server ignores any attempt to switch it
+// off), as are in-app notifications, task badges and security & account
+// alerts.
 import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, ScrollView, Pressable, Switch, ActivityIndicator } from 'react-native';
 import { apiClient } from '../../src/api/apiClient';
@@ -77,8 +78,8 @@ export default function NotificationSettingsModal({ visible, lang, onClose }: { 
         </View>
         <Text style={{ marginTop: 8, fontSize: 12, color: ap.onSurfaceVariant, textAlign: align }}>
           {he
-            ? 'בחרו לאן תגיע כל התראה בנוסף למערכת. התראות בתוך המערכת ותגי משימות פתוחות תמיד פעילים. התראות אבטחה וחשבון נשלחות תמיד.'
-            : 'Choose where each notification also goes, besides the app. In-app notifications and open-task badges are always on. Security & account alerts are always sent.'}
+            ? 'בחרו לאן תגיע כל התראה בנוסף למערכת ולדוא"ל. התראות בתוך המערכת, תגי משימות פתוחות ומיילים תמיד פעילים, וכך גם התראות אבטחה וחשבון.'
+            : 'Choose where each notification also goes, besides the app and email. In-app notifications, open-task badges and emails are always on, and so are security & account alerts.'}
         </Text>
 
         {!prefs ? (
@@ -95,28 +96,15 @@ export default function NotificationSettingsModal({ visible, lang, onClose }: { 
                   <View key={ch.key} style={{ flexDirection: he ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
                     <Text style={{ fontSize: 14, color: ap.onSurface }}>{he ? ch.he : ch.en}</Text>
                     <Switch
-                      value={prefs.channels[cat.key][ch.key]}
+                      value={ch.key === 'email' ? true : prefs.channels[cat.key][ch.key]}
+                      disabled={ch.key === 'email'}
                       onValueChange={() => toggle(cat.key, ch.key)}
-                      accessibilityLabel={`${he ? cat.he : cat.en} — ${he ? ch.he : ch.en}`}
+                      accessibilityLabel={`${he ? cat.he : cat.en} — ${he ? ch.he : ch.en}${ch.key === 'email' ? (he ? ' (תמיד פעיל)' : ' (always on)') : ''}`}
                     />
                   </View>
                 ))}
               </View>
             ))}
-
-            <View style={{ marginTop: 14, backgroundColor: '#fff', borderRadius: 12, padding: 14, flexDirection: he ? 'row-reverse' : 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, fontWeight: '700', color: ap.onSurface, textAlign: align }}>{he ? 'סיכום יומי בדוא"ל' : 'Daily email digest'}</Text>
-                <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, textAlign: align }}>
-                  {he ? 'במקום מיילים מיידיים — פעם ביום בסביבות 08:00. התראות אבטחה נשלחות מיד.' : 'Instead of instant emails — once a day around 08:00. Security alerts are still sent right away.'}
-                </Text>
-              </View>
-              <Switch
-                value={prefs.emailDigest}
-                onValueChange={() => { setSaved(false); setPrefs((p) => p && { ...p, emailDigest: !p.emailDigest }); }}
-                accessibilityLabel={he ? 'סיכום יומי בדוא"ל' : 'Daily email digest'}
-              />
-            </View>
 
             {error ? <Text style={{ marginTop: 12, color: '#EF4444', textAlign: align }} accessibilityRole="alert">{error}</Text> : null}
             {saved ? <Text style={{ marginTop: 12, color: '#10B981', fontWeight: '600', textAlign: align }}>✅ {he ? 'ההגדרות נשמרו' : 'Settings saved'}</Text> : null}

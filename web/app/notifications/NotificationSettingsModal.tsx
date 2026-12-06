@@ -3,10 +3,10 @@
 // app/notifications/NotificationSettingsModal.tsx
 // The signed-in user's own notification settings (server
 // notificationPrefs.ts): per category, which outside channels (email, push,
-// SMS, WhatsApp) also carry a notification, and an optional daily email
-// digest. In-app notifications and task badges are always on, and security
-// & account alerts are always sent — both stated in the dialog so nobody
-// expects otherwise.
+// SMS, WhatsApp) also carry a notification. Email is mandatory (shown
+// locked on — the server ignores any attempt to switch it off), as are
+// in-app notifications, task badges and security & account alerts; the
+// dialog says so, so nobody expects otherwise.
 
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -79,8 +79,8 @@ export function NotificationSettingsModal({ onClose }: { onClose: () => void }) 
         </div>
         <p className="mt-1 text-xs text-muted">
           {he
-            ? 'בחרו לאן תגיע כל התראה בנוסף למערכת. התראות בתוך המערכת ותגי משימות פתוחות תמיד פעילים. התראות אבטחה וחשבון (התחברות, קודי אימות, סיסמה זמנית) נשלחות תמיד.'
-            : 'Choose where each notification also goes, besides the app. In-app notifications and open-task badges are always on. Security & account alerts (sign-in, verification codes, temporary passwords) are always sent.'}
+            ? 'בחרו לאן תגיע כל התראה בנוסף למערכת ולדוא"ל. התראות בתוך המערכת, תגי משימות פתוחות ומיילים תמיד פעילים, וכך גם התראות אבטחה וחשבון.'
+            : 'Choose where each notification also goes, besides the app and email. In-app notifications, open-task badges and emails are always on, and so are security & account alerts.'}
         </p>
 
         {!prefs ? (
@@ -106,10 +106,12 @@ export function NotificationSettingsModal({ onClose }: { onClose: () => void }) 
                         <td key={ch.key} className="px-2 py-2 text-center">
                           <input
                             type="checkbox"
-                            checked={prefs.channels[cat.key][ch.key]}
+                            checked={ch.key === 'email' ? true : prefs.channels[cat.key][ch.key]}
+                            disabled={ch.key === 'email'}
                             onChange={() => toggle(cat.key, ch.key)}
-                            aria-label={`${he ? cat.he : cat.en} — ${he ? ch.he : ch.en}`}
-                            className="h-4 w-4 accent-[var(--primary)]"
+                            aria-label={`${he ? cat.he : cat.en} — ${he ? ch.he : ch.en}${ch.key === 'email' ? (he ? ' (תמיד פעיל)' : ' (always on)') : ''}`}
+                            title={ch.key === 'email' ? (he ? 'מיילים נשלחים תמיד' : 'Emails are always sent') : undefined}
+                            className="h-4 w-4 accent-[var(--primary)] disabled:opacity-60"
                           />
                         </td>
                       ))}
@@ -119,22 +121,6 @@ export function NotificationSettingsModal({ onClose }: { onClose: () => void }) 
               </table>
             </div>
 
-            <label className="mt-4 flex items-start gap-2 rounded-md border border-line p-3">
-              <input
-                type="checkbox"
-                checked={prefs.emailDigest}
-                onChange={() => { setSaved(false); setPrefs((p) => p && { ...p, emailDigest: !p.emailDigest }); }}
-                className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
-              />
-              <span>
-                <span className="block text-sm font-medium text-ink">{he ? 'סיכום יומי בדוא"ל במקום מיילים מיידיים' : 'One daily email digest instead of instant emails'}</span>
-                <span className="block text-xs text-muted">
-                  {he
-                    ? 'מיילים שהופעלו למעלה יישלחו יחד פעם ביום, בסביבות 08:00. התראות אבטחה ממשיכות להישלח מיד.'
-                    : 'Emails switched on above arrive together once a day, around 08:00. Security alerts are still sent right away.'}
-                </span>
-              </span>
-            </label>
 
             {error && <p className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
             {saved && <p className="mt-3 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">✅ {he ? 'ההגדרות נשמרו' : 'Settings saved'}</p>}
