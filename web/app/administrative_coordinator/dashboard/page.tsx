@@ -71,7 +71,12 @@ function gradeStatusColor(m: MemberMilestoneGrade): string {
 
 function gradeStatusLabel(m: MemberMilestoneGrade, lang: 'he' | 'en'): string {
   if (m.finalGrade !== null) {
-    const approved = m.gradeApproved ? (lang === 'he' ? 'מאושר' : 'Approved') : lang === 'he' ? 'טרם אושר' : 'Not yet approved';
+    // gradeApproved is only written by the final-grade sign-off chains (head
+    // of school / thesis exam); an ordinary milestone finishes as
+    // coordinator_approved/completed and never carries it, so those finished
+    // steps wrongly read "not yet approved" here.
+    const isApproved = m.gradeApproved || isMilestoneDone(m.status);
+    const approved = isApproved ? (lang === 'he' ? 'מאושר' : 'Approved') : lang === 'he' ? 'טרם אושר' : 'Not yet approved';
     return `${m.finalGrade} · ${approved}`;
   }
   return STATUS_LABEL[m.status as MilestoneStatus]?.[lang] ?? (lang === 'he' ? 'טרם הוגש' : 'Not submitted yet');

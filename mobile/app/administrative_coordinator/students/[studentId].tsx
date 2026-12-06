@@ -477,7 +477,7 @@ export default function StudentDetailScreen() {
                       {lang === 'he' ? 'הוגש:' : 'Submitted:'} {formatDate(m.submittedAt, lang)} · {statusLabel(m.status, lang)}
                     </Text>
                     <Text style={[styles.cardSub, { fontWeight: '700' }]}>
-                      {lang === 'he' ? 'ציון:' : 'Grade:'} {m.finalGrade !== null ? `${m.finalGrade}${m.gradeApproved ? ' ✅' : ''}` : '—'}
+                      {lang === 'he' ? 'ציון:' : 'Grade:'} {m.finalGrade !== null ? `${m.finalGrade}${m.gradeApproved || m.status === 'coordinator_approved' || m.status === 'completed' ? ' ✅' : ''}` : '—'}
                     </Text>
                   </View>
                 ))
