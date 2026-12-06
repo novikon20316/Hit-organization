@@ -159,6 +159,8 @@ export function waitingRoleOf(m: FirebaseFirestore.DocumentData): { role: Waitin
   switch (m.status) {
     case 'seminar_awaiting_date':
     case 'seminar_scheduled':
+    // Coordinator-picks defense: everyone picked, she sets the date.
+    case 'defense_date_coordinator':
       return { role: 'administrative_secretary', fromChain: false };
     case 'submitted':
       return { role: 'supervisor', fromChain: false };

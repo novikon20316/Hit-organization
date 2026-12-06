@@ -473,6 +473,8 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
     if (m.seminarScheduling === true && !spec.requiresExaminers) spec.seminarScheduling = true;
     // Script-authored like examinerOpinionForm below — carried through a save.
     if (m.thesisExamFlow === true && spec.requiresExaminers) spec.thesisExamFlow = true;
+    // Script-authored too (defenseScheduling.ts's coordinator-picks mode).
+    if (m.coordinatorPicksDefenseDate === true && spec.type === 'defense') spec.coordinatorPicksDefenseDate = true;
     // Script-authored (not editable in the template editor) — carried
     // through a save unchanged so re-saving doesn't drop the thesis
     // examiner form. Only the shape is checked.

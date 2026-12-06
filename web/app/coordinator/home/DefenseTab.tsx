@@ -17,6 +17,9 @@ import { DateConflictModal } from './DateConflictModal';
 import { ReserveDateModal } from './ReserveDateModal';
 import type { AssignedMilestone, CoordinatorPendingMilestone, ExaminerUser, Project } from './types';
 import { SEMINAR_COLOR, isSeminarInProgress, seminarDayToDate } from '@/lib/seminar';
+import { useAuth } from '@/contexts/AuthContext';
+import { datePickParticipants, isCoordinatorPickMilestone } from '@/lib/defenseDatePicks';
+import { DatePicksSummary } from './DatePicksSummary';
 
 // The matched defense date lives on the milestone's `dueDate` field (set by
 // the date-matching flow), not `defenseDate` — and it can arrive either as
@@ -38,6 +41,9 @@ type DefenseCardKind =
   | 'setup'
   | 'stuckPending'
   | 'awaitingDate'
+  // Coordinator-picks defense: everyone picked 3 dates, the administrative
+  // coordinator now sets the date (lib/defenseDatePicks.ts).
+  | 'coordinatorPick'
   | 'conflict'
   | 'dateSet'
   | 'scheduledUpcoming'
@@ -146,6 +152,10 @@ export function buildDefenseCards(allMilestones: CoordinatorPendingMilestone[], 
     (p.milestones ?? []).filter((m) => m.type === 'defense' && m.status === 'awaiting_defense_date').map((m) => ({ project: p, milestone: m }))
   );
 
+  const coordinatorPickItems = projects.flatMap((p) =>
+    (p.milestones ?? []).filter((m) => m.type === 'defense' && m.status === 'defense_date_coordinator').map((m) => ({ project: p, milestone: m }))
+  );
+
   const defenseSchedulingItems = projects.flatMap((p) =>
     (p.milestones ?? [])
       .filter((m) => m.type === 'defense' && (m.status === 'date_conflict' || m.status === 'defense_date_set'))
@@ -210,6 +220,18 @@ export function buildDefenseCards(allMilestones: CoordinatorPendingMilestone[], 
         milestone,
       })
     ),
+    ...coordinatorPickItems.map(
+      ({ project, milestone }): DefenseCard => ({
+        kind: 'coordinatorPick',
+        key: milestone.id,
+        titleHe: project.titleHe,
+        titleEn: project.titleEn,
+        daysLeft: null,
+        needsExaminers: false,
+        project,
+        milestone,
+      })
+    ),
     ...defenseSchedulingItems.map(
       ({ project, milestone }): DefenseCard => ({
         kind: milestone.status === 'date_conflict' ? 'conflict' : 'dateSet',
@@ -251,6 +273,7 @@ export function buildDefenseCards(allMilestones: CoordinatorPendingMilestone[], 
 
 function getDefenseAccent(card: DefenseCard): string {
   if (card.kind === 'conflict' || card.kind === 'expiredUngraded') return '#EF4444';
+  if (card.kind === 'coordinatorPick') return '#EF4444';
   if (card.kind === 'setup' || card.kind === 'awaitingDate' || card.kind === 'stuckPending') return '#F59E0B';
   if (card.daysLeft === null) return '#F59E0B';
   if (card.daysLeft <= 3) return '#EF4444';
@@ -285,6 +308,9 @@ interface DefenseTabProps {
 
 export function DefenseTab({ cards, projects, examiners, onChanged, onApproveFinalReport, onOpenAssignExaminers }: DefenseTabProps) {
   const { lang } = useLanguage();
+  const { roles } = useAuth();
+  // Only she decides a coordinator-picks defense date (server COORDINATOR_PICK_ROLES).
+  const mayDecidePicks = roles.includes('administrative_secretary') || roles.includes('system_admin');
   const [sort, setSort] = useState<'daysLeft' | 'needsExaminers' | 'name'>('daysLeft');
   const [logisticsTarget, setLogisticsTarget] = useState<{ project: Project; milestone: AssignedMilestone } | null>(null);
   const [conflictTarget, setConflictTarget] = useState<AssignedMilestone | null>(null);
@@ -558,10 +584,46 @@ export function DefenseTab({ cards, projects, examiners, onChanged, onApproveFin
                   <p className="mt-1 text-xs text-muted">
                     🔬 {lang === 'he' ? 'בוחנים:' : 'Examiners:'} {(milestone.defensePanel ?? []).map((e) => e.displayName).join(', ') || '—'}
                   </p>
+                  {isCoordinatorPickMilestone(milestone) ? (
+                    <>
+                      <p className="mt-1 text-xs font-semibold" style={{ color: accent }}>
+                        ⏳ {lang === 'he' ? 'ממתין לבחירת 3 מועדים ע״י הבוחנים והמנחה' : 'Waiting for the examiners and supervisor to pick 3 dates'}
+                      </p>
+                      <DatePicksSummary participants={datePickParticipants(milestone.dateMatching, milestone.defensePanel)} />
+                      {mayDecidePicks && <ReserveDateButton onClick={() => setReserveTarget({ project, milestone })} />}
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-xs font-semibold" style={{ color: accent }}>
+                        ⏳ {lang === 'he' ? 'ממתין לתאריכים מהבוחנים' : 'Waiting on dates from examiners'}
+                      </p>
+                      <ReserveDateButton onClick={() => setReserveTarget({ project, milestone })} />
+                    </>
+                  )}
+                </div>
+              );
+            }
+
+            if (card.kind === 'coordinatorPick') {
+              return (
+                <div key={card.key} className="rounded-[var(--radius)] border-s-4 border border-line bg-surface p-4" style={{ borderInlineStartColor: accent }}>
+                  {Header}
+                  <p className="mt-1 text-xs text-muted">👤 {milestone.studentNames.join(', ')}</p>
                   <p className="mt-1 text-xs font-semibold" style={{ color: accent }}>
-                    ⏳ {lang === 'he' ? 'ממתין לתאריכים מהבוחנים' : 'Waiting on dates from examiners'}
+                    📅 {lang === 'he' ? 'כולם בחרו 3 מועדים — יש לקבוע תאריך ושעה' : 'Everyone picked 3 dates — set the date and time'}
                   </p>
-                  <ReserveDateButton onClick={() => setReserveTarget({ project, milestone })} />
+                  <DatePicksSummary participants={datePickParticipants(milestone.dateMatching, milestone.defensePanel)} />
+                  {mayDecidePicks ? (
+                    <button
+                      type="button"
+                      onClick={() => setReserveTarget({ project, milestone })}
+                      className="mt-3 w-full rounded-lg bg-success px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
+                    >
+                      📅 {lang === 'he' ? 'קביעת מועד ההגנה' : 'Set the defense date'}
+                    </button>
+                  ) : (
+                    <p className="mt-2 text-xs text-muted">{lang === 'he' ? 'הרכזת האדמיניסטרטיבית קובעת את המועד.' : 'The administrative coordinator sets the date.'}</p>
+                  )}
                 </div>
               );
             }
@@ -638,6 +700,9 @@ export function DefenseTab({ cards, projects, examiners, onChanged, onApproveFin
           milestoneId={reserveTarget.milestone.id}
           projectTitle={(lang === 'he' ? reserveTarget.project.titleHe : reserveTarget.project.titleEn) ?? ''}
           overridesExaminerDates={reserveTarget.milestone.status === 'awaiting_defense_date' || reserveTarget.milestone.status === 'date_conflict'}
+          picks={isCoordinatorPickMilestone(reserveTarget.milestone) && reserveTarget.milestone.status !== 'pending'
+            ? datePickParticipants(reserveTarget.milestone.dateMatching, reserveTarget.milestone.defensePanel)
+            : undefined}
           onClose={() => setReserveTarget(null)}
           onReserved={() => {
             setReserveTarget(null);

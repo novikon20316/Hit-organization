@@ -88,6 +88,12 @@ export interface MilestoneData {
   thesisExamFlow?: boolean;
   /** Mirrored onto the milestone once both heads approved the exam time. */
   examSchedule?: { date: string; from: string; to: string } | null;
+  /** Electrical M.Sc. project combined defense — examiners + supervisor pick
+   *  3 dates each, the administrative coordinator decides; see
+   *  coordinatorPicksTail. */
+  coordinatorPicksDefenseDate?: boolean;
+  gradeApproved?: boolean;
+  gradeOverride?: { status?: string | null } | null;
 }
 
 export interface RoutingStage {
@@ -256,8 +262,33 @@ function buildThesisExamChain(m: MilestoneData, lang: 'he' | 'en'): ChainStep[] 
   return steps;
 }
 
+/** Electrical M.Sc. project "סמינר, מצגת הפרויקט וההגנה": examiners assigned →
+ *  examiners + supervisor pick 3 dates, the administrative coordinator sets
+ *  date and time → grades → the administrative coordinator's final approval. */
+function coordinatorPicksTail(m: MilestoneData, lang: 'he' | 'en'): ChainStep[] {
+  const he = lang === 'he';
+  const examinersAssigned = !!(m.examinerIds && m.examinerIds.length > 0);
+  const dateSet = !!m.defenseDate;
+  const approved = !!m.gradeApproved || isCompletedStatus(m.status);
+  const gradesIn = approved || !!m.gradeOverride
+    || (['examiner_graded', 'both_examiners_graded'] as MilestoneStatus[]).includes(m.status);
+  const dateLabel = m.status === 'defense_date_coordinator'
+    ? (he ? 'קביעת מועד ההגנה — הרכזת האדמיניסטרטיבית קובעת תאריך ושעה' : 'Defense date — the administrative coordinator sets the date and time')
+    : (he ? 'קביעת מועד ההגנה — הבוחנים והמנחה בוחרים 3 מועדים' : 'Defense date — examiners and supervisor pick 3 dates');
+  return [
+    { label: he ? 'שיבוץ בוחנים' : 'Examiners assigned', done: examinersAssigned, current: !examinersAssigned && m.status !== 'pending' },
+    { label: dateLabel, done: dateSet, current: examinersAssigned && !dateSet },
+    { label: he ? 'הגשת הציונים' : 'Grades submitted', done: gradesIn, current: dateSet && !gradesIn },
+    { label: he ? 'אישור רכזת אדמיניסטרטיבית' : 'Administrative coordinator approval', done: approved, current: gradesIn && !approved },
+  ];
+}
+
 function buildApprovalChain(m: MilestoneData, lang: 'he' | 'en'): ChainStep[] {
   if (isThesisExamMilestone(m)) return buildThesisExamChain(m, lang);
+  if (m.type === 'defense' && m.coordinatorPicksDefenseDate) {
+    const pre = (m.routing ?? []).filter((s) => s && typeof s.role === 'string');
+    return [...(pre.length > 0 ? buildRoutingChain(m, pre, lang) : []), ...coordinatorPicksTail(m, lang)];
+  }
   const isDefense = m.type === 'defense';
   const routing = (m.routing ?? []).filter((s) => s && typeof s.role === 'string');
   if (routing.length > 0) {

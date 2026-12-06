@@ -48,7 +48,7 @@ import { examinerSignatureStyle } from '@/utils/examinerSignature';
 // flow above (see server/src/services/defenseScheduling.ts). Routed through
 // the public examiner-access API (not direct Firestore writes) since it
 // requires reconciling both examiners' submissions atomically.
-type DefenseDateStatus = 'not_open' | 'awaiting_your_dates' | 'awaiting_other_examiners' | 'matched' | 'conflict';
+type DefenseDateStatus = 'not_open' | 'awaiting_your_dates' | 'awaiting_other_examiners' | 'awaiting_coordinator' | 'matched' | 'conflict';
 
 // ─── Opinion form fields ───────────────────────────────────────────────────────
 // Adjust these to match your institution's review criteria.
@@ -155,6 +155,9 @@ export default function ExaminerAccessScreen() {
   const [dateStatus, setDateStatus] = useState<DefenseDateStatus>('not_open');
   const [dateWindow, setDateWindow] = useState<{ start: string; end: string } | null>(null);
   const [matchedDate, setMatchedDate] = useState<string | null>(null);
+  // Coordinator-picks defense (server defenseScheduling.ts): exactly this
+  // many dates, then the administrative coordinator decides. null = matching.
+  const [requiredDates, setRequiredDates] = useState<number | null>(null);
   // One row of text per candidate date (no comma-separated blob) — see
   // examinor/home.tsx's identical dateRowsFor pattern for the internal
   // examiner's equivalent screen.
@@ -170,6 +173,7 @@ export default function ExaminerAccessScreen() {
         setDateWindow({ start: res.data.windowStart, end: res.data.windowEnd });
       }
       if (res.data.matchedDate) setMatchedDate(res.data.matchedDate);
+      setRequiredDates(res.data.requiredDates ?? null);
     } catch {}
   }, [token]);
   // The other examiners submitting their dates / the coordinator resolving a
@@ -209,10 +213,16 @@ export default function ExaminerAccessScreen() {
         return;
       }
     }
+    if (requiredDates !== null && raw.length !== requiredDates) {
+      Alert.alert(L('שגיאה', 'Error'), L(`יש לבחור בדיוק ${requiredDates} תאריכים`, `Pick exactly ${requiredDates} dates`));
+      return;
+    }
     setSubmittingDates(true);
     try {
       const res = await apiClient.post(`/api/examiner-access/${token}/defense-dates`, { candidateDates: raw });
-      if (res.data.matched) {
+      if (res.data.toCoordinator) {
+        setDateStatus('awaiting_coordinator');
+      } else if (res.data.matched) {
         setDateStatus('matched');
         setMatchedDate(res.data.matchedDate);
       } else if (res.data.conflict) {
@@ -784,7 +794,10 @@ export default function ExaminerAccessScreen() {
             {dateStatus === 'awaiting_your_dates' && (
               <>
                 <Text style={[s.errorSub, { marginBottom: 10 }]}>
-                  {L(
+                  {requiredDates !== null ? L(
+                    `יש לבחור בדיוק ${requiredDates} תאריכים שבהם את/ה פנוי/ה. גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDates} תאריכים, והרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות.`,
+                    `Pick exactly ${requiredDates} dates you are available. The other examiner and the supervisor pick ${requiredDates} dates too, and the administrative coordinator sets the date and time from everyone's picks.`
+                  ) : L(
                     'המערכת תאתר אוטומטית תאריך שמתאים לכל חברי ועדת הבחינה. הוסף/י כמה תאריכים שתוכל/י — ככל שיותר, כך גדל הסיכוי למצוא תאריך משותף במהירות. אם לא יימצא תאריך משותף, הרכז/ת יפתור/תפתור את ההתנגשות.',
                     'The system will automatically match a date that works for every panel member. Add as many dates as you can — the more you list, the more likely a common date is found quickly. If none is found, the coordinator will step in to resolve it.'
                   )}
@@ -800,6 +813,7 @@ export default function ExaminerAccessScreen() {
                   windowEnd={dateWindow?.end ?? null}
                   selected={dateDraftRows.filter(Boolean)}
                   onChange={(dates) => setDateDraftRows(dates)}
+                  maxSelected={requiredDates ?? undefined}
                 />
                 <Pressable
                   style={[s.btnPrimary, { marginTop: 10 }, submittingDates && s.btnDisabled]}
@@ -815,7 +829,14 @@ export default function ExaminerAccessScreen() {
               </>
             )}
             {dateStatus === 'awaiting_other_examiners' && (
-              <Text style={s.errorSub}>{L('התאריכים נשלחו — ממתין לשאר הבוחנים', 'Dates submitted — waiting on the other examiners')}</Text>
+              <Text style={s.errorSub}>
+                {requiredDates !== null
+                  ? L('התאריכים נשלחו — ממתין לבחירות של שאר המשתתפים', 'Dates sent — waiting for the other participants to pick')
+                  : L('התאריכים נשלחו — ממתין לשאר הבוחנים', 'Dates submitted — waiting on the other examiners')}
+              </Text>
+            )}
+            {dateStatus === 'awaiting_coordinator' && (
+              <Text style={s.errorSub}>{L('כל המשתתפים בחרו תאריכים — הרכזת האדמיניסטרטיבית קובעת את המועד והשעה.', 'Everyone picked their dates — the administrative coordinator is setting the date and time.')}</Text>
             )}
             {dateStatus === 'matched' && (
               <Text style={[s.errorSub, { color: '#10B981', fontWeight: '700' }]}>

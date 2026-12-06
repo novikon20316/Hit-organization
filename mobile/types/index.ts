@@ -53,6 +53,7 @@ export type MilestoneStatus =
   | 'both_examiners_graded'  // both examiners submitted grades
   | 'awaiting_defense_date'  // defense panel confirmed, examiners submitting candidate dates
   | 'date_conflict'          // examiners had no common date — coordinator must resolve
+  | 'defense_date_coordinator' // coordinator-picks defense: everyone picked 3 dates, the admin coordinator sets the date
   | 'defense_date_set'       // date locked in, waiting on coordinator for time/room/building
   | 'scheduled'              // full defense logistics set
   | 'seminar_awaiting_date'  // supervisor approved a seminar, administrative coordinator sets the date
@@ -98,7 +99,7 @@ export interface DefensePanelMember {
 
 export interface DefenseDateSubmission {
   examinerKey: string;     // `${type}:${ref}`
-  type: 'internal' | 'external';
+  type: 'internal' | 'external' | 'supervisor';
   ref: string;
   roundIndex: number;
   candidateDates: string[]; // ISO 'YYYY-MM-DD', Sun-Thu only
@@ -107,9 +108,9 @@ export interface DefenseDateSubmission {
 
 export interface DefenseSchedulingRound {
   roundIndex: number;
-  panel: [string, string]; // examinerKeys
+  panel: string[]; // examinerKeys (+ the supervisor's in coordinator-picks mode)
   startedAt: any;
-  outcome: 'pending' | 'matched' | 'no_common_date';
+  outcome: 'pending' | 'matched' | 'no_common_date' | 'to_coordinator' | 'superseded';
   matchedDate: string | null;
   resolvedBy: null | {
     coordinatorId: string;
@@ -129,6 +130,12 @@ export interface DefenseDateMatching {
   finalDate: any | null;
   submissions: Record<string, DefenseDateSubmission>;
   rounds: DefenseSchedulingRound[];
+  /** Coordinator-picks defense (server defenseScheduling.ts): the examiners
+   *  and the supervisor (key `supervisor:<uid>`) each pick requiredDates
+   *  dates, then the administrative coordinator decides. */
+  mode?: 'coordinator_picks';
+  requiredDates?: number;
+  participantNames?: Record<string, string>;
 }
 
 /**

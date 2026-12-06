@@ -26,6 +26,7 @@ export interface AssignedMilestone {
     | 'pending'
     | 'awaiting_defense_date'
     | 'date_conflict'
+    | 'defense_date_coordinator'
     | 'defense_date_set'
     | 'scheduled'
     | 'completed'
@@ -49,6 +50,16 @@ export interface AssignedMilestone {
   zoomMeeting?: DefenseZoomMeeting | null;
   defenseDurationMinutes?: number | null;
   defensePanel?: DefensePanelMember[];
+  /** Electrical M.Sc. project combined defense — see lib/defenseDatePicks.ts. */
+  coordinatorPicksDefenseDate?: boolean;
+  dateMatching?: {
+    mode?: 'coordinator_picks';
+    requiredDates?: number;
+    currentRound?: number;
+    participantNames?: Record<string, string>;
+    rounds?: Array<{ panel?: string[] }>;
+    submissions?: Record<string, { roundIndex?: number; candidateDates?: string[] }>;
+  } | null;
   examinerGrading?: Record<string, { gradedAt?: string | null }>;
   /** Position among this project's own milestones, snapshotted from the
    *  faculty's workflow template at enrollment (see projectEnrollment.ts) —

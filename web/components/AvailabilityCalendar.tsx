@@ -18,6 +18,10 @@ interface AvailabilityCalendarProps {
   windowEnd: string | null;
   selected: string[];
   onChange: (dates: string[]) => void;
+  /** Exactly-this-many mode (the coordinator-picks defense: 3 dates): no
+   *  more days can be picked once reached, and "select all this month" is
+   *  hidden. Omitted = unlimited. */
+  maxSelected?: number;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -31,7 +35,7 @@ function todayYmd(): string {
 
 const WEEKDAYS = { he: ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
 
-export function AvailabilityCalendar({ lang, windowStart, windowEnd, selected, onChange }: AvailabilityCalendarProps) {
+export function AvailabilityCalendar({ lang, windowStart, windowEnd, selected, onChange, maxSelected }: AvailabilityCalendarProps) {
   const he = lang === 'he';
   const today = todayYmd();
   const min = windowStart && windowStart > today ? windowStart : today;
@@ -53,7 +57,11 @@ export function AvailabilityCalendar({ lang, windowStart, windowEnd, selected, o
     return out;
   }, [month]);
 
-  const toggle = (d: string) => onChange(selected.includes(d) ? selected.filter((x) => x !== d) : [...selected, d].sort());
+  const full = maxSelected !== undefined && selected.length >= maxSelected;
+  const toggle = (d: string) => {
+    if (selected.includes(d)) onChange(selected.filter((x) => x !== d));
+    else if (!full) onChange([...selected, d].sort());
+  };
   const monthSelectable = cells.filter((d): d is string => !!d && selectable(d));
   const allMonthSelected = monthSelectable.length > 0 && monthSelectable.every((d) => selected.includes(d));
   const shiftMonth = (delta: number) => setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + delta, 1)));
@@ -77,8 +85,8 @@ export function AvailabilityCalendar({ lang, windowStart, windowEnd, selected, o
         {WEEKDAYS[lang].map((w) => <span key={w} className="text-[11px] font-medium text-muted">{w}</span>)}
         {cells.map((d, i) => {
           if (!d) return <span key={`blank-${i}`} />;
-          const can = selectable(d);
           const on = selected.includes(d);
+          const can = selectable(d) && (on || !full);
           return (
             <button
               key={d}
@@ -95,9 +103,13 @@ export function AvailabilityCalendar({ lang, windowStart, windowEnd, selected, o
         })}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-muted">{he ? `נבחרו ${selected.length} תאריכים` : `${selected.length} date${selected.length === 1 ? '' : 's'} selected`}</span>
+        <span className="text-muted">
+          {maxSelected !== undefined
+            ? (he ? `נבחרו ${selected.length} מתוך ${maxSelected} תאריכים` : `${selected.length} of ${maxSelected} dates selected`)
+            : (he ? `נבחרו ${selected.length} תאריכים` : `${selected.length} date${selected.length === 1 ? '' : 's'} selected`)}
+        </span>
         <span className="flex gap-3">
-          {monthSelectable.length > 0 && (
+          {monthSelectable.length > 0 && maxSelected === undefined && (
             <button
               type="button"
               onClick={() => onChange(allMonthSelected

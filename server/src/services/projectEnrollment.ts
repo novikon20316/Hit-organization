@@ -412,6 +412,9 @@ export async function enrollStudentInProject(
         ...(t.seminarScheduling ? { seminarScheduling: true } : {}),
         // See thesisExam.ts — opened when the previous milestone is approved.
         ...(t.thesisExamFlow ? { thesisExamFlow: true } : {}),
+        // See defenseScheduling.ts — examiners + supervisor pick 3 dates each,
+        // the administrative coordinator decides.
+        ...(t.coordinatorPicksDefenseDate && t.type === 'defense' ? { coordinatorPicksDefenseDate: true } : {}),
         // Sequential due date for an imported student (relativeDueDates.ts).
         ...(importedDate ? {
           relativeDueDays: importedDate.relativeDueDays,

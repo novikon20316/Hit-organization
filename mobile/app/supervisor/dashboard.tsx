@@ -16,6 +16,7 @@ import { SupervisorExtraStyles } from '../../constants/styles';
 import { NewProjectModal, RecommendedExaminerModal, ProposeMeetingModal } from '@/components/modals';
 import ProjectWorkflowSection from '@/components/ProjectWorkflowSection';
 import { QuickTasksPanel } from '@/components/QuickTasksPanel';
+import { DefenseDatePicksPanel } from '@/components/DefenseDatePicksPanel';
 import CompareApplicantsModal, { comparableProjects } from '@/components/modals/CompareApplicantsModal';
 import type { PrerequisiteSpec } from '@/components/Prerequisites';
 import { AppUser, MyProject, Application, isThesisExamStep, type OpenMilestoneRequest } from '@/types'
@@ -1250,6 +1251,7 @@ export default function SupervisorHome() {
         {/* ════ PROJECTS TAB ════ */}
         {activeTab === 'projects' && (
           <>
+            <DefenseDatePicksPanel lang={lang} />
             <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }, isRtl && styles.rowReverse]}>
               {PROJECT_FILTERS.map((f) => (
                 <Pressable

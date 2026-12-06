@@ -20,6 +20,7 @@ import {
   findDefenseMilestoneRef,
   reserveDefenseDate,
   validateReservedDate,
+  COORDINATOR_PICK_ROLES,
   DefenseDateError,
 } from '../services/defenseScheduling.js';
 import { hasActionGrant, withinCoordinatorScope, resolveProjectScope, resolveMilestoneScope, resolveStaffForScope, type ResourceScope } from '../services/scopeAuthorization.js';
@@ -2430,7 +2431,9 @@ export const reserveDefenseDateHandler = async (req: AuthenticatedRequest, res: 
   if (invalid) return res.status(400).json({ message: L(req, invalid.en, invalid.he) });
 
   try {
-    await reserveDefenseDate(milestoneId, coordinatorId, date as string);
+    await reserveDefenseDate(milestoneId, coordinatorId, date as string, {
+      mayDecidePicks: hasAnyRole(req.user, COORDINATOR_PICK_ROLES),
+    });
     const milestone = (await db.collection('milestones').doc(milestoneId).get()).data();
     if (milestone?.projectId) {
       await logProjectRecordEntry({

@@ -22,11 +22,15 @@ import { verifyFileSignatures } from '../services/fileSignature.js';
 import { projectFileUploadLimiter } from '../middleware/rateLimit.js';
 import { verifyToken } from '../middleware/auth.js';
 
+import { getSupervisorDefenseDatePicks, submitSupervisorDefenseDates } from '../controllers/defenseDatePicksController.js';
 import { listRemindersHandler, createReminderHandler, deleteReminderHandler } from '../controllers/supervisorRemindersController.js';
 
 const router = Router();
 
 router.get('/dashboard', verifyToken, getSupervisorDashboard)
+// Coordinator-picks defense mode (services/defenseScheduling.ts).
+router.get('/defense-date-picks', verifyToken, getSupervisorDefenseDatePicks)
+router.post('/milestones/:milestoneId/defense-dates', verifyToken, submitSupervisorDefenseDates)
 router.get('/projects/:id/detail', verifyToken, getSupervisorProjectDetail)
 router.put('/projects/:id', verifyToken, updateSupervisorProject)
 // Grading goes through POST /api/projects/milestones/:milestoneId/grade

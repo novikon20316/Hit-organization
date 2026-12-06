@@ -11,12 +11,17 @@ import { useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
+import { formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
+import { DatePicksSummary } from './DatePicksSummary';
 
 interface ReserveDateModalProps {
   milestoneId: string;
   projectTitle: string;
   /** True when examiners were already asked for dates — this replaces that. */
   overridesExaminerDates: boolean;
+  /** Coordinator-picks defense: everyone's picked dates — the administrative
+   *  coordinator chooses from them (any other date is still allowed). */
+  picks?: DatePickParticipant[];
   onClose: () => void;
   onReserved: () => void;
 }
@@ -27,7 +32,7 @@ function todayISO(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerDates, onClose, onReserved }: ReserveDateModalProps) {
+export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerDates, picks, onClose, onReserved }: ReserveDateModalProps) {
   const { lang } = useLanguage();
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalA11y(dialogRef, true, onClose);
@@ -36,6 +41,10 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
+  const pickMode = !!picks && picks.length > 0;
+  const ranked = pickMode ? rankPickedDates(picks!).filter((r) => r.date >= todayISO()) : [];
+  const total = picks?.length ?? 0;
+  const sharedByAll = ranked.filter((r) => r.count === total && total > 1).map((r) => r.date);
 
   const submit = async () => {
     setError('');
@@ -53,7 +62,9 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
     try {
       await apiClient.reserveDefenseDate(milestoneId, date);
       const [y, m, d] = date.split('-');
-      setResult(lang === 'he' ? `✅ מועד ההגנה שוריין: ${d}/${m}/${y}` : `✅ Defense date reserved: ${d}/${m}/${y}`);
+      setResult(pickMode
+        ? (lang === 'he' ? `✅ מועד ההגנה נקבע: ${d}/${m}/${y} — כעת יש לקבוע שעה ומקום` : `✅ Defense date set: ${d}/${m}/${y} — now set the time and place`)
+        : lang === 'he' ? `✅ מועד ההגנה שוריין: ${d}/${m}/${y}` : `✅ Defense date reserved: ${d}/${m}/${y}`);
       setTimeout(onReserved, 1200);
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'שריון המועד נכשל' : 'Failed to reserve the date');
@@ -70,14 +81,42 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
         aria-modal="true"
         className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-coordinator-lg bg-coordinator-surface-container-lowest p-6 shadow-lg outline-none"
       >
-        <h2 className="text-lg font-semibold text-coordinator-on-surface">📅 {lang === 'he' ? 'שריון מועד הגנה' : 'Reserve defense date'}</h2>
+        <h2 className="text-lg font-semibold text-coordinator-on-surface">
+          📅 {pickMode ? (lang === 'he' ? 'קביעת מועד ההגנה' : 'Set the defense date') : lang === 'he' ? 'שריון מועד הגנה' : 'Reserve defense date'}
+        </h2>
         <p className="mt-1 text-sm text-coordinator-on-surface-variant">{projectTitle}</p>
-        <p className="mt-3 text-sm text-coordinator-on-surface-variant">
+        {pickMode && (
+          <>
+            <p className="mt-3 text-sm text-coordinator-on-surface-variant">
+              {lang === 'he'
+                ? 'המועדים שבחרו הבוחנים והמנחה. בחר/י תאריך — אחריו תתבקש/י לקבוע את השעה, המקום ואופן ההגנה.'
+                : 'The dates the examiners and the supervisor picked. Choose a date — then you set the time, place and format.'}
+            </p>
+            <DatePicksSummary participants={picks!} highlight={sharedByAll} />
+            {ranked.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label={lang === 'he' ? 'מועדים שנבחרו' : 'Picked dates'}>
+                {ranked.map((r) => (
+                  <button
+                    key={r.date}
+                    type="button"
+                    role="radio"
+                    aria-checked={date === r.date}
+                    onClick={() => { setDate(r.date); setError(''); }}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${date === r.date ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-paper text-ink hover:border-primary'}`}
+                  >
+                    {formatPickDay(r.date, lang)} · {r.count}/{total}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        <p className={`mt-3 text-sm text-coordinator-on-surface-variant ${pickMode ? 'hidden' : ''}`}>
           {lang === 'he'
             ? 'המועד יישלח לסטודנט, למנחה ולבוחנים. אחרי השריון ניתן לקבוע שעה, מקום ואופן הגנה, ולשבץ בוחנים אם טרם שובצו.'
             : 'The student, supervisor and examiners are notified. Afterwards you can set the time, place and format, and assign examiners if you have not yet.'}
         </p>
-        {overridesExaminerDates && (
+        {overridesExaminerDates && !pickMode && (
           <p className="mt-2 rounded-md px-3 py-2 text-xs" style={{ backgroundColor: 'var(--warning-bg, #FEF3C7)', color: 'var(--warning, #92400E)' }}>
             {lang === 'he'
               ? 'הבוחנים כבר התבקשו להגיש תאריכים — השריון מחליף את תהליך התיאום ביניהם.'
@@ -86,7 +125,7 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
         )}
 
         <label className="mt-4 block text-sm font-medium text-coordinator-on-surface" htmlFor="reserve-defense-date">
-          {lang === 'he' ? 'תאריך ההגנה' : 'Defense date'}
+          {pickMode ? (lang === 'he' ? 'או תאריך אחר' : 'Or another date') : lang === 'he' ? 'תאריך ההגנה' : 'Defense date'}
         </label>
         <input
           id="reserve-defense-date"
@@ -110,7 +149,7 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
             disabled={saving || !!result}
             className="rounded-lg bg-coordinator-primary px-3.5 py-2 text-sm font-semibold text-coordinator-on-primary hover:bg-coordinator-primary-container disabled:opacity-60"
           >
-            {saving ? '…' : lang === 'he' ? 'שריין מועד' : 'Reserve date'}
+            {saving ? '…' : pickMode ? (lang === 'he' ? 'קביעת המועד' : 'Set date') : lang === 'he' ? 'שריין מועד' : 'Reserve date'}
           </button>
         </div>
       </div>

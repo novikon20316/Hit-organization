@@ -446,10 +446,20 @@ export default function ExaminerHome() {
     return null;
   };
 
+  // Coordinator-picks defense (server defenseScheduling.ts): exactly this
+  // many dates, then the administrative coordinator decides. null = matching.
+  const requiredDatesFor = (m: AssignedMilestone): number | null =>
+    (m.dateMatching as any)?.mode === 'coordinator_picks' ? ((m.dateMatching as any).requiredDates ?? 3) : null;
+
   const handleSubmitDates = async (m: AssignedMilestone) => {
     const raw = dateRowsFor(m.id).map((s) => s.trim()).filter(Boolean);
     if (raw.length === 0) {
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? 'יש להזין לפחות תאריך אחד' : 'Enter at least one date');
+      return;
+    }
+    const required = requiredDatesFor(m);
+    if (required !== null && raw.length !== required) {
+      Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? `יש לבחור בדיוק ${required} תאריכים` : `Pick exactly ${required} dates`);
       return;
     }
     for (const d of raw) {
@@ -462,7 +472,9 @@ export default function ExaminerHome() {
     try {
       setSubmittingDates((prev) => ({ ...prev, [m.id]: true }));
       const res = await apiClient.post(`/api/examiner/milestones/${m.id}/defense-dates`, { candidateDates: raw });
-      if (res.data.matched) {
+      if (res.data.toCoordinator) {
+        Alert.alert('✅', lang === 'he' ? 'התאריכים נשלחו — הרכזת האדמיניסטרטיבית תקבע את המועד' : 'Dates sent — the administrative coordinator will set the date');
+      } else if (res.data.matched) {
         Alert.alert('✅', lang === 'he' ? `נמצא תאריך משותף: ${res.data.matchedDate}` : `Common date found: ${res.data.matchedDate}`);
       } else if (res.data.conflict) {
         Alert.alert(
@@ -770,7 +782,17 @@ export default function ExaminerHome() {
                     {m.status === 'awaiting_defense_date' && isMyDefensePanel(m) && hasSubmittedThisRound(m) && (
                       <View style={{ marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: '#FFFBEB' }}>
                         <Text style={{ fontSize: 13, fontWeight: '700', color: '#B45309' }}>
-                          ✅ {lang === 'he' ? 'התאריכים נשלחו — ממתין לשאר הבוחנים' : 'Dates submitted — waiting on the other examiners'}
+                          ✅ {requiredDatesFor(m) !== null
+                            ? (lang === 'he' ? 'התאריכים נשלחו — ממתין לבחירות של שאר המשתתפים' : 'Dates submitted — waiting on the other participants')
+                            : (lang === 'he' ? 'התאריכים נשלחו — ממתין לשאר הבוחנים' : 'Dates submitted — waiting on the other examiners')}
+                        </Text>
+                      </View>
+                    )}
+
+                    {m.status === 'defense_date_coordinator' && isMyDefensePanel(m) && (
+                      <View style={{ marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: '#FFFBEB' }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#B45309' }}>
+                          ⏳ {lang === 'he' ? 'כל המשתתפים בחרו תאריכים — הרכזת האדמיניסטרטיבית קובעת את המועד והשעה' : 'Everyone picked dates — the administrative coordinator is setting the date and time'}
                         </Text>
                       </View>
                     )}
@@ -778,10 +800,16 @@ export default function ExaminerHome() {
                     {m.status === 'awaiting_defense_date' && isMyDefensePanel(m) && !hasSubmittedThisRound(m) && (
                       <View style={{ marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: '#FFFBEB' }}>
                         <Text style={{ fontSize: 13, fontWeight: '700', color: '#B45309', marginBottom: 6 }}>
-                          📅 {lang === 'he' ? 'בחר תאריכים אפשריים להגנה' : 'Choose your available defense dates'}
+                          📅 {requiredDatesFor(m) !== null
+                            ? (lang === 'he' ? `בחר/י ${requiredDatesFor(m)} תאריכים שבהם את/ה פנוי/ה` : `Pick ${requiredDatesFor(m)} dates you are available`)
+                            : (lang === 'he' ? 'בחר תאריכים אפשריים להגנה' : 'Choose your available defense dates')}
                         </Text>
                         <Text style={{ fontSize: 12, color: '#92400E', marginBottom: 6 }}>
-                          {lang === 'he'
+                          {requiredDatesFor(m) !== null
+                            ? (lang === 'he'
+                              ? `גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDatesFor(m)} תאריכים. הרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות של כולם.`
+                              : `The other examiner and the supervisor pick ${requiredDatesFor(m)} dates too. The administrative coordinator sets the date and time from everyone's picks.`)
+                            : lang === 'he'
                             ? 'המערכת תאתר אוטומטית תאריך שמתאים לכל חברי ועדת הבחינה. הוסף/י כמה תאריכים שתוכל/י — ככל שיותר, כך גדל הסיכוי למצוא תאריך משותף במהירות. אם לא יימצא תאריך משותף, הרכז/ת יפתור/תפתור את ההתנגשות.'
                             : "The system will automatically match a date that works for every panel member. Add as many dates as you can — the more you list, the more likely a common date is found quickly. If none is found, the coordinator will step in to resolve it."}
                         </Text>
@@ -800,6 +828,7 @@ export default function ExaminerHome() {
                           windowEnd={toDateInputValue(toDateSafe(m.dateMatching?.windowEnd)) ?? null}
                           selected={dateRowsFor(m.id).filter(Boolean)}
                           onChange={(dates) => setDateDrafts((prev) => ({ ...prev, [m.id]: dates }))}
+                          maxSelected={requiredDatesFor(m) ?? undefined}
                         />
                         <Pressable
                           style={[styles.gradeBtn, { backgroundColor: '#F59E0B' }, submittingDates[m.id] && { opacity: 0.6 }]}

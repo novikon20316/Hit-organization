@@ -74,6 +74,7 @@ const MILESTONE_STATUS_LABEL: Record<string, { he: string; en: string }> = {
   both_examiners_graded: { he: 'שני הבוחנים ציינו', en: 'Both examiners graded' },
   awaiting_defense_date: { he: 'ממתין למועד הגנה', en: 'Awaiting defense date' },
   date_conflict:         { he: 'התנגשות מועדים', en: 'Date conflict' },
+  defense_date_coordinator: { he: 'ממתין לקביעת מועד ע״י הרכזת', en: 'Awaiting date from coordinator' },
   defense_date_set:      { he: 'מועד הגנה נקבע', en: 'Defense date set' },
   scheduled:             { he: 'מתוזמן',         en: 'Scheduled' },
   seminar_awaiting_date: { he: 'ממתין למועד סמינר', en: 'Awaiting seminar date' },

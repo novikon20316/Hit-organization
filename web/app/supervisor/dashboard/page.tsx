@@ -33,6 +33,7 @@ import { EditProjectModal } from './EditProjectModal';
 import { NewProjectModal } from './NewProjectModal';
 import { RecommendExaminersModal, type RecommendExaminersTarget } from './RecommendExaminersModal';
 import { QuickTasksPanel } from './QuickTasksPanel';
+import { DefenseDatePicksPanel } from './DefenseDatePicksPanel';
 import { GradingInboxModal } from './GradingInboxModal';
 import { CompareApplicantsModal, comparableProjects } from './CompareApplicantsModal';
 import type { MyProject, Application, SupervisorPendingMilestone, OpenMilestoneRequest, OpenMilestoneTarget, FocusApplicationRequest } from './types';
@@ -415,6 +416,7 @@ function SupervisorDashboardContent() {
           {tab === 'projects' && (
             <div data-field-guide-id="projectList">
               <FieldGuideOverlay guideKey={PROJECTS_TAB_GUIDE_KEY} steps={PROJECTS_TAB_FIELD_GUIDE} />
+              <DefenseDatePicksPanel />
               <div className="mb-4 flex gap-1 overflow-x-auto">
                 {PROJECT_FILTERS.map(({ key, he, en }) => (
                   <button

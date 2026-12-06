@@ -19,6 +19,7 @@ import { db } from '../config/firebase.js';
 import { sendNotificationEmail } from './emailService.js';
 import { resolveStaffForScope } from './scopeAuthorization.js';
 import { routingHasExaminerStage } from './milestoneRouting.js';
+import { notifyUser } from './notify.js';
 import {
   assignExaminersAndNotify,
   createDefenseAccessGrant,
@@ -43,6 +44,25 @@ export interface DefensePanelMember {
 
 export function examinerKeyOf(member: Pick<DefensePanelMember, 'type' | 'ref'>): ExaminerKey {
   return `${member.type}:${member.ref}`;
+}
+
+// ── Coordinator-picks mode ───────────────────────────────────────────────────
+// Electrical M.Sc. project (template flag coordinatorPicksDefenseDate): the
+// examiners AND the project's supervisor each pick exactly
+// COORDINATOR_PICK_COUNT dates; once all have, the milestone waits at
+// DEFENSE_DATE_COORDINATOR for the administrative coordinator, who decides
+// the date (reserveDefenseDate) and then the time/place (assignDefense).
+// Nothing is matched automatically, so there is never a date_conflict.
+export const COORDINATOR_PICK_COUNT = 3;
+export const DEFENSE_DATE_COORDINATOR = 'defense_date_coordinator';
+export const COORDINATOR_PICK_ROLES = ['administrative_secretary', 'system_admin'];
+
+export function supervisorPickKey(uid: string): ExaminerKey {
+  return `supervisor:${uid}`;
+}
+
+export function isCoordinatorPickMode(milestone: FirebaseFirestore.DocumentData | undefined | null): boolean {
+  return milestone?.coordinatorPicksDefenseDate === true || milestone?.dateMatching?.mode === 'coordinator_picks';
 }
 
 // ── Israeli work-week (Sun–Thu) ──────────────────────────────────────────────
@@ -191,6 +211,17 @@ export async function initDefenseScheduling(projectId: string, panel: DefensePan
   // runs at the very end) so they see this milestone from round 0 onward.
   const internalIds = panel.filter((m) => m.type === 'internal').map((m) => m.ref);
 
+  // Coordinator-picks mode: the supervisor picks dates too. They join the
+  // round's panel (who must submit) but not defensePanel (who examines).
+  const pickMode = isCoordinatorPickMode(milestoneData);
+  const supervisorId: string | null = pickMode ? (milestoneData.supervisorId ?? null) : null;
+  const participantNames: Record<string, string> = Object.fromEntries(panel.map((m) => [examinerKeyOf(m), m.displayName]));
+  if (supervisorId) {
+    const supSnap = await db.collection('users').doc(supervisorId).get();
+    participantNames[supervisorPickKey(supervisorId)] = supSnap.data()?.displayName ?? '';
+  }
+  const roundPanel = supervisorId ? [...panelKeys, supervisorPickKey(supervisorId)] : panelKeys;
+
   await milestoneRef.update({
     defensePanel: panel,
     examinerIds: internalIds,
@@ -207,9 +238,10 @@ export async function initDefenseScheduling(projectId: string, panel: DefensePan
       currentRound: 0,
       finalDate: null,
       submissions: {},
+      ...(pickMode ? { mode: 'coordinator_picks', requiredDates: COORDINATOR_PICK_COUNT, participantNames } : {}),
       rounds: [{
         roundIndex: 0,
-        panel: panelKeys,
+        panel: roundPanel,
         startedAt: admin.firestore.Timestamp.now(),
         outcome: 'pending',
         matchedDate: null,
@@ -225,7 +257,49 @@ export async function initDefenseScheduling(projectId: string, panel: DefensePan
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 
-  await notifyPanelToSubmitDates(panel, projectId);
+  await notifyPanelToSubmitDates(panel, projectId, pickMode);
+  if (supervisorId) await notifySupervisorToPickDates(supervisorId, projectId, milestoneRef.id);
+}
+
+async function notifySupervisorToPickDates(supervisorId: string, projectId: string, milestoneId: string): Promise<void> {
+  await notifyUser({
+    recipientId: supervisorId,
+    type: 'defense_dates_requested_supervisor',
+    titleHe: 'נדרשת בחירת 3 מועדים להגנה',
+    titleEn: 'Pick 3 dates for the defense',
+    bodyHe: `שובצו בוחנים להגנת הפרויקט שבהנחייתך. יש לבחור ${COORDINATOR_PICK_COUNT} תאריכים שבהם את/ה פנוי/ה — הרכזת האדמיניסטרטיבית תקבע את המועד מתוך הבחירות של כולם.`,
+    bodyEn: `Examiners were assigned to your project's defense. Please pick ${COORDINATOR_PICK_COUNT} dates you are available — the administrative coordinator sets the date from everyone's picks.`,
+    relatedProjectId: projectId,
+    relatedMilestoneId: milestoneId,
+    taskKind: 'defense',
+    taskRoleCandidates: ['supervisor'],
+  }).catch((err) => console.error(`Failed to notify supervisor ${supervisorId} to pick defense dates:`, err));
+}
+
+async function notifyCoordinatorToSetDate(milestoneId: string, projectId: string, studentNames: string): Promise<void> {
+  const project = (await db.collection('projects').doc(projectId).get()).data() ?? {};
+  const scope = {
+    facultyId: project.facultyId ?? '',
+    major: project.major || undefined,
+    degreeLevel: project.degreeType || undefined,
+    processType: project.projectType || undefined,
+  };
+  const recipients = await resolveStaffForScope('administrative_secretary', scope, [], [], false);
+  for (const uid of recipients) {
+    await notifyUser({
+      recipientId: uid,
+      type: 'defense_date_coordinator',
+      titleHe: 'נדרשת קביעת מועד הגנה',
+      titleEn: 'Set the defense date',
+      bodyHe: `הבוחנים והמנחה בחרו ${COORDINATOR_PICK_COUNT} מועדים כל אחד להגנת ${studentNames || 'הסטודנט/ית'}. יש לקבוע את התאריך והשעה.`,
+      bodyEn: `The examiners and the supervisor each picked ${COORDINATOR_PICK_COUNT} dates for ${studentNames || "the student's"} defense. Please set the date and time.`,
+      relatedProjectId: projectId,
+      relatedMilestoneId: milestoneId,
+      taskKind: 'defense',
+      taskRoleCandidates: ['administrative_secretary'],
+      emailData: { students: studentNames },
+    }).catch((err) => console.error(`Failed to notify admin coordinator ${uid} to set a defense date:`, err));
+  }
 }
 
 async function attachPanelToReservedDate(
@@ -309,7 +383,12 @@ const FINISHED_MILESTONE_STATUSES = new Set(['coordinator_approved', 'completed'
  * unchanged. Examiners can be assigned before or after: see
  * attachPanelToReservedDate.
  */
-export async function reserveDefenseDate(milestoneId: string, coordinatorId: string, dateISO: string): Promise<void> {
+export async function reserveDefenseDate(
+  milestoneId: string,
+  coordinatorId: string,
+  dateISO: string,
+  opts: { mayDecidePicks?: boolean } = {},
+): Promise<void> {
   const milestoneRef = db.collection('milestones').doc(milestoneId);
 
   await db.runTransaction(async (transaction) => {
@@ -317,7 +396,16 @@ export async function reserveDefenseDate(milestoneId: string, coordinatorId: str
     if (!milestoneSnap.exists) throw new DefenseDateError('Milestone not found.', 'אבן הדרך לא נמצאה.', 404);
     const milestone = milestoneSnap.data()!;
     if (milestone.type !== 'defense') throw new DefenseDateError('This is not a defense milestone.', 'זו אינה אבן דרך של הגנה.', 400);
-    if (!['pending', 'awaiting_defense_date', 'date_conflict'].includes(milestone.status)) {
+    // Coordinator-picks mode: only the administrative coordinator decides
+    // (the faculty coordinator's Defenses tab shows the same card).
+    if (isCoordinatorPickMode(milestone) && !opts.mayDecidePicks) {
+      throw new DefenseDateError(
+        'Only the administrative coordinator sets this defense date.',
+        'את מועד ההגנה הזה קובעת הרכזת האדמיניסטרטיבית בלבד.',
+        403,
+      );
+    }
+    if (!['pending', 'awaiting_defense_date', 'date_conflict', DEFENSE_DATE_COORDINATOR].includes(milestone.status)) {
       throw new DefenseDateError(
         'A date was already set for this defense — change it from its details.',
         'כבר נקבע מועד להגנה זו — ניתן לשנות אותו דרך פרטי ההגנה.',
@@ -358,7 +446,7 @@ export async function reserveDefenseDate(milestoneId: string, coordinatorId: str
         ...rounds[currentRound],
         outcome: 'resolved',
         matchedDate: dateISO,
-        resolvedBy: { coordinatorId, decidedAt: admin.firestore.Timestamp.now(), action: 'reserved_directly' },
+        resolvedBy: { coordinatorId, decidedAt: admin.firestore.Timestamp.now(), action: isCoordinatorPickMode(milestone) ? 'coordinator_picked' : 'reserved_directly' },
       };
     }
 
@@ -369,7 +457,9 @@ export async function reserveDefenseDate(milestoneId: string, coordinatorId: str
       studentIds: project.enrolledStudentIds ?? [], studentNames: '',
       supervisorId: project.supervisorId ?? null, facultyId: project.facultyId,
       panel: milestone.defensePanel ?? [],
-      resolutionNote: 'המועד נקבע על ידי הרכז/ת.',
+      resolutionNote: isCoordinatorPickMode(milestone)
+        ? 'המועד נקבע על ידי הרכזת האדמיניסטרטיבית מתוך המועדים שנבחרו.'
+        : 'המועד נקבע על ידי הרכז/ת.',
     });
     transaction.update(milestoneRef, {
       dateReservedBy: coordinatorId,
@@ -382,7 +472,7 @@ export async function reserveDefenseDate(milestoneId: string, coordinatorId: str
   await afterDateFinalized(milestoneId, dateISO);
 }
 
-async function notifyPanelToSubmitDates(panel: DefensePanelMember[], projectId: string): Promise<void> {
+async function notifyPanelToSubmitDates(panel: DefensePanelMember[], projectId: string, pickMode = false): Promise<void> {
   for (const member of panel) {
     // External members are deliberately skipped here — they have no in-app
     // notification bell to reach, and the only other channel (email) was
@@ -404,8 +494,12 @@ async function notifyPanelToSubmitDates(panel: DefensePanelMember[], projectId: 
       priority: 'normal',
       titleHe: 'נדרשת בחירת תאריכים להגנה',
       titleEn: 'Defense date selection required',
-      bodyHe: 'שובצת כבוחן/ת בהגנה. יש לבחור תאריכים אפשריים באפליקציה.',
-      bodyEn: 'You have been assigned as a defense examiner. Please submit your available dates in the app.',
+      bodyHe: pickMode
+        ? `שובצת כבוחן/ת בהגנה. יש לבחור ${COORDINATOR_PICK_COUNT} תאריכים שבהם את/ה פנוי/ה — הרכזת האדמיניסטרטיבית תקבע את המועד.`
+        : 'שובצת כבוחן/ת בהגנה. יש לבחור תאריכים אפשריים באפליקציה.',
+      bodyEn: pickMode
+        ? `You have been assigned as a defense examiner. Please pick ${COORDINATOR_PICK_COUNT} dates you are available — the administrative coordinator sets the date.`
+        : 'You have been assigned as a defense examiner. Please submit your available dates in the app.',
       isRead: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       relatedProjectId: projectId,
@@ -436,6 +530,9 @@ export interface SubmitDatesResult {
    *  when matched/conflict gets decided). Replaces the old singular
    *  waitingOnOtherExaminer, which assumed exactly one other panelist. */
   waitingOn?: ExaminerKey[];
+  /** Coordinator-picks mode: everyone picked; the administrative
+   *  coordinator now sets the date. */
+  toCoordinator?: boolean;
 }
 
 export async function submitCandidateDatesAndResolve(
@@ -471,6 +568,10 @@ export async function submitCandidateDatesAndResolve(
       dateMatching.windowEnd.toDate(),
     );
     if (validationError) throw new Error(validationError);
+    const pickMode = isCoordinatorPickMode(milestone);
+    if (pickMode && (candidateDates.length !== COORDINATOR_PICK_COUNT || new Set(candidateDates).size !== COORDINATOR_PICK_COUNT)) {
+      throw new Error(`Pick exactly ${COORDINATOR_PICK_COUNT} different dates.`);
+    }
 
     const projectRef = db.collection('projects').doc(milestone.projectId);
     const projectSnap = await transaction.get(projectRef);
@@ -505,6 +606,22 @@ export async function submitCandidateDatesAndResolve(
       return { matched: false, waitingOn } as SubmitDatesResult;
     }
 
+    // Everyone picked — the administrative coordinator decides; no matching.
+    if (pickMode) {
+      rounds[currentRound] = { ...round, outcome: 'to_coordinator' };
+      transaction.update(milestoneRef, {
+        'dateMatching.submissions': submissions,
+        'dateMatching.rounds': rounds,
+        status: DEFENSE_DATE_COORDINATOR,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      transaction.update(projectRef, {
+        defenseSchedulingState: DEFENSE_DATE_COORDINATOR,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return { matched: false, toCoordinator: true, studentNames } as SubmitDatesResult & { studentNames: string };
+    }
+
     const matchedDate = computeCommonDateAcross(round.panel.map((k: string) => submissions[k].candidateDates));
     const panel: DefensePanelMember[] = milestone.defensePanel ?? [];
 
@@ -534,6 +651,12 @@ export async function submitCandidateDatesAndResolve(
   // (sending email, creating a second doc keyed off the first's result).
   if (txResult.matched && txResult.matchedDate) {
     await afterDateFinalized(milestoneId, txResult.matchedDate);
+  }
+  if (txResult.toCoordinator) {
+    const { studentNames, ...rest } = txResult as SubmitDatesResult & { studentNames?: string };
+    const projectId = (await milestoneRef.get()).data()?.projectId;
+    if (projectId) await notifyCoordinatorToSetDate(milestoneId, projectId, studentNames ?? '');
+    return rest;
   }
 
   return txResult;
@@ -903,5 +1026,5 @@ export async function resolveReplaceExaminer(
     });
   });
 
-  await notifyPanelToSubmitDates([newMember], milestone.projectId);
+  await notifyPanelToSubmitDates([newMember], milestone.projectId, isCoordinatorPickMode(milestone));
 }

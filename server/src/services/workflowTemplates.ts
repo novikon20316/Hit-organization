@@ -609,6 +609,14 @@ export interface WorkflowMilestoneSpec {
    *  examiners fill examinerOpinionForm, which goes to the committee. Only
    *  meaningful with requiresExaminers. Omitted keeps a normal milestone. */
   thesisExamFlow?: boolean;
+  /** Electrical M.Sc. project "סמינר, מצגת הפרויקט וההגנה" (see
+   *  defenseScheduling.ts's coordinator-picks mode): once the examiners are
+   *  assigned, the examiners AND the supervisor each pick exactly
+   *  COORDINATOR_PICK_COUNT available dates, and the administrative
+   *  coordinator decides the date (and then the time) — no automatic
+   *  matching. Only meaningful on a 'defense' milestone. Omitted keeps the
+   *  normal examiner date matching. */
+  coordinatorPicksDefenseDate?: boolean;
 }
 
 export interface ExaminerOpinionFormSpec {

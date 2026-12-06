@@ -175,6 +175,9 @@ export function AssignmentCard({ milestone: m, uid, onChanged, onGrade, onGradeK
   // external-examiner equivalent.
   const myExaminerKey = `internal:${uid}`;
   const hasSubmittedThisRound = m.dateMatching?.submissions?.[myExaminerKey]?.roundIndex === m.dateMatching?.currentRound;
+  // Coordinator-picks mode: exactly this many dates; the admin coordinator decides.
+  const requiredDates = m.dateMatching?.mode === 'coordinator_picks' ? (m.dateMatching.requiredDates ?? 3) : null;
+  const myPickedDates = hasSubmittedThisRound ? (m.dateMatching?.submissions?.[myExaminerKey]?.candidateDates ?? []) : [];
   // BUG FIX: the ternary's false branch previously meant "no defense date
   // set yet" was treated as "NOT before the defense" — i.e. grading was
   // shown as OPEN while the panel was still mid-way through picking a date,
@@ -208,11 +211,16 @@ export function AssignmentCard({ milestone: m, uid, onChanged, onGrade, onGradeK
       setDateMessage(lang === 'he' ? 'יש להוסיף לפחות תאריך אחד' : 'Add at least one date');
       return;
     }
+    if (requiredDates !== null && datesToSubmit.length !== requiredDates) {
+      setDateMessage(lang === 'he' ? `יש לבחור בדיוק ${requiredDates} תאריכים` : `Pick exactly ${requiredDates} dates`);
+      return;
+    }
     setSubmittingDates(true);
     setDateMessage('');
     try {
       const res = await apiClient.submitExaminerDefenseDates(m.id, datesToSubmit);
-      if (res.matched) setDateMessage(lang === 'he' ? `✅ נמצא תאריך משותף: ${res.matchedDate}` : `✅ Common date found: ${res.matchedDate}`);
+      if (res.toCoordinator) setDateMessage(lang === 'he' ? '✅ התאריכים נשלחו — הרכזת האדמיניסטרטיבית תקבע את המועד' : '✅ Dates sent — the administrative coordinator will set the date');
+      else if (res.matched) setDateMessage(lang === 'he' ? `✅ נמצא תאריך משותף: ${res.matchedDate}` : `✅ Common date found: ${res.matchedDate}`);
       else if (res.conflict) setDateMessage(lang === 'he' ? 'לא נמצא תאריך משותף — הרכז/ת יפתור/תפתור' : 'No common date — the coordinator will resolve this');
       else setDateMessage(lang === 'he' ? '✅ התאריכים נשלחו — ממתין לשאר הבוחנים' : '✅ Dates submitted — waiting on the other examiners');
       onChanged();
@@ -270,15 +278,32 @@ export function AssignmentCard({ milestone: m, uid, onChanged, onGrade, onGradeK
 
       {m.status === 'awaiting_defense_date' && isMyDefensePanel && hasSubmittedThisRound && (
         <p className="mt-3 rounded-lg bg-[#FBF3E3] p-3 text-xs font-semibold text-accent">
-          ✅ {lang === 'he' ? 'התאריכים נשלחו — ממתין לשאר הבוחנים' : 'Dates submitted — waiting on the other examiners'}
+          ✅ {requiredDates !== null
+            ? (lang === 'he' ? 'התאריכים נשלחו — ממתין לבחירות של שאר המשתתפים' : 'Dates submitted — waiting on the other participants')
+            : (lang === 'he' ? 'התאריכים נשלחו — ממתין לשאר הבוחנים' : 'Dates submitted — waiting on the other examiners')}
+          {myPickedDates.length > 0 && <span className="mt-1 block font-normal">{lang === 'he' ? 'התאריכים שבחרת:' : 'Your dates:'} {myPickedDates.join(' · ')}</span>}
+        </p>
+      )}
+
+      {m.status === 'defense_date_coordinator' && isMyDefensePanel && (
+        <p className="mt-3 rounded-lg bg-[#FBF3E3] p-3 text-xs font-semibold text-accent">
+          ⏳ {lang === 'he' ? 'כל המשתתפים בחרו תאריכים — הרכזת האדמיניסטרטיבית קובעת את המועד והשעה' : 'Everyone picked dates — the administrative coordinator is setting the date and time'}
         </p>
       )}
 
       {m.status === 'awaiting_defense_date' && isMyDefensePanel && !hasSubmittedThisRound && (
         <div className="mt-3 rounded-lg bg-[#FBF3E3] p-3">
-          <p className="mb-1.5 text-xs font-semibold text-accent">📅 {lang === 'he' ? 'בחר תאריכים אפשריים להגנה' : 'Choose your available defense dates'}</p>
+          <p className="mb-1.5 text-xs font-semibold text-accent">
+            📅 {requiredDates !== null
+              ? (lang === 'he' ? `בחר/י ${requiredDates} תאריכים שבהם את/ה פנוי/ה` : `Pick ${requiredDates} dates you are available`)
+              : (lang === 'he' ? 'בחר תאריכים אפשריים להגנה' : 'Choose your available defense dates')}
+          </p>
           <p className="mb-1.5 text-xs text-accent">
-            {lang === 'he'
+            {requiredDates !== null
+              ? (lang === 'he'
+                ? `גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDates} תאריכים. הרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות של כולם.`
+                : `The other examiner and the supervisor pick ${requiredDates} dates too. The administrative coordinator sets the date and time from everyone's picks.`)
+              : lang === 'he'
               ? 'המערכת תאתר אוטומטית תאריך שמתאים לכל חברי ועדת הבחינה. ככל שתוסיף/י יותר תאריכים אפשריים, כך גדל הסיכוי למצוא תאריך משותף במהירות — אם לא יימצא תאריך משותף, הרכז/ת יפתור/תפתור את ההתנגשות.'
               : "The system will automatically match a date that works for every panel member. Add as many dates as you can — the more you list, the more likely a common date is found quickly. If none is found, the coordinator will step in to resolve it."}
           </p>
@@ -295,6 +320,7 @@ export function AssignmentCard({ milestone: m, uid, onChanged, onGrade, onGradeK
             windowEnd={toDateInputValue(toDateSafe(m.dateMatching?.windowEnd)) || null}
             selected={pickedDates}
             onChange={(dates) => { setPickedDates(dates); setDateMessage(''); }}
+            maxSelected={requiredDates ?? undefined}
           />
 
           {dateMessage && <p className="mt-1.5 text-xs text-ink">{dateMessage}</p>}

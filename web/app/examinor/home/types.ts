@@ -32,6 +32,10 @@ export interface DefenseDateMatching {
   // tell "I've already submitted my dates this round, just waiting on the
   // rest of the panel" apart from "I still need to submit."
   submissions?: Record<string, { roundIndex: number; candidateDates?: string[] }>;
+  /** Coordinator-picks mode (server defenseScheduling.ts): exactly
+   *  requiredDates picks each, then the administrative coordinator decides. */
+  mode?: 'coordinator_picks';
+  requiredDates?: number;
 }
 
 export interface MilestoneHistoryEntry {

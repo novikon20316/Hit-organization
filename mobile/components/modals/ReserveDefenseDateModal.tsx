@@ -12,6 +12,8 @@ import { Modal, View, Text, ScrollView, Pressable, TextInput, ActivityIndicator 
 import { apiClient } from '../../src/api/apiClient';
 import { ap } from '../../constants/theme';
 import type { Lang } from '../i18n';
+import { formatPickDay, rankPickedDates, type DatePickParticipant } from '../../utils/defenseDatePicks';
+import { DatePicksSummary } from '../DatePicksSummary';
 
 interface Props {
   visible: boolean;
@@ -20,6 +22,9 @@ interface Props {
   projectTitle: string;
   /** True when examiners were already asked for dates — this replaces that. */
   overridesExaminerDates: boolean;
+  /** Coordinator-picks defense: everyone's picked dates — the administrative
+   *  coordinator chooses from them (any other date is still allowed). */
+  picks?: DatePickParticipant[];
   onClose: () => void;
   onReserved: () => void;
 }
@@ -31,12 +36,16 @@ function todayISO(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export default function ReserveDefenseDateModal({ visible, lang, milestoneId, projectTitle, overridesExaminerDates, onClose, onReserved }: Props) {
+export default function ReserveDefenseDateModal({ visible, lang, milestoneId, projectTitle, overridesExaminerDates, picks, onClose, onReserved }: Props) {
   const he = lang === 'he';
   const [date, setDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
+  const pickMode = !!picks && picks.length > 0;
+  const ranked = pickMode ? rankPickedDates(picks!).filter((r) => r.date >= todayISO()) : [];
+  const total = picks?.length ?? 0;
+  const sharedByAll = ranked.filter((r) => r.count === total && total > 1).map((r) => r.date);
 
   const submit = async () => {
     setError('');
@@ -59,7 +68,9 @@ export default function ReserveDefenseDateModal({ visible, lang, milestoneId, pr
     try {
       await apiClient.post(`/api/coordinator/milestones/${milestoneId}/reserve-defense-date`, { date: trimmed });
       const [y, m, d] = trimmed.split('-');
-      setResult(he ? `✅ מועד ההגנה שוריין: ${d}/${m}/${y}` : `✅ Defense date reserved: ${d}/${m}/${y}`);
+      setResult(pickMode
+        ? (he ? `✅ מועד ההגנה נקבע: ${d}/${m}/${y} — כעת יש לקבוע שעה ומקום` : `✅ Defense date set: ${d}/${m}/${y} — now set the time and place`)
+        : he ? `✅ מועד ההגנה שוריין: ${d}/${m}/${y}` : `✅ Defense date reserved: ${d}/${m}/${y}`);
       setTimeout(onReserved, 1200);
     } catch (err: any) {
       setError(err.response?.data?.message || (he ? 'שריון המועד נכשל' : 'Failed to reserve the date'));
@@ -71,18 +82,45 @@ export default function ReserveDefenseDateModal({ visible, lang, milestoneId, pr
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <ScrollView style={{ flex: 1, backgroundColor: ap.surfaceContainerLow }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: ap.onSurface }}>📅 {he ? 'שריון מועד הגנה' : 'Reserve defense date'}</Text>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: ap.onSurface }}>
+            📅 {pickMode ? (he ? 'קביעת מועד ההגנה' : 'Set the defense date') : he ? 'שריון מועד הגנה' : 'Reserve defense date'}
+          </Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={he ? 'סגור' : 'Close'} hitSlop={10}>
             <Text style={{ fontSize: 20, color: ap.outline }}>✕</Text>
           </Pressable>
         </View>
         <Text style={{ marginTop: 4, fontSize: 13, color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>{projectTitle}</Text>
-        <Text style={{ marginTop: 12, fontSize: 13, color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>
+        {pickMode && (
+          <>
+            <Text style={{ marginTop: 12, fontSize: 13, color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>
+              {he
+                ? 'המועדים שבחרו הבוחנים והמנחה. בחר/י תאריך — אחריו יש לקבוע את השעה, המקום ואופן ההגנה.'
+                : 'The dates the examiners and the supervisor picked. Choose a date — then set the time, place and format.'}
+            </Text>
+            <DatePicksSummary participants={picks!} lang={lang} highlight={sharedByAll} />
+            <View style={{ flexDirection: he ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+              {ranked.map((r) => (
+                <Pressable
+                  key={r.date}
+                  onPress={() => { setDate(r.date); setError(''); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: date === r.date }}
+                  style={{ borderWidth: 1.5, borderColor: date === r.date ? ap.primary : ap.outlineVariant, backgroundColor: date === r.date ? ap.primary : '#fff', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: date === r.date ? ap.onPrimary : ap.onSurface }}>
+                    {formatPickDay(r.date, lang)} · {r.count}/{total}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+        {!pickMode && <Text style={{ marginTop: 12, fontSize: 13, color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>
           {he
             ? 'המועד יישלח לסטודנט, למנחה ולבוחנים. אחרי השריון ניתן לקבוע שעה, מקום ואופן הגנה, ולשבץ בוחנים אם טרם שובצו.'
             : 'The student, supervisor and examiners are notified. Afterwards you can set the time, place and format, and assign examiners if you have not yet.'}
-        </Text>
-        {overridesExaminerDates && (
+        </Text>}
+        {overridesExaminerDates && !pickMode && (
           <Text style={{ marginTop: 10, borderRadius: 8, padding: 10, fontSize: 12, backgroundColor: '#FEF3C7', color: '#92400E', textAlign: he ? 'right' : 'left' }}>
             {he
               ? 'הבוחנים כבר התבקשו להגיש תאריכים — השריון מחליף את תהליך התיאום ביניהם.'
@@ -91,7 +129,7 @@ export default function ReserveDefenseDateModal({ visible, lang, milestoneId, pr
         )}
 
         <Text style={{ marginTop: 16, marginBottom: 6, fontSize: 13, fontWeight: '600', color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>
-          {he ? 'תאריך ההגנה (YYYY-MM-DD)' : 'Defense date (YYYY-MM-DD)'}
+          {pickMode ? (he ? 'או תאריך אחר (YYYY-MM-DD)' : 'Or another date (YYYY-MM-DD)') : he ? 'תאריך ההגנה (YYYY-MM-DD)' : 'Defense date (YYYY-MM-DD)'}
         </Text>
         <TextInput
           style={{ borderWidth: 1.5, borderColor: ap.outlineVariant, borderRadius: 8, padding: 11, fontSize: 14, color: ap.onSurface, backgroundColor: '#fff' }}
@@ -123,7 +161,7 @@ export default function ReserveDefenseDateModal({ visible, lang, milestoneId, pr
           >
             {saving && !result
               ? <ActivityIndicator color="#fff" />
-              : <Text style={{ color: ap.onPrimary, fontSize: 14, fontWeight: '700' }}>{he ? 'שריין מועד' : 'Reserve date'}</Text>}
+              : <Text style={{ color: ap.onPrimary, fontSize: 14, fontWeight: '700' }}>{pickMode ? (he ? 'קביעת המועד' : 'Set date') : he ? 'שריין מועד' : 'Reserve date'}</Text>}
           </Pressable>
         </View>
       </ScrollView>

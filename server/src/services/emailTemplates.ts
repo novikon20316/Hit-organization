@@ -74,6 +74,8 @@ export type NotificationType =
   | 'examiner_otp_code'
   | 'defense_dates_requested'
   | 'defense_date_matched'
+  | 'defense_dates_requested_supervisor'
+  | 'defense_date_coordinator'
   | 'defense_day_access_link'
   | 'defense_logistics_updated'
   | 'totp_recovery_code'
@@ -494,6 +496,38 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
     bodyEn: (d) => `
       <p>Hello ${d.name || ''},</p>
       <p>You have been assigned as a defense examiner. Please open your review link and submit your available defense dates.</p>
+    `,
+  },
+
+  // Coordinator-picks defense (defenseScheduling.ts): the supervisor picks
+  // dates too, and the administrative coordinator decides.
+  defense_dates_requested_supervisor: {
+    subjectHe: '📅 נדרשת בחירת 3 מועדים להגנה',
+    subjectEn: '📅 Pick 3 dates for the defense',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>שובצו בוחנים להגנת הפרויקט שבהנחייתך. יש להיכנס למערכת ולבחור 3 תאריכים שבהם את/ה פנוי/ה.</p>
+      <p>הרכזת האדמיניסטרטיבית תקבע את המועד מתוך הבחירות של הבוחנים ושלך.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>Examiners were assigned to your project's defense. Please sign in and pick 3 dates you are available.</p>
+      <p>The administrative coordinator sets the date from the examiners' picks and yours.</p>
+    `,
+  },
+
+  defense_date_coordinator: {
+    subjectHe: '📅 נדרשת קביעת מועד הגנה',
+    subjectEn: '📅 Set the defense date',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>הבוחנים והמנחה בחרו 3 מועדים כל אחד להגנת ${d.students || 'הסטודנט/ית'}.</p>
+      <p>יש להיכנס ללשונית ההגנות ולקבוע את התאריך והשעה.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>The examiners and the supervisor each picked 3 dates for ${d.students || "the student's"} defense.</p>
+      <p>Please open the Defenses tab and set the date and time.</p>
     `,
   },
 

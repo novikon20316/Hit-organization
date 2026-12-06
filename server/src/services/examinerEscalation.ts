@@ -20,7 +20,7 @@ import { resolveStaffForScope } from './scopeAuthorization.js';
 
 const ACTIVE_MILESTONE_STATUSES = new Set([
   'examiners_assigned', 'examiner_graded', 'both_examiners_graded',
-  'awaiting_defense_date', 'date_conflict', 'defense_date_set', 'scheduled',
+  'awaiting_defense_date', 'date_conflict', 'defense_date_coordinator', 'defense_date_set', 'scheduled',
 ]);
 
 export interface ExaminerCandidate {

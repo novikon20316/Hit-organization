@@ -29,6 +29,25 @@ export function getApiBaseUrl(): string {
 
 /** The three categories the administrative coordinator pays supervisors
  *  against — same split as the server's ProcessType (workflowTemplates.ts). */
+/** One coordinator-picks defense the supervisor picks dates for (see
+ *  server controllers/defenseDatePicksController.ts). */
+export interface SupervisorDefenseDatePick {
+  milestoneId: string;
+  projectId: string;
+  projectTitleHe: string;
+  projectTitleEn: string;
+  milestoneNameHe: string;
+  milestoneNameEn: string;
+  studentNames: string[];
+  examinerNames: string[];
+  status: 'awaiting_defense_date' | 'defense_date_coordinator';
+  requiredDates: number;
+  windowStart: string | null;
+  windowEnd: string | null;
+  /** This supervisor's submitted dates for the current round, or null. */
+  myDates: string[] | null;
+}
+
 export type PaymentCategory = 'msc_thesis' | 'msc_project' | 'bsc_project';
 export type PaymentCategoryCounts = Record<PaymentCategory, number>;
 export type SupervisorPaymentRates = Record<string, Record<PaymentCategory, number | null>>;
@@ -3077,8 +3096,22 @@ export const apiClient = {
   },
 
   async submitExaminerDefenseDates(milestoneId: string, candidateDates: string[]) {
-    return request<{ success: boolean; matched?: boolean; matchedDate?: string; conflict?: boolean }>(
+    return request<{ success: boolean; matched?: boolean; matchedDate?: string; conflict?: boolean; toCoordinator?: boolean }>(
       `/api/examiner/milestones/${milestoneId}/defense-dates`,
+      { method: 'POST', body: { candidateDates } }
+    );
+  },
+
+  /** GET /api/supervisor/defense-date-picks — coordinator-picks defenses
+   *  (server defenseScheduling.ts) where the supervisor picks dates too. */
+  async getSupervisorDefenseDatePicks() {
+    return request<{ items: SupervisorDefenseDatePick[] }>('/api/supervisor/defense-date-picks', { method: 'GET' });
+  },
+
+  /** POST /api/supervisor/milestones/:id/defense-dates — exactly 3 dates. */
+  async submitSupervisorDefenseDates(milestoneId: string, candidateDates: string[]) {
+    return request<{ success: boolean; toCoordinator?: boolean; waitingOn?: string[] }>(
+      `/api/supervisor/milestones/${encodeURIComponent(milestoneId)}/defense-dates`,
       { method: 'POST', body: { candidateDates } }
     );
   },
@@ -3116,10 +3149,13 @@ export const apiClient = {
    *  the opinion/review flow above). */
   async getExaminerAccessDefenseDateStatus(token: string) {
     return request<{
-      status: 'not_open' | 'awaiting_your_dates' | 'awaiting_other_examiners' | 'matched';
+      status: 'not_open' | 'awaiting_your_dates' | 'awaiting_other_examiners' | 'awaiting_coordinator' | 'matched';
       windowStart?: string;
       windowEnd?: string;
       matchedDate?: string | null;
+      /** Coordinator-picks mode: exactly this many dates; null otherwise. */
+      requiredDates?: number | null;
+      myDates?: string[] | null;
     }>(`/api/examiner-access/${encodeURIComponent(token)}/defense-dates`, { method: 'GET' });
   },
 
@@ -3133,6 +3169,8 @@ export const apiClient = {
       /** Examiner keys still to submit — see defenseScheduling.ts's
        *  SubmitDatesResult.waitingOn. */
       waitingOn?: string[];
+      /** Coordinator-picks mode: everyone picked; the admin coordinator decides. */
+      toCoordinator?: boolean;
     }>(`/api/examiner-access/${encodeURIComponent(token)}/defense-dates`, { method: 'POST', body: { candidateDates } });
   },
 

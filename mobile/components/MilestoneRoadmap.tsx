@@ -55,6 +55,10 @@ export interface RoadmapMilestone {
   thesisExamFlow?: boolean;
   /** Mirrored onto the milestone once both heads approved the exam time. */
   examSchedule?: { date: string; from: string; to: string } | null;
+  /** Electrical M.Sc. project combined defense — see coordinatorPicksTail. */
+  coordinatorPicksDefenseDate?: boolean;
+  gradeApproved?: boolean;
+  gradeOverride?: { status?: string | null } | null;
 }
 
 export interface RoutingStage {
@@ -93,6 +97,7 @@ const STATUS_CONFIG: Record<string, { color: string; bg: string; icon: string; h
   both_examiners_graded: { color: p.success, bg: p.successContainer, icon: '🎓', he: 'שני הבוחנים ניקדו', en: 'Both Graded' },
   awaiting_defense_date: { color: '#b8862e', bg: '#fbf3e3', icon: '📅', he: 'ממתין לתאריך', en: 'Awaiting Date' },
   date_conflict: { color: p.error, bg: p.errorContainer, icon: '⚠️', he: 'התנגשות מועדים', en: 'Date Conflict' },
+  defense_date_coordinator: { color: '#b8862e', bg: '#fbf3e3', icon: '📅', he: 'ממתין לקביעת מועד ע״י הרכזת', en: 'Awaiting Date From Coordinator' },
   defense_date_set: { color: '#736b8c', bg: '#edebf2', icon: '📌', he: 'מועד הגנה נקבע', en: 'Date Set' },
   scheduled: { color: p.success, bg: p.successContainer, icon: '🎓', he: 'מתוזמן', en: 'Scheduled' },
   seminar_awaiting_date: { color: '#7c3aed', bg: '#f1ecfd', icon: '📅', he: 'ממתין למועד סמינר', en: 'Awaiting Seminar Date' },
@@ -237,6 +242,7 @@ function buildThesisExamChain(m: RoadmapMilestone, lang: 'he' | 'en'): ChainStep
 function buildApprovalChain(m: RoadmapMilestone, lang: 'he' | 'en'): ChainStep[] {
   if (m.thesisExamFlow || (EXAM_STATUS_ORDER as readonly string[]).includes(m.status) || m.status in EXAM_STATUS_AS) return buildThesisExamChain(m, lang);
   const routing = (m.routing ?? []).filter((st) => st && typeof st.role === 'string');
+  if (m.type === 'defense' && m.coordinatorPicksDefenseDate && routing.length === 0) return coordinatorPicksTail(m, lang);
   // A defense with no pre-check (e.g. Electrical M.Sc.) still has its
   // examiner steps — the admin coordinator starts it from the Defenses tab.
   if (routing.length === 0) return m.type === 'defense' ? defenseTailSteps(m, lang) : [];
@@ -267,8 +273,30 @@ function buildApprovalChain(m: RoadmapMilestone, lang: 'he' | 'en'): ChainStep[]
   }
   // A defense's routing is only its pre-check chain — the examiner
   // scheduling/grading engine takes over after it.
-  if (m.type === 'defense') steps.push(...defenseTailSteps(m, lang));
+  if (m.type === 'defense') steps.push(...(m.coordinatorPicksDefenseDate ? coordinatorPicksTail(m, lang) : defenseTailSteps(m, lang)));
   return steps;
+}
+
+/** Electrical M.Sc. project "סמינר, מצגת הפרויקט וההגנה" — same 4 steps as
+ *  web MilestoneTimeline's coordinatorPicksTail. */
+function coordinatorPicksTail(m: RoadmapMilestone, lang: 'he' | 'en'): ChainStep[] {
+  const he = lang === 'he';
+  const examinersAssigned = !!m.examinerIds?.length;
+  const dateSet = !!m.defenseDate;
+  const approved = !!m.gradeApproved || isCompletedStatus(m.status);
+  const gradesIn = approved || !!m.gradeOverride || ['examiner_graded', 'both_examiners_graded'].includes(m.status);
+  return [
+    { label: he ? 'שיבוץ בוחנים' : 'Examiners assigned', done: examinersAssigned, current: !examinersAssigned && m.status !== 'pending' },
+    {
+      label: m.status === 'defense_date_coordinator'
+        ? (he ? 'קביעת מועד ההגנה — הרכזת האדמיניסטרטיבית קובעת תאריך ושעה' : 'Defense date — the administrative coordinator sets the date and time')
+        : (he ? 'קביעת מועד ההגנה — הבוחנים והמנחה בוחרים 3 מועדים' : 'Defense date — examiners and supervisor pick 3 dates'),
+      done: dateSet,
+      current: examinersAssigned && !dateSet,
+    },
+    { label: he ? 'הגשת הציונים' : 'Grades submitted', done: gradesIn, current: dateSet && !gradesIn },
+    { label: he ? 'אישור רכזת אדמיניסטרטיבית' : 'Administrative coordinator approval', done: approved, current: gradesIn && !approved },
+  ];
 }
 
 function defenseTailSteps(m: RoadmapMilestone, lang: 'he' | 'en'): ChainStep[] {

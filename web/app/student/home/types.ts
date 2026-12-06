@@ -19,6 +19,7 @@ export type MilestoneStatus =
   | 'both_examiners_graded'
   | 'awaiting_defense_date'
   | 'date_conflict'
+  | 'defense_date_coordinator'
   | 'defense_date_set'
   | 'scheduled'
   | 'seminar_awaiting_date'
@@ -357,6 +358,7 @@ export const STATUS_CONFIG: Record<MilestoneStatus, { color: string; bg: string;
   both_examiners_graded: { color: '#3F6B4C', bg: 'var(--success-bg)', icon: '🎓' },
   awaiting_defense_date: { color: '#B8862E', bg: '#FBF3E3', icon: '📅' },
   date_conflict: { color: '#A8433A', bg: 'var(--danger-bg)', icon: '⚠️' },
+  defense_date_coordinator: { color: '#B8862E', bg: '#FBF3E3', icon: '📅' },
   defense_date_set: { color: '#736B8C', bg: '#EDEBF2', icon: '📌' },
   scheduled: { color: '#3F6B4C', bg: 'var(--success-bg)', icon: '🎓' },
   seminar_awaiting_date: { color: '#7C3AED', bg: '#F1ECFD', icon: '📅' },
@@ -391,6 +393,7 @@ export const STATUS_LABEL: Record<MilestoneStatus, { he: string; en: string }> =
   both_examiners_graded: { he: 'שני בוחנים ניקדו', en: 'Both Examiners Graded' },
   awaiting_defense_date: { he: 'ממתין לתאריך הגנה', en: 'Awaiting Defense Date' },
   date_conflict: { he: 'לא נמצא תאריך משותף', en: 'No Common Date' },
+  defense_date_coordinator: { he: 'ממתין לקביעת מועד ע״י הרכזת', en: 'Awaiting date from coordinator' },
   defense_date_set: { he: 'תאריך הגנה נקבע', en: 'Defense Date Set' },
   scheduled: { he: 'הגנה נקבעה', en: 'Defense Scheduled' },
   seminar_awaiting_date: { he: 'ממתין למועד סמינר', en: 'Awaiting Seminar Date' },

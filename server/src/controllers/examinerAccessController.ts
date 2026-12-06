@@ -126,11 +126,18 @@ export const getDefenseDateStatus = async (req: Request, res: Response) => {
 
     const mySubmission = dateMatching.submissions?.[examinerKey];
     const submittedThisRound = mySubmission && mySubmission.roundIndex === dateMatching.currentRound;
+    // Coordinator-picks mode (defenseScheduling.ts): exactly requiredDates
+    // picks, then the administrative coordinator decides.
+    const requiredDates: number | null = dateMatching.mode === 'coordinator_picks' ? (dateMatching.requiredDates ?? 3) : null;
 
     return res.status(200).json({
-      status: submittedThisRound ? 'awaiting_other_examiners' : 'awaiting_your_dates',
+      status: milestone.status === 'defense_date_coordinator'
+        ? 'awaiting_coordinator'
+        : submittedThisRound ? 'awaiting_other_examiners' : 'awaiting_your_dates',
       windowStart: dayjs(dateMatching.windowStart.toDate()).tz(TZ).format('YYYY-MM-DD'),
       windowEnd: dayjs(dateMatching.windowEnd.toDate()).tz(TZ).format('YYYY-MM-DD'),
+      requiredDates,
+      myDates: submittedThisRound ? (mySubmission.candidateDates ?? []) : null,
     });
   } catch (error: any) {
     console.error('getDefenseDateStatus error:', error);

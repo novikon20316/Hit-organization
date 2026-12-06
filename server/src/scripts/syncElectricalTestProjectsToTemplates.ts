@@ -30,6 +30,12 @@
 //   npx tsx src/scripts/syncElectricalTestProjectsToTemplates.ts                    # dry run
 //   npx tsx src/scripts/syncElectricalTestProjectsToTemplates.ts --reset-ungraded   # dry run, with resets
 //   npx tsx src/scripts/syncElectricalTestProjectsToTemplates.ts --apply            # writes
+//
+// --remove-dropped deletes a project's still-pending milestone whose type the
+// template no longer has (e.g. the M.Sc. project "סמינר", merged into the
+// defense by electricalMscProjectMergeSeminarIntoDefense.ts). Without it such
+// milestones are only reported. A dropped milestone that already has work on
+// it is never deleted.
 
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
@@ -37,6 +43,7 @@ import { deriveProcessType, findApprovedTemplateId, resolveMilestoneRouting, typ
 
 const APPLY = process.argv.includes('--apply');
 const RESET_UNGRADED = process.argv.includes('--reset-ungraded');
+const REMOVE_DROPPED = process.argv.includes('--remove-dropped');
 const FACULTY_ID = 'electrical';
 // What the M.Sc. project's last milestone was called before it became 'defense'.
 const PREVIOUS_TYPE: Record<string, string> = { defense: 'custom_2m4cylbo' };
@@ -102,6 +109,7 @@ async function main() {
         staffFormFields: spec.staffRecordMode === 'upload_or_form' ? spec.staffFormFields ?? [] : DELETE,
         studentFormFields: spec.studentFormFields?.length ? spec.studentFormFields : DELETE,
         preGradeSignoffs: spec.preGradeSignoffs ?? DELETE,
+        coordinatorPicksDefenseDate: spec.coordinatorPicksDefenseDate && spec.type === 'defense' ? true : DELETE,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       };
       if (spec.finalGradeComponents) {
@@ -126,6 +134,18 @@ async function main() {
       ].filter(Boolean).join(', ');
       console.log(`  ${spec.type} (${spec.nameHe}): pending — refresh (${summary})`);
       batch.update(doc.ref, update);
+    }
+
+    const templateTypes = new Set(template.milestones.flatMap((spec) => [spec.type, PREVIOUS_TYPE[spec.type]].filter(Boolean)));
+    for (const doc of milestones.docs) {
+      const m = doc.data();
+      if (templateTypes.has(m.type)) continue;
+      if (m.status === 'pending' && REMOVE_DROPPED) {
+        console.log(`  ${m.type} (${m.nameHe}): no longer in the template, pending — DELETE`);
+        batch.delete(doc.ref);
+      } else {
+        console.log(`  ${m.type} (${m.nameHe}): no longer in the template, status ${m.status} — left as is${m.status === 'pending' ? ' (pass --remove-dropped to delete)' : ''}.`);
+      }
     }
 
     if (APPLY) {

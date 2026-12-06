@@ -909,6 +909,12 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
         // not `routing` (see MilestoneTimeline's buildThesisExamChain).
         thesisExamFlow: m.thesisExamFlow === true,
         examSchedule: m.examSchedule ?? null,
+        // Electrical M.Sc. project combined defense (defenseScheduling.ts's
+        // coordinator-picks mode) — its timeline adds the grades and the
+        // admin coordinator's final approval as their own steps.
+        coordinatorPicksDefenseDate: m.coordinatorPicksDefenseDate === true,
+        gradeApproved: !!m.gradeApproved,
+        gradeOverride: m.gradeOverride ? { status: m.gradeOverride.status ?? null } : null,
       })),
     });
   } catch (error: any) {

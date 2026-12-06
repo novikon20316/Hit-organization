@@ -90,6 +90,9 @@ function toRoadmapMilestone(raw: Record<string, unknown> & { id: string }): Road
     currentStageIndex: typeof raw.currentStageIndex === 'number' ? raw.currentStageIndex : undefined,
     thesisExamFlow: raw.thesisExamFlow === true,
     examSchedule: raw.examSchedule && typeof raw.examSchedule === 'object' ? (raw.examSchedule as RoadmapMilestone['examSchedule']) : null,
+    coordinatorPicksDefenseDate: raw.coordinatorPicksDefenseDate === true,
+    gradeApproved: raw.gradeApproved === true,
+    gradeOverride: raw.gradeOverride && typeof raw.gradeOverride === 'object' ? { status: (raw.gradeOverride as any).status ?? null } : null,
   };
 }
 

@@ -27,6 +27,10 @@ export function DefenseDateSection({ token }: DefenseDateSectionProps) {
   const [loaded, setLoaded] = useState(false);
   const [dateWindow, setDateWindow] = useState<{ start: string; end: string } | null>(null);
   const [matchedDate, setMatchedDate] = useState<string | null>(null);
+  // Coordinator-picks mode (server defenseScheduling.ts): exactly this many
+  // dates, then the administrative coordinator decides. null = normal matching.
+  const [requiredDates, setRequiredDates] = useState<number | null>(null);
+  const [myDates, setMyDates] = useState<string[] | null>(null);
   // Dates picked so far (chips), plus whatever's currently selected in the
   // native date input but not yet added to the list.
   const [pickedDates, setPickedDates] = useState<string[]>([]);
@@ -50,6 +54,8 @@ export function DefenseDateSection({ token }: DefenseDateSectionProps) {
       setStatus(res.status);
       if (res.windowStart && res.windowEnd) setDateWindow({ start: res.windowStart, end: res.windowEnd });
       if (res.matchedDate) setMatchedDate(res.matchedDate);
+      setRequiredDates(res.requiredDates ?? null);
+      setMyDates(res.myDates ?? null);
       setLoadError(false);
     } catch (e) {
       if (!silent) setLoadError(true);
@@ -76,11 +82,18 @@ export function DefenseDateSection({ token }: DefenseDateSectionProps) {
       setError(t('examinerDefenseDateEmpty'));
       return;
     }
+    if (requiredDates !== null && datesToSubmit.length !== requiredDates) {
+      setError(lang === 'he' ? `יש לבחור בדיוק ${requiredDates} תאריכים` : `Pick exactly ${requiredDates} dates`);
+      return;
+    }
     setError('');
     setSubmitting(true);
     try {
       const res = await apiClient.submitExaminerAccessDefenseDates(token, datesToSubmit);
-      if (res.matched) {
+      if (requiredDates !== null) setMyDates(datesToSubmit);
+      if (res.toCoordinator) {
+        setStatus('awaiting_coordinator');
+      } else if (res.matched) {
         setStatus('matched');
         setMatchedDate(res.matchedDate ?? null);
       } else if (res.conflict) {
@@ -128,7 +141,13 @@ export function DefenseDateSection({ token }: DefenseDateSectionProps) {
 
       {status === 'awaiting_your_dates' && (
         <>
-          <p className="mt-2 text-sm text-examinor-on-surface-variant">{t('examinerDefenseDateGuidance')}</p>
+          <p className="mt-2 text-sm text-examinor-on-surface-variant">
+            {requiredDates !== null
+              ? (lang === 'he'
+                ? `יש לבחור בדיוק ${requiredDates} תאריכים שבהם את/ה פנוי/ה. גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDates} תאריכים, והרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות.`
+                : `Pick exactly ${requiredDates} dates you are available. The other examiner and the supervisor pick ${requiredDates} dates too, and the administrative coordinator sets the date and time from everyone's picks.`)
+              : t('examinerDefenseDateGuidance')}
+          </p>
           {dateWindow && (
             <p className="mt-2 text-sm text-examinor-on-surface-variant">
               {t('examinerDefenseDateWithin')} {dateWindow.start} – {dateWindow.end} · {t('examinerDefenseDateSunThu')}
@@ -142,6 +161,7 @@ export function DefenseDateSection({ token }: DefenseDateSectionProps) {
               windowEnd={dateWindow?.end ?? null}
               selected={pickedDates}
               onChange={(dates) => { setPickedDates(dates); setError(''); }}
+              maxSelected={requiredDates ?? undefined}
             />
           </div>
 
@@ -157,7 +177,25 @@ export function DefenseDateSection({ token }: DefenseDateSectionProps) {
         </>
       )}
 
-      {status === 'awaiting_other_examiners' && <p className="mt-2 text-sm text-examinor-on-surface-variant">{t('examinerDefenseDateWaiting')}</p>}
+      {status === 'awaiting_other_examiners' && (
+        <p className="mt-2 text-sm text-examinor-on-surface-variant">
+          {requiredDates !== null
+            ? (lang === 'he' ? 'התאריכים נשלחו — ממתין לבחירות של שאר המשתתפים.' : 'Dates sent — waiting for the other participants to pick.')
+            : t('examinerDefenseDateWaiting')}
+        </p>
+      )}
+
+      {status === 'awaiting_coordinator' && (
+        <p className="mt-2 text-sm text-examinor-on-surface-variant">
+          {lang === 'he' ? 'כל המשתתפים בחרו תאריכים — הרכזת האדמיניסטרטיבית קובעת את המועד והשעה.' : 'Everyone picked their dates — the administrative coordinator is setting the date and time.'}
+        </p>
+      )}
+
+      {myDates && myDates.length > 0 && (status === 'awaiting_other_examiners' || status === 'awaiting_coordinator') && (
+        <p className="mt-1 text-xs text-examinor-on-surface-variant">
+          {lang === 'he' ? 'התאריכים שבחרת:' : 'Your dates:'} {myDates.join(' · ')}
+        </p>
+      )}
 
       {status === 'matched' && (
         <p className="mt-2 text-sm font-semibold text-success" role="status">
