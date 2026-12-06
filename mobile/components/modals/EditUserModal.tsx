@@ -88,6 +88,10 @@ type Props = {
   setMajor?:       (major: string) => void;
   degreeType?:     DegreeLevel;
   setDegreeType?:  (degree: DegreeLevel) => void;
+  // Year of study — null = not set yet (e.g. staff just given the student
+  // role); the student home treats that as "not eligible".
+  yearOfStudy?:    number | null;
+  setYearOfStudy?: (year: number) => void;
 
   // Extra faculties this user holds a given role in, beyond their own
   // faculty — independently per role (a restriction for a cross-faculty
@@ -142,6 +146,7 @@ export default function EditUserModal({
   assignedMajors, setAssignedMajors,
   major, setMajor,
   degreeType, setDegreeType,
+  yearOfStudy, setYearOfStudy,
   facultyIdsByField, setFacultyIdsByField,
   primaryStatus, setPrimaryStatus,
   secondaryStatus, setSecondaryStatus,
@@ -459,6 +464,30 @@ export default function EditUserModal({
                 <Text style={editStyles.hint}>
                   {lang === 'he' ? 'אין מגמות לפקולטה ולתואר שנבחרו' : 'No departments for this faculty/degree combination'}
                 </Text>
+              )}
+
+              {setYearOfStudy && (
+                <>
+                  <Text style={[styles.fieldLabel, { marginTop: 16 }]}>
+                    {lang === "he" ? "שנת לימודים" : "Year of Study"}
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {[1, 2, 3, 4, 5, 6, 7].map((y) => (
+                      <Pressable
+                        key={y}
+                        style={[editStyles.additionalRoleBtn, yearOfStudy === y && editStyles.additionalRoleBtnActive]}
+                        onPress={() => setYearOfStudy(y)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: yearOfStudy === y }}
+                        accessibilityLabel={lang === 'he' ? `שנה ${y}` : `Year ${y}`}
+                      >
+                        <Text style={[editStyles.additionalRoleText, yearOfStudy === y && editStyles.additionalRoleTextActive]}>
+                          {y}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
               )}
             </>
           )}

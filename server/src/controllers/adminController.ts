@@ -992,7 +992,7 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
   const {
     role, roles, facultyId, assignedMajors, supervisorFacultyIds, secondarySupervisorFacultyIds,
     facultyAdminFacultyIds, programHeadFacultyIds, gradSchoolHeadFacultyIds, internalExaminerFacultyIds,
-    permissionRules, coordinatorScopes, degreeType, major,
+    permissionRules, coordinatorScopes, degreeType, major, yearOfStudy,
   } = req.body;
 
   if (!role) return res.status(400).json({ message: L(req, 'Missing role parameter.', 'חסר פרמטר role (תפקיד).') });
@@ -1122,6 +1122,19 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
     resolvedDegreeType = degreeType;
   }
 
+  // Year of study — same 1..10 integer rule as updateStudentAcademicYear.
+  // Sent by EditUserModal for any account holding the student role (incl. a
+  // staff member who's also a student elsewhere — that dedicated endpoint
+  // refuses non-primary students). Who may CHANGE an existing value is
+  // checked below once the current doc is loaded.
+  let resolvedYearOfStudy: number | undefined;
+  if (isStudentRole && yearOfStudy !== undefined && yearOfStudy !== null) {
+    if (typeof yearOfStudy !== 'number' || !Number.isInteger(yearOfStudy) || yearOfStudy < 1 || yearOfStudy > 10) {
+      return res.status(400).json({ message: L(req, 'yearOfStudy must be an integer between 1 and 10.', 'yearOfStudy חייב להיות מספר שלם בין 1 ל-10.') });
+    }
+    resolvedYearOfStudy = yearOfStudy;
+  }
+
   // Supervisors/secondary_supervisors can optionally be restricted to a
   // subset of their (possibly just-changed) faculty's majors — same
   // validation/semantics as createAdminUser. Only meaningful alongside a
@@ -1234,8 +1247,31 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
       }
     }
 
+    // Changing an EXISTING year of study is an academic-year decision (it
+    // drives eligibility) — reserved for the same roles as
+    // updateStudentAcademicYear. Filling in a missing one is allowed for
+    // anyone who may edit this user, so a delegate isn't stuck on the form.
+    if (resolvedYearOfStudy !== undefined && before?.yearOfStudy != null &&
+        before.yearOfStudy !== resolvedYearOfStudy && !hasAnyRole(req.user, ACADEMIC_YEAR_ROLES)) {
+      return res.status(403).json({ message: L(req, "Only system_admin or administrative_secretary may change a student's academic year.", 'רק מנהל מערכת או מזכירה אדמיניסטרטיבית יכולים לשנות את שנת הלימודים של סטודנט.') });
+    }
+
+    // Keep the stored eligibility flag in step whenever any of its three
+    // inputs changes here (getMyProfile recomputes it live too, but other
+    // readers use the stored value).
+    const eligibilityInputsChanged = resolvedYearOfStudy !== undefined || resolvedMajor !== undefined || resolvedDegreeType !== undefined;
+    const nextIsEligible = isStudentRole && eligibilityInputsChanged
+      ? computeIsEligible(
+          resolvedDegreeType ?? before?.degreeType ?? null,
+          resolvedMajor ?? before?.major ?? null,
+          resolvedYearOfStudy ?? before?.yearOfStudy ?? null,
+        )
+      : undefined;
+
     await db.collection('users').doc(userId).update({
       role: role,
+      ...(resolvedYearOfStudy !== undefined ? { yearOfStudy: resolvedYearOfStudy } : {}),
+      ...(nextIsEligible !== undefined ? { isEligibleForProcess: nextIsEligible } : {}),
       // Additional roles (e.g. secondary_supervisor on top of supervisor) —
       // previously collected by the Edit User modal but silently dropped here.
       roles: Array.isArray(roles) ? roles : admin.firestore.FieldValue.delete(),
@@ -1282,12 +1318,14 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
         roles: before?.roles ?? [],
         permissionRuleCount: (before?.permissionRules ?? []).length,
         coordinatorScopeCount: (before?.coordinatorScopes ?? []).length,
+        yearOfStudy: before?.yearOfStudy ?? null,
       },
       newValue: {
         role,
         roles: Array.isArray(roles) ? roles : [],
         permissionRuleCount: resolvedPermissionRules?.length ?? 0,
         coordinatorScopeCount: resolvedCoordinatorScopes?.length ?? 0,
+        yearOfStudy: resolvedYearOfStudy ?? before?.yearOfStudy ?? null,
       },
     });
 

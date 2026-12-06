@@ -59,6 +59,10 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
   // NewUserModal's own default for a brand-new student.
   const [degreeType, setDegreeType] = useState<DegreeLevel>((user.degreeType as DegreeLevel) ?? 'bachelors');
   const [major, setMajor] = useState<string>(user.major ?? '');
+  // '' = not set yet (e.g. a staff member who was just given the student
+  // role) — required on save, since the student home treats a missing year
+  // as "not eligible" and hides the project list.
+  const [yearOfStudy, setYearOfStudy] = useState<string>(user.yearOfStudy != null ? String(user.yearOfStudy) : '');
   // One "additional faculties" array per role that supports it (see
   // ROLE_FACULTY_PICKER_FIELD) — keyed by field name, not role, since that's
   // what the field actually maps to on the user doc / role-update payload.
@@ -209,6 +213,10 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
       setError(lang === 'he' ? 'יש לבחור מגמה' : 'Please select a department');
       return;
     }
+    if (isStudent && !yearOfStudy) {
+      setError(lang === 'he' ? 'יש לבחור שנת לימודים' : 'Please select a year of study');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -227,6 +235,9 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
         coordinatorScopes: showCoordinatorScopes ? coordinatorScopes : undefined,
         major: isStudent && major ? major : undefined,
         degreeType: isStudent ? degreeType : undefined,
+        // Only sent when changed, so a delegate saving other fields never
+        // trips the server's academic-year permission check.
+        yearOfStudy: isStudent && yearOfStudy && Number(yearOfStudy) !== (user.yearOfStudy ?? null) ? Number(yearOfStudy) : undefined,
       });
 
       if (isStudent) {
@@ -367,6 +378,16 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
                     {lang === 'he' ? 'אין מגמות לפקולטה ולתואר שנבחרו' : 'No departments for this faculty/degree combination'}
                   </p>
                 )}
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-admin-on-surface">{lang === 'he' ? 'שנת לימודים' : 'Year of Study'}</span>
+                <Select autoPick={false} value={yearOfStudy} onChange={(e) => setYearOfStudy(e.target.value)} className={inputCls}>
+                  <option value="">{lang === 'he' ? 'בחר שנה' : 'Select year'}</option>
+                  {YEAR_OPTIONS.map((y) => (
+                    <option key={y} value={String(y)}>{y}</option>
+                  ))}
+                </Select>
               </label>
             </>
           )}
@@ -574,5 +595,7 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
     </div>
   );
 }
+
+const YEAR_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
 
 const inputCls = 'w-full rounded-lg border border-admin-outline-variant bg-admin-surface-container-low px-3 py-2 text-sm text-admin-on-surface focus:border-admin-primary focus:bg-admin-surface-container-lowest focus:outline-none';

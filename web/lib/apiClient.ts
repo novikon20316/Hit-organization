@@ -832,11 +832,14 @@ export const apiClient = {
        *  for what a delegate still can't grant. */
       permissionRules?: import('./permissions').ScopeRule[];
       coordinatorScopes?: import('./permissions').CoordinatorScope[];
-      /** Student-only — department (major) and degree level. Only sent when
-       *  editing a student-only account (see EditUserModal's isOnlyStudent);
-       *  omitted for everyone else and left untouched server-side. */
+      /** Student fields — department (major), degree level and year of
+       *  study. Sent for any account holding the student role (primary or
+       *  additional, see EditUserModal); omitted for everyone else and left
+       *  untouched server-side. Changing an existing yearOfStudy needs
+       *  system_admin/administrative_secretary; filling a missing one doesn't. */
       major?: string;
       degreeType?: 'bachelors' | 'masters';
+      yearOfStudy?: number;
     }
   ) {
     return request<{ success: boolean; message: string }>(`/api/admin/users/${userId}/role-update`, {

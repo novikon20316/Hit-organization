@@ -227,6 +227,7 @@ export default function PanelScreen() {
   // additional (see EditUserModal's showDepartment).
   const [editMajor, setEditMajor] = useState('');
   const [editDegreeType, setEditDegreeType] = useState<'bachelors' | 'masters'>('bachelors');
+  const [editYearOfStudy, setEditYearOfStudy] = useState<number | null>(null);
   // Extra faculties this user holds a given role in, beyond their own
   // facultyId — independently per role, keyed by field name (see
   // constants/roleFacultyPicker.ts). Persisted server-side (see
@@ -1090,6 +1091,7 @@ export default function PanelScreen() {
     setEditAssignedMajors(user.assignedMajors ?? []);
     setEditMajor(user.major ?? '');
     setEditDegreeType((user.degreeType as 'bachelors' | 'masters') ?? 'bachelors');
+    setEditYearOfStudy((user as any).yearOfStudy ?? null);
     setEditFacultyIdsByField({
       supervisorFacultyIds: user.supervisorFacultyIds ?? [],
       secondarySupervisorFacultyIds: user.secondarySupervisorFacultyIds ?? [],
@@ -1118,6 +1120,12 @@ export default function PanelScreen() {
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? 'יש לבחור מגמה' : 'Please select a department');
       return;
     }
+    // A missing year makes the student home show "not eligible".
+    if (isStudentEdit && editYearOfStudy == null) {
+      Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? 'יש לבחור שנת לימודים' : 'Please select a year of study');
+      return;
+    }
+    const originalYear = (editUser as any).yearOfStudy ?? null;
     try {
       setSaving(true);
       await apiClient.post(`/api/admin/users/${editUser.id}/role-update`, {
@@ -1130,6 +1138,9 @@ export default function PanelScreen() {
         assignedMajors: editAssignedMajors,
         major: isStudentEdit && editMajor ? editMajor : undefined,
         degreeType: isStudentEdit ? editDegreeType : undefined,
+        // Only when changed — changing an existing year needs
+        // system_admin/administrative_secretary server-side.
+        yearOfStudy: isStudentEdit && editYearOfStudy !== originalYear ? editYearOfStudy : undefined,
         supervisorFacultyIds: editFacultyIdsByField.supervisorFacultyIds,
         secondarySupervisorFacultyIds: editFacultyIdsByField.secondarySupervisorFacultyIds,
         facultyAdminFacultyIds: editFacultyIdsByField.facultyAdminFacultyIds,
@@ -2719,6 +2730,8 @@ export default function PanelScreen() {
         setMajor={setEditMajor}
         degreeType={editDegreeType}
         setDegreeType={setEditDegreeType}
+        yearOfStudy={editYearOfStudy}
+        setYearOfStudy={setEditYearOfStudy}
 
         facultyIdsByField={editFacultyIdsByField}
         setFacultyIdsByField={setEditFacultyIdsByField}

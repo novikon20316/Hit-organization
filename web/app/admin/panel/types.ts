@@ -56,6 +56,7 @@ export interface AdminUserRecord {
    *  for the color-coding these two feed on the Users tab. */
   degreeType?: 'bachelors' | 'masters' | null;
   major?: string | null;
+  yearOfStudy?: number | null;
   track?: 'thesis' | 'project' | null;
   /** Written by server/src/controllers/userController.ts's logLogin/logout
    *  handlers — ISO strings, absent for an account that's never done the
