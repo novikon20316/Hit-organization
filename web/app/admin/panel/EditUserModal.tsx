@@ -310,7 +310,7 @@ export function EditUserModal({ user, onClose, onSaved, scope, showProfileDetail
         <p className="mt-1 text-sm text-admin-on-surface-variant">{user.displayName} — {user.email}</p>
 
         <div className="mt-4 grid gap-4">
-          {showProfileDetails && !scope && <ProfileDetailsSection userId={user.id} onSaved={onSaved} />}
+          {showProfileDetails && !scope && <ProfileDetailsSection userId={user.id} displayName={user.displayName} onSaved={onSaved} />}
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-admin-on-surface">{lang === 'he' ? 'תפקיד ראשי' : 'Primary Role'}</span>
             <Select value={role} onChange={(e) => setRole(e.target.value as AppRole)} className={inputCls}>

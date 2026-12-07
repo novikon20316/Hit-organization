@@ -103,11 +103,13 @@ export function MissingDetailsPrompt() {
   return (
     <>
       {showCard && (
+        // z-[35]: above the pages' fixed bottom bars (z-30), below every
+        // dialog/drawer backdrop (z-40 and up) so it never covers a modal.
         <div
           role="region"
           aria-label={he ? 'השלמת פרטים' : 'Complete your details'}
           dir={he ? 'rtl' : 'ltr'}
-          className="fixed bottom-4 start-4 z-[80] w-[calc(100%-2rem)] max-w-sm rounded-[var(--radius)] border border-line bg-surface p-4 shadow-lg"
+          className="fixed bottom-4 start-4 z-[35] w-[calc(100%-2rem)] max-w-sm rounded-[var(--radius)] border border-line bg-surface p-4 shadow-lg"
         >
           <p className="text-sm font-semibold text-ink">{he ? 'חסרים פרטים בפרופיל שלך' : 'Your profile is missing details'}</p>
           <p className="mt-1 text-xs text-muted">{fillable.map((f) => profileFieldLabel(f, lang)).join(', ')}</p>

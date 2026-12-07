@@ -11,7 +11,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { apiClient } from '@/src/api/apiClient';
 import { ap, palette } from '@/constants/theme';
-import { profileFieldLabel, type ProfileField } from '@/constants/profileFields';
+import { profileFieldLabel, suggestNamesFromDisplayName, type ProfileField } from '@/constants/profileFields';
 import type { Lang } from '../i18n';
 
 type Form = { displayNameHe: string; displayNameEn: string; phoneNumber: string; gender: '' | 'male' | 'female'; studentId: string };
@@ -19,6 +19,8 @@ type Form = { displayNameHe: string; displayNameEn: string; phoneNumber: string;
 interface Props {
   userId: string | null;
   userLabel?: string;
+  /** Prefills an empty Hebrew/English name (still saved explicitly). */
+  displayName?: string;
   lang: Lang;
   isRtl: boolean;
   onClose: () => void;
@@ -26,7 +28,7 @@ interface Props {
   onSaved?: (userId: string, missing: ProfileField[]) => void;
 }
 
-export function AdminProfileDetailsModal({ userId, userLabel, lang, isRtl, onClose, onSaved }: Props) {
+export function AdminProfileDetailsModal({ userId, userLabel, displayName, lang, isRtl, onClose, onSaved }: Props) {
   const he = lang === 'he';
   const align = isRtl ? 'right' : 'left';
   const [initial, setInitial] = useState<Form | null>(null);
@@ -53,13 +55,14 @@ export function AdminProfileDetailsModal({ userId, userLabel, lang, isRtl, onClo
         const v = res.data.values;
         const f: Form = { displayNameHe: v.displayNameHe ?? '', displayNameEn: v.displayNameEn ?? '', phoneNumber: v.phoneNumber ?? '', gender: v.gender ?? '', studentId: v.studentId ?? '' };
         setInitial(f);
-        setForm(f);
+        const sug = suggestNamesFromDisplayName(displayName);
+        setForm({ ...f, displayNameHe: f.displayNameHe || sug.he, displayNameEn: f.displayNameEn || sug.en });
         setMissing(res.data.missing ?? []);
         setIsStudent(!!res.data.isStudent);
       })
       .catch((err: any) => !cancelled && setLoadError(err?.response?.data?.message || (he ? 'טעינת הפרטים נכשלה' : 'Failed to load details')));
     return () => { cancelled = true; };
-  }, [userId, he]);
+  }, [userId, he, displayName]);
 
   const dirty: Record<string, string> = {};
   if (form && initial) {

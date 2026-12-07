@@ -741,7 +741,7 @@ export function TopBar({
 
       {/* Own missing details (phone, names, gender) — every screen with a TopBar. */}
       <MissingDetailsBanner lang={lang} isRtl={isRtl} onOpen={() => setMyDetailsModal(true)} />
-      <MyDetailsModal visible={myDetailsModal} onClose={() => setMyDetailsModal(false)} lang={lang} isRtl={isRtl} />
+      <MyDetailsModal visible={myDetailsModal} onClose={() => setMyDetailsModal(false)} lang={lang} isRtl={isRtl} displayName={name} />
 
       {/* 2FA Modal — rendered outside the bar so it overlays the whole screen */}
       <SecurityModal

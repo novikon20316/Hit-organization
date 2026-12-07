@@ -42,3 +42,19 @@ export function profileFieldLabel(field: ProfileField, lang: 'he' | 'en'): strin
 export function isSelfEditableField(field: ProfileField): field is SelfEditableField {
   return (SELF_EDITABLE_FIELDS as string[]).includes(field);
 }
+
+/** Suggested Hebrew/English names from the generic displayName, for prefilling
+ *  an empty name field: Hebrew letters → Hebrew name, Latin letters → English
+ *  name. Placeholders ('משתמש חדש', 'New User') suggest nothing. The field
+ *  still counts as missing until the user/admin saves it. */
+export function suggestNamesFromDisplayName(displayName: string | null | undefined): { he: string; en: string } {
+  const name = (displayName ?? '').replace(/\s+/g, ' ').trim();
+  const placeholder = ['', 'משתמש חדש', 'new user', 'unknown', 'לא ידוע'].includes(name.toLowerCase());
+  if (placeholder || name.length < 2) return { he: '', en: '' };
+  const hasHebrew = /[\u0590-\u05FF]/.test(name);
+  const hasLatin = /[A-Za-z]/.test(name);
+  return {
+    he: hasHebrew && !hasLatin ? name : '',
+    en: hasLatin && !hasHebrew ? name : '',
+  };
+}

@@ -17,7 +17,7 @@ import { apiClient } from '@/src/api/apiClient';
 import { auth } from '@/src/firebase/firebase';
 import { ap, palette } from '@/constants/theme';
 import {
-  profileFieldLabel, isSelfEditableField,
+  profileFieldLabel, isSelfEditableField, suggestNamesFromDisplayName,
   type MyProfileFieldsResponse, type SelfEditableField, type ProfileField,
 } from '@/constants/profileFields';
 import type { Lang } from './i18n';
@@ -99,7 +99,7 @@ export function MissingDetailsBanner({ lang, isRtl, onOpen }: { lang: Lang; isRt
 
 type Form = { displayNameHe: string; displayNameEn: string; phoneNumber: string; gender: '' | 'male' | 'female' };
 
-export function MyDetailsModal({ visible, onClose, lang, isRtl }: { visible: boolean; onClose: () => void; lang: Lang; isRtl: boolean }) {
+export function MyDetailsModal({ visible, onClose, lang, isRtl, displayName }: { visible: boolean; onClose: () => void; lang: Lang; isRtl: boolean; displayName?: string }) {
   const he = lang === 'he';
   const align = isRtl ? 'right' : 'left';
   const [state, setState] = useState<MyProfileFieldsResponse | null>(null);
@@ -120,11 +120,19 @@ export function MyDetailsModal({ visible, onClose, lang, isRtl }: { visible: boo
       .then((res) => {
         if (cancelled) return;
         setState(res.data);
-        setForm({ ...res.data.values, gender: res.data.values.gender ?? '' });
+        // An empty, still-editable name starts from the display name.
+        const v = res.data.values;
+        const sug = suggestNamesFromDisplayName(displayName);
+        setForm({
+          ...v,
+          displayNameHe: v.displayNameHe || (res.data.editable.includes('displayNameHe') ? sug.he : ''),
+          displayNameEn: v.displayNameEn || (res.data.editable.includes('displayNameEn') ? sug.en : ''),
+          gender: v.gender ?? '',
+        });
       })
       .catch((err: any) => !cancelled && setLoadError(err?.response?.data?.message || (he ? 'טעינת הפרטים נכשלה' : 'Failed to load your details')));
     return () => { cancelled = true; };
-  }, [visible, he]);
+  }, [visible, he, displayName]);
 
   const editable = new Set<SelfEditableField>(state?.editable ?? []);
   const missing = new Set<ProfileField>(state?.missing ?? []);

@@ -2741,6 +2741,7 @@ export default function PanelScreen() {
       <AdminProfileDetailsModal
         userId={detailsUser?.id ?? null}
         userLabel={detailsUser ? `${detailsUser.displayName ?? ''} — ${detailsUser.email ?? ''}` : undefined}
+        displayName={detailsUser?.displayName}
         lang={lang}
         isRtl={isRtl}
         onClose={() => setDetailsUser(null)}

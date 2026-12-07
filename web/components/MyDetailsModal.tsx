@@ -12,10 +12,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import {
-  profileFieldLabel, isSelfEditableField,
+  profileFieldLabel, isSelfEditableField, suggestNamesFromDisplayName,
   type MyProfileFieldsResponse, type SelfEditableField, type ProfileField,
 } from '@/lib/profileFields';
 
@@ -31,6 +32,8 @@ const inputBase = 'w-full rounded-lg border bg-surface px-3 py-2 text-sm text-in
 
 export function MyDetailsModal({ onClose, onSaved }: Props) {
   const { lang } = useLanguage();
+  const { userData } = useAuth();
+  const displayName = userData?.displayName;
   const he = lang === 'he';
   const modalRef = useRef<HTMLDivElement>(null);
   useModalA11y(modalRef, true, onClose);
@@ -49,13 +52,20 @@ export function MyDetailsModal({ onClose, onSaved }: Props) {
       .then((res) => {
         if (cancelled) return;
         setState(res);
-        setForm({ ...res.values, gender: res.values.gender ?? '' });
+        // An empty, still-editable name starts from the display name.
+        const sug = suggestNamesFromDisplayName(displayName);
+        setForm({
+          ...res.values,
+          displayNameHe: res.values.displayNameHe || (res.editable.includes('displayNameHe') ? sug.he : ''),
+          displayNameEn: res.values.displayNameEn || (res.editable.includes('displayNameEn') ? sug.en : ''),
+          gender: res.values.gender ?? '',
+        });
       })
       .catch((err) => !cancelled && setLoadError(err instanceof Error ? err.message : he ? 'טעינת הפרטים נכשלה' : 'Failed to load your details'));
     return () => {
       cancelled = true;
     };
-  }, [he]);
+  }, [he, displayName]);
 
   const editable = new Set<SelfEditableField>(state?.editable ?? []);
   const missing = new Set<ProfileField>(state?.missing ?? []);

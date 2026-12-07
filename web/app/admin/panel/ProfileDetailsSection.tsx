@@ -11,10 +11,13 @@
 import { useEffect, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
-import { profileFieldLabel, type ProfileField } from '@/lib/profileFields';
+import { profileFieldLabel, suggestNamesFromDisplayName, type ProfileField } from '@/lib/profileFields';
 
 interface Props {
   userId: string;
+  /** The account's generic display name — prefills an empty Hebrew/English
+   *  name field (still saved explicitly with "Save details"). */
+  displayName?: string;
   /** Called after a successful save, so the Users list can refresh its badges. */
   onSaved?: () => void;
 }
@@ -24,7 +27,7 @@ type Form = { displayNameHe: string; displayNameEn: string; phoneNumber: string;
 const inputCls =
   'w-full rounded-admin border bg-admin-surface px-3 py-2 text-sm text-admin-on-surface focus:border-admin-primary focus:outline-none';
 
-export function ProfileDetailsSection({ userId, onSaved }: Props) {
+export function ProfileDetailsSection({ userId, displayName, onSaved }: Props) {
   const { lang } = useLanguage();
   const he = lang === 'he';
   const [initial, setInitial] = useState<Form | null>(null);
@@ -50,7 +53,8 @@ export function ProfileDetailsSection({ userId, onSaved }: Props) {
           studentId: res.values.studentId ?? '',
         };
         setInitial(f);
-        setForm(f);
+        const sug = suggestNamesFromDisplayName(displayName);
+        setForm({ ...f, displayNameHe: f.displayNameHe || sug.he, displayNameEn: f.displayNameEn || sug.en });
         setMissing(res.missing);
         setIsStudent(res.isStudent);
       })
@@ -58,7 +62,7 @@ export function ProfileDetailsSection({ userId, onSaved }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [userId, he]);
+  }, [userId, he, displayName]);
 
   if (loadError) return <p className="text-sm text-danger" role="alert">{loadError}</p>;
   if (!form || !initial) return <p className="text-sm text-admin-on-surface-variant">{he ? 'טוען פרטים…' : 'Loading details…'}</p>;
@@ -162,6 +166,11 @@ export function ProfileDetailsSection({ userId, onSaved }: Props) {
           </div>
         )}
       </div>
+      {((isMissing('displayNameHe') && form.displayNameHe) || (isMissing('displayNameEn') && form.displayNameEn)) && (
+        <p className="mt-2 text-xs text-admin-on-surface-variant">
+          {he ? 'השם הושלם מתוך שם התצוגה — יש לבדוק ולשמור.' : 'Name filled in from the display name — check it and save.'}
+        </p>
+      )}
       {missing.some((f) => ['facultyId', 'major', 'degreeType', 'yearOfStudy'].includes(f)) && (
         <p className="mt-2 text-xs text-admin-on-surface-variant">
           {he ? 'פקולטה, מגמה, סוג תואר ושנת לימודים נקבעים בשדות שלמטה ונשמרים בכפתור "שמור".' : 'Faculty, major, degree and year of study are set in the fields below and saved with "Save".'}
