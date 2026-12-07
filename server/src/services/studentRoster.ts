@@ -49,10 +49,16 @@ export interface RosterInProgress {
   projectType: 'project' | 'thesis';
   titleHe: string;
   titleEn: string;
-  supervisorId: string;
+  /** Null while the supervisor has no account yet (supervisorPending):
+   *  services/pendingSupervisorLink.ts fills it in when that account is
+   *  created, and placement waits for it. */
+  supervisorId: string | null;
   supervisorEmail: string;
   secondarySupervisorId: string | null;
   secondarySupervisorEmail: string | null;
+  /** The file named a supervisor email with no account in the system yet. */
+  supervisorPending?: boolean;
+  secondarySupervisorPending?: boolean;
   /** ISO date-time (noon UTC of the given day). Null only when the file had
    *  no StartDate and the academic calendar was never configured — the
    *  supervisors then enter it after placement (project.startDateMissing). */
@@ -115,12 +121,20 @@ async function defaultImportStartDate(): Promise<Date | null> {
   return academicYearStartFor(await getAcademicCalendar());
 }
 
-async function findSupervisorByEmail(email: string): Promise<{ uid: string } | { error: string }> {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** `missing`: no account has this email yet. The row still imports; the
+ *  supervisor is linked when their account is created
+ *  (services/pendingSupervisorLink.ts). An account that exists but isn't a
+ *  supervisor, or is disabled, is still an error — that's a wrong email,
+ *  not a not-yet-created one. */
+export async function findSupervisorByEmail(email: string): Promise<{ uid: string } | { missing: true } | { error: string }> {
   const trimmed = email.trim();
   const lower = trimmed.toLowerCase();
+  if (!EMAIL_RE.test(trimmed)) return { error: `"${trimmed}" is not a valid email address` };
   let snap = await db.collection('users').where('email', '==', lower).limit(1).get();
   if (snap.empty && lower !== trimmed) snap = await db.collection('users').where('email', '==', trimmed).limit(1).get();
-  if (snap.empty) return { error: `no user with email "${trimmed}"` };
+  if (snap.empty) return { missing: true };
   const doc = snap.docs[0]!;
   const u = doc.data();
   const roles: string[] = [u.role, ...(Array.isArray(u.roles) ? u.roles : [])].filter(Boolean);
@@ -143,7 +157,7 @@ async function parseInProgressColumns(
     /** Lazily resolved once per upload — see defaultImportStartDate. */
     defaultStartDate: () => Promise<Date | null>;
   },
-): Promise<{ inProgress: RosterInProgress | null } | { error: string }> {
+): Promise<{ inProgress: RosterInProgress | null; note?: string } | { error: string }> {
   const flag = parseYesNo(raw.inprogress);
   if (flag === null) return { error: `InProgress must be YES or NO (got "${raw.inprogress}")` };
   if (!flag) return { inProgress: null };
@@ -171,13 +185,26 @@ async function parseInProgressColumns(
   if (!raw.supervisoremail) return { error: 'SupervisorEmail is required for an in-progress student' };
   const sup = await findSupervisorByEmail(raw.supervisoremail);
   if ('error' in sup) return { error: `SupervisorEmail: ${sup.error}` };
+  const supervisorId = 'uid' in sup ? sup.uid : null;
   let secondarySupervisorId: string | null = null;
+  let secondaryPending = false;
   if (raw.secondarysupervisoremail) {
+    if (raw.secondarysupervisoremail.trim().toLowerCase() === raw.supervisoremail.trim().toLowerCase()) {
+      return { error: 'SecondarySupervisorEmail is the same person as SupervisorEmail' };
+    }
     const sec = await findSupervisorByEmail(raw.secondarysupervisoremail);
     if ('error' in sec) return { error: `SecondarySupervisorEmail: ${sec.error}` };
-    if (sec.uid === sup.uid) return { error: 'SecondarySupervisorEmail is the same person as SupervisorEmail' };
-    secondarySupervisorId = sec.uid;
+    if ('uid' in sec) {
+      if (sec.uid === supervisorId) return { error: 'SecondarySupervisorEmail is the same person as SupervisorEmail' };
+      secondarySupervisorId = sec.uid;
+    } else {
+      secondaryPending = true;
+    }
   }
+  const pendingEmails = [
+    ...(supervisorId ? [] : [raw.supervisoremail.trim().toLowerCase()]),
+    ...(secondaryPending ? [(raw.secondarysupervisoremail ?? '').trim().toLowerCase()] : []),
+  ];
 
   // The untouched cell value — a real Excel date arrives as a Date object,
   // which the string-normalized `raw` copy would have flattened.
@@ -234,16 +261,21 @@ async function parseInProgressColumns(
       projectType,
       titleHe,
       titleEn,
-      supervisorId: sup.uid,
+      supervisorId,
       supervisorEmail: raw.supervisoremail.trim().toLowerCase(),
       secondarySupervisorId,
       secondarySupervisorEmail: raw.secondarysupervisoremail ? raw.secondarysupervisoremail.trim().toLowerCase() : null,
+      supervisorPending: !supervisorId,
+      secondarySupervisorPending: secondaryPending,
       startDate: startDate ? startDate.toISOString() : null,
       startDateSource,
       titleDefaulted,
       completedMilestones,
       milestoneCountAtImport: milestoneCount,
     },
+    ...(pendingEmails.length ? {
+      note: `No account yet for ${pendingEmails.join(', ')} — linked automatically when that supervisor account is created`,
+    } : {}),
   };
 }
 
@@ -251,6 +283,8 @@ export interface RosterImportRowResult {
   row: number;
   studentId: string;
   status: 'imported' | 'skipped' | 'failed';
+  /** For 'imported' rows: set only when a supervisor is still to be linked
+   *  (no account yet) — the import UIs list these separately. */
   reason?: string;
 }
 
@@ -259,6 +293,8 @@ export interface RosterImportSummary {
   imported: number;
   skipped: number;
   failed: number;
+  /** Imported rows still waiting for a supervisor account (subset of imported). */
+  pendingSupervisor: number;
   details: RosterImportRowResult[];
 }
 
@@ -365,7 +401,7 @@ export async function importApprovedStudentsFromBuffer(
         uploadedAt: new Date().toISOString(),
       }, { merge: true });
       batchCount++;
-      details.push({ row: rowNumber, studentId, status: 'imported' });
+      details.push({ row: rowNumber, studentId, status: 'imported', ...(progress.note ? { reason: progress.note } : {}) });
 
       // Firestore batches cap at 500 writes.
       if (batchCount >= 450) {
@@ -385,6 +421,7 @@ export async function importApprovedStudentsFromBuffer(
     imported: details.filter((d) => d.status === 'imported').length,
     skipped: details.filter((d) => d.status === 'skipped').length,
     failed: details.filter((d) => d.status === 'failed').length,
+    pendingSupervisor: details.filter((d) => d.status === 'imported' && d.reason).length,
     details,
   };
 }

@@ -62,7 +62,7 @@ export function BulkImportModal({ scope, onClose, onImported }: BulkImportModalP
     }
   };
   const [error, setError] = useState('');
-  const [summary, setSummary] = useState<{ title: string; counts: Record<string, number>; failedRows: ImportResultRow[] } | null>(null);
+  const [summary, setSummary] = useState<{ title: string; counts: Record<string, number>; failedRows: ImportResultRow[]; waitingRows?: ImportResultRow[] } | null>(null);
 
   const handleExport = async () => {
     setExporting(true);
@@ -135,6 +135,9 @@ export function BulkImportModal({ scope, onClose, onImported }: BulkImportModalP
           [lang === 'he' ? 'סה"כ שורות' : 'Total rows']: s.totalRows,
         },
         failedRows: s.details.filter((d) => d.status === 'failed').map((d) => ({ row: d.row, label: d.studentId, status: d.status, reason: d.reason })),
+        // Imported, but a supervisor email has no account yet — linked
+        // automatically when it is created (server pendingSupervisorLink.ts).
+        waitingRows: s.details.filter((d) => d.status === 'imported' && d.reason).map((d) => ({ row: d.row, label: d.studentId, status: d.status, reason: d.reason })),
       });
       onImported?.();
     } catch (err) {
@@ -246,6 +249,23 @@ export function BulkImportModal({ scope, onClose, onImported }: BulkImportModalP
                     #{r.row} {r.label || '—'}: {r.reason}
                   </p>
                 ))}
+              </div>
+            )}
+            {summary.waitingRows && summary.waitingRows.length > 0 && (
+              <div className="mt-3 grid gap-1">
+                <p className="text-xs font-semibold text-ink">
+                  {lang === 'he'
+                    ? `נוספו וממתינים לחשבון מנחה (${summary.waitingRows.length}) — יקושרו אוטומטית כשהחשבון ייפתח:`
+                    : `Added, waiting for a supervisor account (${summary.waitingRows.length}) — linked automatically once it exists:`}
+                </p>
+                {summary.waitingRows.slice(0, 10).map((r, i) => (
+                  <p key={i} className="text-xs text-muted">
+                    #{r.row} {r.label || '—'}: {r.reason}
+                  </p>
+                ))}
+                {summary.waitingRows.length > 10 && (
+                  <p className="text-xs text-muted">{lang === 'he' ? `ועוד ${summary.waitingRows.length - 10}…` : `…and ${summary.waitingRows.length - 10} more`}</p>
+                )}
               </div>
             )}
           </div>

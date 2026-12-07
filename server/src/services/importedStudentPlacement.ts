@@ -13,10 +13,17 @@
 //   4. tells the supervisor(s) which grades are still to be entered.
 // Best-effort from the caller's side: a failure here never undoes the signup
 // itself; it is audit-logged so staff can place the student by hand.
+//
+// The roster may name a supervisor who has no account yet (supervisorPending).
+// Then placement waits: the roster entry is marked
+// placementWaitingForSupervisor and services/pendingSupervisorLink.ts runs
+// this again once that supervisor's account is created. A missing SECONDARY
+// supervisor doesn't hold anything up — the project is created with the
+// primary, and the secondary is added later (pendingSecondarySupervisorEmail).
 
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
-import type { RosterEntry } from './studentRoster.js';
+import { findSupervisorByEmail, type RosterEntry } from './studentRoster.js';
 import { resolveWorkflowTemplateRefs } from './workflowTemplates.js';
 import { assignProjectRecordNumber } from './projectRecordNumber.js';
 import { enrollStudentInProject } from './projectEnrollment.js';
@@ -24,15 +31,107 @@ import { maybeOpenThesisExamForProject } from './thesisExam.js';
 import { notifyUser } from './notify.js';
 import { logAuditEvent } from './auditLog.js';
 
-export async function placeImportedStudent(uid: string, entry: RosterEntry): Promise<string | null> {
+/** A supervisor named on the roster without an account may have one by now
+ *  (created through a path that didn't run the link) — look again. */
+async function resolvePendingSupervisors(entry: RosterEntry): Promise<void> {
+  const ip = entry.inProgress!;
+  const patch: Record<string, unknown> = {};
+  if (!ip.supervisorId && ip.supervisorEmail) {
+    const found = await findSupervisorByEmail(ip.supervisorEmail);
+    if ('uid' in found) {
+      ip.supervisorId = found.uid; ip.supervisorPending = false;
+      patch['inProgress.supervisorId'] = found.uid; patch['inProgress.supervisorPending'] = false;
+    }
+  }
+  if (!ip.secondarySupervisorId && ip.secondarySupervisorEmail) {
+    const found = await findSupervisorByEmail(ip.secondarySupervisorEmail);
+    if ('uid' in found && found.uid !== ip.supervisorId) {
+      ip.secondarySupervisorId = found.uid; ip.secondarySupervisorPending = false;
+      patch['inProgress.secondarySupervisorId'] = found.uid; patch['inProgress.secondarySupervisorPending'] = false;
+    }
+  }
+  if (Object.keys(patch).length) await db.collection('approvedStudents').doc(entry.id).update(patch);
+}
+
+/** The primary supervisor has no account yet: the student is registered but
+ *  not placed. Their track is still locked (a masters student mustn't be
+ *  sent to choose one), and they're told why their project isn't there. */
+async function waitForSupervisor(uid: string, entry: RosterEntry): Promise<void> {
+  const ip = entry.inProgress!;
+  await db.collection('approvedStudents').doc(entry.id).update({
+    placementWaitingForSupervisor: true,
+    placementWaitingSince: new Date().toISOString(),
+  });
+  if (entry.degreeType === 'masters') {
+    await db.collection('users').doc(uid).update({
+      track: ip.projectType,
+      trackLocked: true,
+      trackLockedReason: 'imported_in_progress',
+      trackLockedAt: admin.firestore.Timestamp.now(),
+    });
+  }
+  const kindHe = ip.projectType === 'thesis' ? 'התזה' : 'הפרויקט';
+  await notifyUser({
+    recipientId: uid,
+    type: 'general',
+    titleHe: `${kindHe} שלך יופיע בקרוב`,
+    titleEn: 'Your project will appear soon',
+    bodyHe: `נרשמת בהצלחה. ${kindHe} שלך ("${ip.titleHe}") יופיע במערכת אוטומטית ברגע שחשבון המנחה שלך ייפתח — אין צורך לבחור פרויקט או להגיש בקשה.`,
+    bodyEn: `You're registered. Your ${ip.projectType} ("${ip.titleEn}") will appear automatically as soon as your supervisor's account is set up in the system — no need to pick a project or apply.`,
+  }).catch((err) => console.error(`placeImportedStudent: waiting notify ${uid} failed:`, err));
+  await logAuditEvent({
+    userId: uid,
+    userRole: 'student',
+    action: 'imported_student_waiting_for_supervisor',
+    entityType: 'user',
+    entityId: uid,
+    newValue: { rosterEntryId: entry.id, supervisorEmail: ip.supervisorEmail },
+    explanation: 'Imported in-progress student signed up before their supervisor has an account — placed automatically once it is created.',
+  });
+}
+
+export async function placeImportedStudent(
+  uid: string,
+  entry: RosterEntry,
+  opts: { deferred?: boolean } = {},
+): Promise<string | null> {
   const ip = entry.inProgress;
   if (!ip) return null;
 
   try {
+    await resolvePendingSupervisors(entry);
+    if (!ip.supervisorId) {
+      await waitForSupervisor(uid, entry);
+      return null;
+    }
+    const supervisorId: string = ip.supervisorId;
+
+    // Placed later than signup (the supervisor's account came afterwards):
+    // in the meantime staff may have placed the student by hand, or they
+    // joined some other project — never give them a second one.
+    if (opts.deferred) {
+      const student = (await db.collection('users').doc(uid).get()).data();
+      const existing = await db.collection('projects').where('enrolledStudentIds', 'array-contains', uid).limit(1).get();
+      if (!student || student.isActive === false || student.hasActiveProject || !existing.empty) {
+        await db.collection('approvedStudents').doc(entry.id).update({ placementWaitingForSupervisor: false });
+        await logAuditEvent({
+          userId: uid,
+          userRole: 'student',
+          action: 'imported_student_placement_skipped',
+          entityType: 'user',
+          entityId: uid,
+          newValue: { rosterEntryId: entry.id, reason: !student ? 'no_user' : student.isActive === false ? 'inactive' : 'already_has_project' },
+          explanation: 'Supervisor account now exists, but the student already has a project (or no active account) — not placed again.',
+        });
+        return null;
+      }
+    }
+
     const degreeType = entry.degreeType;
     const projectType = degreeType === 'bachelors' ? 'project' : ip.projectType;
     const facultyId = entry.facultyId;
     const major = entry.major ?? null;
+    const pendingSecondaryEmail = !ip.secondarySupervisorId && ip.secondarySupervisorEmail ? ip.secondarySupervisorEmail : null;
 
     // No approved template for this track → refs stay empty and enrollment
     // falls back to the same faculty/default template the import counted
@@ -65,8 +164,11 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
       minCreditPoints: null,
       facultyId,
       ...(major ? { major } : {}),
-      supervisorId: ip.supervisorId,
+      supervisorId,
       ...(ip.secondarySupervisorId ? { secondarySupervisorId: ip.secondarySupervisorId } : {}),
+      // Named on the roster but no account yet — pendingSupervisorLink.ts
+      // sets secondarySupervisorId when it is created.
+      ...(pendingSecondaryEmail ? { pendingSecondarySupervisorEmail: pendingSecondaryEmail } : {}),
       projectId: projectRef.id,
       enrolledStudentIds: [],
       // Never 'active': this project is the student's own, not one offered
@@ -84,7 +186,7 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
     });
 
     await enrollStudentInProject(
-      projectRef.id, uid, ip.supervisorId, facultyId,
+      projectRef.id, uid, supervisorId, facultyId,
       { degreeType, projectType },
       { startDate, completedMilestones: ip.completedMilestones },
     );
@@ -103,6 +205,7 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
     await db.collection('approvedStudents').doc(entry.id).update({
       placedProjectId: projectRef.id,
       placedAt: new Date().toISOString(),
+      placementWaitingForSupervisor: false,
     });
 
     // A thesis exam milestone that is now the current one opens as if its
@@ -116,7 +219,7 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
       ? (await db.collection('milestones').where('projectId', '==', projectRef.id).where('importedAsDone', '==', true).get())
           .docs.filter((d) => !d.data().importedApprovalOnly).length
       : 0;
-    const supervisorIds = [ip.supervisorId, ip.secondarySupervisorId].filter((x): x is string => !!x);
+    const supervisorIds = [supervisorId, ip.secondarySupervisorId].filter((x): x is string => !!x);
 
     // Details the file left out, for the supervisors to fill in.
     if (ip.titleDefaulted || startDateMissing) {
@@ -167,7 +270,8 @@ export async function placeImportedStudent(uid: string, entry: RosterEntry): Pro
       entityType: 'project',
       entityId: projectRef.id,
       newValue: {
-        rosterEntryId: entry.id, supervisorId: ip.supervisorId, secondarySupervisorId: ip.secondarySupervisorId,
+        rosterEntryId: entry.id, supervisorId, secondarySupervisorId: ip.secondarySupervisorId,
+        pendingSecondarySupervisorEmail: pendingSecondaryEmail, deferred: !!opts.deferred,
         startDate: ip.startDate, startDateSource: ip.startDateSource ?? 'file', startDateMissing,
         titleIsPlaceholder: !!ip.titleDefaulted,
         completedMilestones: ip.completedMilestones, degreeType, projectType,

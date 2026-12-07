@@ -95,6 +95,9 @@ export type AuditAction =
   // first signup (services/importedStudentPlacement.ts), or placement failed.
   | 'imported_student_placed'
   | 'imported_student_placement_failed'
+  | 'imported_student_waiting_for_supervisor'
+  | 'imported_student_placement_skipped'
+  | 'pending_supervisor_linked'
   // Staff entered/changed the grade of a milestone the student had finished
   // before being brought into the system (importedAsDone).
   | 'imported_milestone_grade_set'

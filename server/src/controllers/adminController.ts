@@ -33,6 +33,7 @@ import { sendNotificationEmail } from '../services/emailService.js';
 import { validateSystemAdminPassword, validateStandardPassword, computeIsEligible } from './userController.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { mergeUsers, MergeError } from '../services/userMerge.js';
+import { linkPendingSupervisorAssignments } from '../services/pendingSupervisorLink.js';
 
 const db = admin.firestore();
 
@@ -898,6 +899,9 @@ export const createAdminUser = async (req: AuthenticatedRequest, res: Response) 
       createdAt: new Date().toISOString()
     });
     await setTempPasswordHash(authUser.uid, tempPassword);
+    // A supervisor named on the student roster before they had an account
+    // gets linked to those students/projects now (services/pendingSupervisorLink.ts).
+    await linkPendingSupervisorAssignments(authUser.uid);
 
     try {
       // Also attempts SMS (iff a phoneNumber was given) and push (naturally
@@ -1329,6 +1333,10 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
       },
     });
 
+    // A supervisor named on the student roster before they had an account
+    // gets linked to those students/projects now (services/pendingSupervisorLink.ts).
+    await linkPendingSupervisorAssignments(userId);
+
     return res.status(200).json({ success: true, message: `User role updated to ${role}.` });
   } catch (error: any) {
     console.error('updateUserRoleAdmin Error:', error);
@@ -1376,6 +1384,8 @@ export const toggleUserStatusAdmin = async (req: AuthenticatedRequest, res: Resp
       // Same stale-incident bug as resetUserPasswordAdmin — see
       // clearStalePendingIncident's comment.
       await clearStalePendingIncident(userId);
+      // A reactivated supervisor picks up anything that waited on their email.
+      await linkPendingSupervisorAssignments(userId);
     }
 
     return res.status(200).json({ success: true, message: `User status updated to ${isActive ? 'Active' : 'Suspended'}.` });

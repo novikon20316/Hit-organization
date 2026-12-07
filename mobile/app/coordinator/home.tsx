@@ -815,12 +815,17 @@ export default function CoordinatorHome() {
         .map((d) => `#${d.row} ${d.studentId || '—'}: ${d.reason}`)
         .slice(0, 10)
         .join('\n');
+      // Imported, but the supervisor email has no account yet — linked
+      // automatically when it is created (server pendingSupervisorLink.ts).
+      const waiting = summary.details.filter((d) => d.status === 'imported' && d.reason).length;
+      const waitingHe = waiting ? `\nממתינים לחשבון מנחה: ${waiting} (יקושרו אוטומטית כשהחשבון ייפתח)` : '';
+      const waitingEn = waiting ? `\nWaiting for a supervisor account: ${waiting} (linked automatically once it exists)` : '';
       Alert.alert(
         lang === 'he' ? '🎓 תוצאות ייבוא רשימת סטודנטים' : '🎓 Student Roster Import Results',
         lang === 'he'
-          ? `נוספו: ${summary.imported}\nדולגו: ${summary.skipped}\nנכשלו: ${summary.failed}\nמתוך ${summary.totalRows} שורות` +
+          ? `נוספו: ${summary.imported}\nדולגו: ${summary.skipped}\nנכשלו: ${summary.failed}\nמתוך ${summary.totalRows} שורות` + waitingHe +
             (failedLines ? `\n\n${failedLines}` : '')
-          : `Added: ${summary.imported}\nSkipped: ${summary.skipped}\nFailed: ${summary.failed}\nof ${summary.totalRows} rows` +
+          : `Added: ${summary.imported}\nSkipped: ${summary.skipped}\nFailed: ${summary.failed}\nof ${summary.totalRows} rows` + waitingEn +
             (failedLines ? `\n\n${failedLines}` : '')
       );
     } catch (e: any) {
