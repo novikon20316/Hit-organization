@@ -60,6 +60,7 @@ export function DefenseLogisticsModal({ group, onClose, onSaved }: DefenseLogist
           basePath="project-coordinator"
           projectId={group.id}
           milestoneId={null}
+          datePicks={group.defenseDatePick?.participants ?? null}
           confirmedDate={group.defenseDate ? new Date(group.defenseDate) : null}
           initial={isEdit ? group : undefined}
           inputClassName={inputCls}

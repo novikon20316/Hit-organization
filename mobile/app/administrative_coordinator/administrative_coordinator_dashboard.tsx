@@ -28,6 +28,7 @@ import { AdministrativeCoordinatorDashboardStyles, AdministrativeCoordinatorModa
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import CreateOwnProjectButton from '@/components/CreateOwnProjectButton';
 import type { AppUser } from '@/types';
+import type { DatePickParticipant } from '@/utils/defenseDatePicks';
 import ChatbotFab from '@/components/ChatbotFab';
 import { TourTarget } from '@/components/onboarding/TourTarget';
 import { ap } from '@/constants/theme';
@@ -85,6 +86,9 @@ interface ProjectGroup {
   onlineDefenseLink?: string | null;
   zoomMeeting?:     DefenseZoomMeeting | null;
   defenseDurationMinutes?: number | null;
+  /** Coordinator-picks defense still waiting for its date — who picked what
+   *  (server projectCoordinatorController.ts's pickStateOf). */
+  defenseDatePick?: { status: string; participants: DatePickParticipant[] } | null;
   submissionsCount:number;
   overdueCount:    number;
   isOverdue:       boolean;
@@ -1768,6 +1772,7 @@ export default function ProjectCoordinatorDashboard() {
         projectTitle={defenseModalGroup?.projectTitle}
         confirmedDate={defenseModalGroup?.defenseDate ? new Date(defenseModalGroup.defenseDate) : null}
         initial={defenseModalGroup?.defenseTime ? defenseModalGroup : undefined}
+        datePicks={defenseModalGroup?.defenseDatePick?.participants ?? null}
         lang={lang}
         isRtl={lang === 'he'}
         guideKey={DEFENSE_LOGISTICS_GUIDE_KEY}

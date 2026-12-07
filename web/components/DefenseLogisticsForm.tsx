@@ -21,6 +21,8 @@ import {
   type DefenseMode,
   type DefenseStaffBasePath,
 } from '@/lib/defenseDisplay';
+import { formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
+import { DatePicksSummary } from '@/app/coordinator/home/DatePicksSummary';
 
 const MODES: DefenseMode[] = ['in_person', 'zoom', 'hybrid'];
 
@@ -63,6 +65,10 @@ export interface DefenseLogisticsFormProps {
   tooltip?: (key: string) => { he: string; en: string } | undefined;
   onSaved: () => void;
   onCancel?: () => void;
+  /** Coordinator-picks defense still waiting for its date (server
+   *  defenseScheduling.ts): everyone's picks. The form then sets the date
+   *  too — only among the dates everyone picked, when there are some. */
+  datePicks?: DatePickParticipant[] | null;
 }
 
 export function DefenseLogisticsForm({
@@ -77,6 +83,7 @@ export function DefenseLogisticsForm({
   tooltip,
   onSaved,
   onCancel,
+  datePicks,
 }: DefenseLogisticsFormProps) {
   const { lang } = useLanguage();
   const isEdit = !!initial?.defenseTime;
@@ -113,6 +120,14 @@ export function DefenseLogisticsForm({
   // is an optional override, without it it's the only way to get a link.
   const needsManualLink = needsOnline && (zoomConfigured === false || showManualLink) && !manualLink.trim();
   const dateChanged = !!date && date !== originalDate;
+  const pickMode = !!datePicks && datePicks.length > 0;
+  const todayValue = toDateInputValue(new Date());
+  const rankedPicks = pickMode ? rankPickedDates(datePicks!).filter((r) => r.date >= todayValue) : [];
+  const pickTotal = datePicks?.length ?? 0;
+  const sharedByAll = rankedPicks.filter((r) => r.count === pickTotal && pickTotal > 1).map((r) => r.date);
+  // Everyone picked the same dates — she chooses among those only (the server enforces it too).
+  const sharedOnly = sharedByAll.length > 0;
+  const pickChoices = sharedOnly ? rankedPicks.filter((r) => sharedByAll.includes(r.date)) : rankedPicks;
   const he = lang === 'he';
 
   const handleSave = async () => {
@@ -195,10 +210,42 @@ export function DefenseLogisticsForm({
         <p className="mt-1 text-xs text-muted">{defenseModeLabel(mode, lang)}</p>
       </div>
 
+      {pickMode && (
+        <div className="mt-4">
+          <p className="text-sm font-medium">📅 {he ? 'המועדים שנבחרו' : 'Picked dates'}</p>
+          <p className="mt-1 text-xs text-muted">
+            {sharedOnly
+              ? (he ? 'כל הבוחנים והמנחה בחרו בתאריכים המסומנים בירוק — יש לבחור אחד מהם.' : 'The examiners and the supervisor all picked the dates in green — choose one of them.')
+              : (he ? 'בחר/י תאריך מתוך הבחירות, או תאריך אחר בשדה התאריך.' : 'Choose one of the picked dates, or another date in the date field.')}
+          </p>
+          <DatePicksSummary participants={datePicks!} highlight={sharedByAll} />
+          {pickChoices.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label={he ? 'מועדים שנבחרו' : 'Picked dates'}>
+              {pickChoices.map((r) => (
+                <button
+                  key={r.date}
+                  type="button"
+                  role="radio"
+                  aria-checked={date === r.date}
+                  onClick={() => { setDate(r.date); setError(''); }}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${date === r.date ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-paper text-ink hover:border-primary'}`}
+                >
+                  {formatPickDay(r.date, lang)} · {r.count}/{pickTotal}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mt-4 grid grid-cols-2 gap-3">
         <label data-field-guide-id="date" className="block">
           <FieldLabel tip={tooltip?.('date')}>{he ? 'תאריך' : 'Date'}</FieldLabel>
-          <input type="date" value={date} min={toDateInputValue(new Date())} onChange={(e) => setDate(e.target.value)} className={inputClassName} />
+          {sharedOnly ? (
+            <p className={inputClassName} aria-live="polite">{date ? formatPickDay(date, lang) : (he ? 'בחר/י מהרשימה' : 'Choose above')}</p>
+          ) : (
+            <input type="date" value={date} min={toDateInputValue(new Date())} onChange={(e) => setDate(e.target.value)} className={inputClassName} />
+          )}
         </label>
         <label data-field-guide-id="time" className="block">
           <FieldLabel tip={tooltip?.('time')}>{he ? 'שעה' : 'Time'}</FieldLabel>

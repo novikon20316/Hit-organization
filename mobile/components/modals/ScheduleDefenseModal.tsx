@@ -26,6 +26,8 @@ import {
   type DefenseMode,
   type DefenseStaffBasePath,
 } from '@/utils/defenseDisplay';
+import { formatPickDay, rankPickedDates, type DatePickParticipant } from '@/utils/defenseDatePicks';
+import { DatePicksSummary } from '@/components/DatePicksSummary';
 
 type Lang = 'he' | 'en';
 
@@ -70,6 +72,10 @@ interface Props {
   guideSteps?: FieldGuideStep[];
   onClose: () => void;
   onSaved: () => void;
+  /** Coordinator-picks defense still waiting for its date (server
+   *  defenseScheduling.ts): everyone's picks. The form then sets the date
+   *  too — only among the dates everyone picked, when there are some. */
+  datePicks?: DatePickParticipant[] | null;
 }
 
 export default function ScheduleDefenseModal(props: Props) {
@@ -80,7 +86,7 @@ export default function ScheduleDefenseModal(props: Props) {
 
 function ScheduleDefenseForm({
   visible, basePath, projectId, projectTitle, milestoneId, confirmedDate, initial,
-  lang, isRtl, guideKey, guideSteps, onClose, onSaved,
+  lang, isRtl, guideKey, guideSteps, onClose, onSaved, datePicks,
 }: Props) {
   const he = lang === 'he';
   const isEdit = !!initial?.defenseTime;
@@ -110,6 +116,14 @@ function ScheduleDefenseForm({
   const useManualLink = zoomConfigured === false || showManualLink;
   const existingApiMeeting = initial?.zoomMeeting?.createdBy === 'api' && !!initial?.onlineDefenseLink;
   const dateChanged = !!date && date !== originalDate;
+  const pickMode = !!datePicks && datePicks.length > 0;
+  const todayValue = toDateValue(new Date());
+  const rankedPicks = pickMode ? rankPickedDates(datePicks!).filter((r) => r.date >= todayValue) : [];
+  const pickTotal = datePicks?.length ?? 0;
+  const sharedByAll = rankedPicks.filter((r) => r.count === pickTotal && pickTotal > 1).map((r) => r.date);
+  // Everyone picked the same dates — she chooses among those only (the server enforces it too).
+  const sharedOnly = sharedByAll.length > 0;
+  const pickChoices = sharedOnly ? rankedPicks.filter((r) => sharedByAll.includes(r.date)) : rankedPicks;
   const tip = (key: string) => guideSteps?.find((s) => s.key === key)?.description;
   const fail = (msg: string) => Alert.alert(he ? 'שגיאה' : 'Error', msg);
 
@@ -186,11 +200,42 @@ function ScheduleDefenseForm({
           </View>
         </FieldGuideTarget>
 
+        {pickMode && (
+          <View style={{ marginTop: 12 }}>
+            <Text style={[s.label, { textAlign: isRtl ? 'right' : 'left' }]}>📅 {he ? 'המועדים שנבחרו' : 'Picked dates'}</Text>
+            <Text style={[s.subtitle, { textAlign: isRtl ? 'right' : 'left' }]}>
+              {sharedOnly
+                ? (he ? 'כל הבוחנים והמנחה בחרו בתאריכים המסומנים בירוק — יש לבחור אחד מהם.' : 'The examiners and the supervisor all picked the dates in green — choose one of them.')
+                : (he ? 'בחר/י תאריך מתוך הבחירות, או הקלד/י תאריך אחר.' : 'Choose one of the picked dates, or type another date.')}
+            </Text>
+            <DatePicksSummary participants={datePicks!} lang={lang} highlight={sharedByAll} />
+            <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {pickChoices.map((r) => (
+                <Pressable
+                  key={r.date}
+                  onPress={() => setDate(r.date)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: date === r.date }}
+                  style={{ borderWidth: 1.5, borderColor: date === r.date ? '#2563EB' : '#D1D5DB', backgroundColor: date === r.date ? '#2563EB' : '#fff', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: date === r.date ? '#fff' : '#111827' }}>
+                    {formatPickDay(r.date, lang)} · {r.count}/{pickTotal}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+
         <FieldGuideTarget fieldKey="date">
           <View>
             <FieldLabel isRtl={isRtl} tip={tip('date')} text={he ? 'תאריך (YYYY-MM-DD)' : 'Date (YYYY-MM-DD)'} />
-            <TextInput accessibilityLabel={he ? 'תאריך (YYYY-MM-DD)' : 'Date (YYYY-MM-DD)'} style={inputStyle} value={date} onChangeText={setDate} placeholder="2026-12-31" placeholderTextColor="#9CA3AF" autoCapitalize="none" />
-            {dateChanged && (
+            {sharedOnly ? (
+              <Text style={inputStyle} accessibilityLiveRegion="polite">{date ? formatPickDay(date, lang) : (he ? 'בחר/י מהרשימה' : 'Choose above')}</Text>
+            ) : (
+              <TextInput accessibilityLabel={he ? 'תאריך (YYYY-MM-DD)' : 'Date (YYYY-MM-DD)'} style={inputStyle} value={date} onChangeText={setDate} placeholder="2026-12-31" placeholderTextColor="#9CA3AF" autoCapitalize="none" />
+            )}
+            {dateChanged && !pickMode && (
               <Text style={[s.subtitle, { color: '#B45309', marginTop: 6 }]}>
                 ⚠️ {he
                   ? 'שינוי התאריך יעדכן את הסטודנטים, המנחה והבוחנים, ובוחנים חיצוניים יקבלו קוד גישה חדש.'

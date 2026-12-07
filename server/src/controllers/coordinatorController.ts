@@ -22,6 +22,7 @@ import {
   validateReservedDate,
   COORDINATOR_PICK_ROLES,
   isCoordinatorPickMode,
+  DEFENSE_DATE_COORDINATOR,
   DefenseDateError,
 } from '../services/defenseScheduling.js';
 import { hasActionGrant, withinCoordinatorScope, resolveProjectScope, resolveMilestoneScope, resolveStaffForScope, type ResourceScope } from '../services/scopeAuthorization.js';
@@ -2073,15 +2074,40 @@ export const assignDefense = async (req: AuthenticatedRequest, res: Response) =>
     // Pre-read outside the transaction only to drive the Zoom API calls
     // (network calls can't run inside a Firestore transaction); the
     // transaction below re-reads and re-checks the same state.
-    const pre = defenseMilestonesSnap.docs[0]!.data();
-    const preCheck = checkDefenseEditable(pre);
-    if (preCheck) {
-      return res.status(409).json({ message: L(req, preCheck.en, preCheck.he) });
-    }
+    let pre = defenseMilestonesSnap.docs[0]!.data();
     // Coordinator-picks defense (Electrical M.Sc. project): the administrative
     // coordinator sets the time, place and format, not the faculty coordinator.
     if (isCoordinatorPickMode(pre) && !hasAnyRole(req.user, COORDINATOR_PICK_ROLES)) {
       return res.status(403).json({ message: L(req, 'Only the administrative coordinator sets this defense\'s details.', 'את פרטי ההגנה הזו קובעת הרכזת האדמיניסטרטיבית בלבד.') });
+    }
+    // Its date not decided yet (picks still coming in, or waiting on her): one
+    // save of her Schedule Defense form sets the date first — same rules as
+    // the decision window (reserveDefenseDate: shared dates only when there
+    // are some) — and then the logistics below.
+    if (isCoordinatorPickMode(pre) && (pre.status === 'awaiting_defense_date' || pre.status === DEFENSE_DATE_COORDINATOR)) {
+      if (!requestedDate) {
+        return res.status(400).json({ message: L(req, 'Choose the defense date.', 'יש לבחור את תאריך ההגנה.') });
+      }
+      const invalidDate = validateReservedDate(requestedDate);
+      if (invalidDate) return res.status(400).json({ message: L(req, invalidDate.en, invalidDate.he) });
+      try {
+        await reserveDefenseDate(defenseMilestoneRef.id, coordinatorId, requestedDate, { mayDecidePicks: true });
+      } catch (error) {
+        if (error instanceof DefenseDateError) return res.status(error.status).json({ message: L(req, error.en, error.he) });
+        throw error;
+      }
+      await logProjectRecordEntry({
+        projectId,
+        type: 'defense_date_resolved',
+        actorId: coordinatorId,
+        actorRole: req.user!.role,
+        data: { milestoneId: defenseMilestoneRef.id, date: requestedDate, how: 'reserved_by_coordinator' },
+      });
+      pre = (await defenseMilestoneRef.get()).data() ?? pre;
+    }
+    const preCheck = checkDefenseEditable(pre);
+    if (preCheck) {
+      return res.status(409).json({ message: L(req, preCheck.en, preCheck.he) });
     }
     const currentDateISO: string | null = pre.dueDate?.toDate ? dayjs(pre.dueDate.toDate()).tz(DEFENSE_TZ).format('YYYY-MM-DD') : null;
     const dateISO = requestedDate ?? currentDateISO;

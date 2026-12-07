@@ -1,6 +1,7 @@
 // app/administrative_coordinator/dashboard/types.ts
 
 import type { DefenseMode, DefenseZoomMeeting } from '@/lib/defenseDisplay';
+import type { DatePickParticipant } from '@/lib/defenseDatePicks';
 export interface MemberMilestoneGrade {
   type: string;
   /** Snapshotted from the workflow template at enrollment — the only real
@@ -38,6 +39,9 @@ export interface ProjectGroup {
   onlineDefenseLink?: string | null;
   zoomMeeting?: DefenseZoomMeeting | null;
   defenseDurationMinutes?: number | null;
+  /** Coordinator-picks defense still waiting for its date — who picked what
+   *  (server projectCoordinatorController.ts's pickStateOf). */
+  defenseDatePick?: { status: string; participants: DatePickParticipant[] } | null;
   submissionsCount: number;
   overdueCount: number;
   isOverdue: boolean;

@@ -110,6 +110,31 @@ function resolveCoordinatorScopes(user: AuthenticatedRequest['user']): DegreeSco
  * resolved from her actual assigned degree(s), and a coordinator responsible
  * for more than one degree sees all of them at once.
  */
+/** A coordinator-picks defense (services/defenseScheduling.ts) still waiting
+ *  for its date: each participant's picks in the current round (null = not
+ *  picked yet). Null for any other defense. */
+function pickStateOf(defense: any): { status: string; participants: Array<{ key: string; name: string; role: 'supervisor' | 'examiner'; dates: string[] | null }> } | null {
+  if (!defense) return null;
+  const dm = defense.dateMatching;
+  const pickMode = defense.coordinatorPicksDefenseDate === true || dm?.mode === 'coordinator_picks';
+  if (!pickMode || !dm || (defense.status !== 'awaiting_defense_date' && defense.status !== 'defense_date_coordinator')) return null;
+  const round = dm.currentRound ?? 0;
+  const keys: string[] = dm.rounds?.[round]?.panel ?? [];
+  const panel: Array<{ type: string; ref: string; displayName: string }> = defense.defensePanel ?? [];
+  return {
+    status: defense.status,
+    participants: keys.map((key) => {
+      const sub = dm.submissions?.[key];
+      return {
+        key,
+        name: dm.participantNames?.[key] || panel.find((p) => `${p.type}:${p.ref}` === key)?.displayName || '—',
+        role: key.startsWith('supervisor:') ? 'supervisor' as const : 'examiner' as const,
+        dates: sub && sub.roundIndex === round ? sub.candidateDates ?? [] : null,
+      };
+    }),
+  };
+}
+
 export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.user?.uid;
   if (!uid) return res.status(401).json({ message: L(req, 'Unauthorized.', 'אין הרשאה.') });
@@ -295,6 +320,9 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         onlineDefenseLink: data.onlineDefenseLink ?? null,
         zoomMeeting: data.zoomMeeting ?? null,
         defenseDurationMinutes: data.defenseDurationMinutes ?? null,
+        // Coordinator-picks defense whose date isn't decided yet: who picked
+        // which dates, so her Schedule Defense form can set the date too.
+        defenseDatePick: pickStateOf(projectMilestones.find((m) => m.type === 'defense')),
         submissionsCount,
         overdueCount: overdueMilestones.length,
         isOverdue,
