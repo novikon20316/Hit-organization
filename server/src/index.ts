@@ -75,7 +75,7 @@ import { apiLimiter } from './middleware/rateLimit.js';
 import recoveryRoutes from './routes/recoveryRoutes.js';
 import { checkRecoveryBackupFreshness } from './services/recovery/status.js';
 import { retryRecoveryJournal } from './services/recovery/journal.js';
-import { serverIncidentMiddleware, captureRequestError } from './services/serverIncidents.js';
+import { serverIncidentMiddleware, captureRequestError, maskUrlForLog } from './services/serverIncidents.js';
 import { registerAppForCodeLocator } from './services/codeLocator.js';
 import { WEBSITE_URL } from './config/links.js';
 import { resolveLanguage } from './middleware/language.js';
@@ -202,7 +202,8 @@ cloudinary.config({
 });
 
 app.use((req, res, next) => {
-  console.log(`📥 Incoming: ${req.method} ${req.url}`);
+  // Access codes in the URL (examiner links, ?code=) are written as *****.
+  console.log(`📥 Incoming: ${req.method} ${maskUrlForLog(req.originalUrl)}`);
   next();
 });
 
