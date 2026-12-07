@@ -21,6 +21,7 @@ import type { InProgressProject } from './types';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { newProjectFieldInfo, pickNewProjectSteps } from '@/components/newProjectFieldGuide';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 const EDIT_PROJECT_GUIDE_KEY = 'coordinator-edit-project';
 const EDIT_PROJECT_STEPS = pickNewProjectSteps(['title', 'description', 'degreeType', 'projectType', 'teamSize', 'skills']);
@@ -168,7 +169,7 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
                 {lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date'}
                 {project.startDateMissing && <span className="text-danger"> · {lang === 'he' ? 'חסר — יש להזין' : 'missing — please enter'}</span>}
               </span>
-              <input type="date" max={new Date().toISOString().slice(0, 10)} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
+              <IsraeliDateInput max={new Date().toISOString().slice(0, 10)} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
             </label>
           )}
         </div>

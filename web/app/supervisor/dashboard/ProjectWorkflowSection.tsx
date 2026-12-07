@@ -32,6 +32,7 @@ import { MilestoneFilePanel, FilePreviewFrame } from '@/components/MilestoneFile
 import type { MyProject, SupervisorPendingMilestone, OpenMilestoneRequest } from './types';
 import { isThesisExamStep } from './types';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 interface ProjectWorkflowSectionProps {
   project: MyProject;
@@ -641,8 +642,7 @@ export function ProjectWorkflowSection({ project, pendingGrades, onGrade, openRe
 
                           {m.id && adjustingMilestoneId === m.id && (
                             <div className="mt-1.5 grid gap-1.5 rounded-md border border-[#c5c5d3] bg-[#f4f3fa] p-2">
-                              <input
-                                type="date"
+                              <IsraeliDateInput
                                 value={adjustDateText}
                                 onChange={(e) => setAdjustDateText(e.target.value)}
                                 className="rounded-md border border-[#c5c5d3] bg-white px-2 py-1 text-xs text-[#1a1b21]"

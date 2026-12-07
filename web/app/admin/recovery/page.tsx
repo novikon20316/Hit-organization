@@ -20,6 +20,7 @@ import {
   type AuthUserLine, type FileIndexLine, type FsDocLine, type KeyFile, type KeyKit, type RecoveryManifest,
 } from '@/lib/recovery/format';
 import { batchDocs, readRecoveryFile, recoveryApi, type RecoveryStatus, type RestoreMode, type RestoreScope, type RunSummary } from '@/lib/recovery/client';
+import { IsraeliDateTimeInput } from '@/components/IsraeliDateTimeInputs';
 
 const ADMIN_ROLES: AppRole[] = ['system_admin'];
 const FULL_CONFIRM = 'שחזור מלא';
@@ -704,8 +705,8 @@ function RestoreWizard({ status, t, lang, onChanged }: { status: RecoveryStatus;
               </label>
               {grace && (
                 <div className="flex flex-wrap gap-3 ps-6 text-xs text-muted">
-                  <label className="grid gap-1">{t('ההשבתה התחילה', 'Outage started')}<input type="datetime-local" className={input} value={graceFrom} onChange={(e) => setGraceFrom(e.target.value)} /></label>
-                  <label className="grid gap-1">{t('ההשבתה הסתיימה', 'Outage ended')}<input type="datetime-local" className={input} value={graceTo} onChange={(e) => setGraceTo(e.target.value)} /></label>
+                  <label className="grid gap-1">{t('ההשבתה התחילה', 'Outage started')}<IsraeliDateTimeInput className={input} value={graceFrom} onChange={(e) => setGraceFrom(e.target.value)} /></label>
+                  <label className="grid gap-1">{t('ההשבתה הסתיימה', 'Outage ended')}<IsraeliDateTimeInput className={input} value={graceTo} onChange={(e) => setGraceTo(e.target.value)} /></label>
                 </div>
               )}
               <label className="flex items-start gap-2">

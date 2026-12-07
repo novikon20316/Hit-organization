@@ -23,6 +23,7 @@ import type { FormFieldSpec, GradingComponentSpec, MilestoneFileType, MilestoneR
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { MILESTONE_FIELD_GUIDE, MILESTONE_MODAL_GUIDE_KEY } from './fieldGuide';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 function milestoneGuideEntry(key: string) {
   return MILESTONE_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -535,7 +536,7 @@ export function MilestoneRowModal({ open, editing, otherMilestones, committees, 
               <input type="number" min={0} value={days} onChange={(e) => setDays(e.target.value)} placeholder="90" className={inputCls} />
             ) : (
               <>
-                <input type="date" value={fixedDate} onChange={(e) => setFixedDate(e.target.value)} className={inputCls} />
+                <IsraeliDateInput value={fixedDate} onChange={(e) => setFixedDate(e.target.value)} className={inputCls} />
                 <p className="mt-1 text-xs text-muted">
                   {lang === 'he'
                     ? 'תאריך אחד לכל הסטודנטים בתבנית זו, ללא קשר למועד ההרשמה שלהם.'

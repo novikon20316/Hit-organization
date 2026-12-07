@@ -43,6 +43,7 @@ import {
   type MilestoneStatus,
 } from '@/app/student/home/types';
 import { underADayLeftLabel } from '@/lib/timeLeft';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -621,8 +622,7 @@ function MilestoneCard({
       {showAdjust && (
         <div className="mt-3 rounded-lg border border-line bg-paper p-3">
           <label className="block text-xs font-medium text-ink">{lang === 'he' ? 'תאריך יעד חדש' : 'New due date'}</label>
-          <input
-            type="date"
+          <IsraeliDateInput
             value={newDateText}
             onChange={(e) => setNewDateText(e.target.value)}
             className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none"

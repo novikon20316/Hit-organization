@@ -12,6 +12,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import type { Application } from './types';
+import { IsraeliDateTimeInput } from '@/components/IsraeliDateTimeInputs';
 
 const MAX_SLOTS = 5;
 
@@ -132,8 +133,7 @@ export function ProposeMeetingModal({ application, onClose, onProposed }: Propos
         <div className="mt-3 grid gap-2">
           {slots.map((slot, i) => (
             <div key={i} className="flex items-center gap-2">
-              <input
-                type="datetime-local"
+              <IsraeliDateTimeInput
                 value={slot}
                 onChange={(e) => updateSlot(i, e.target.value)}
                 className="flex-1 rounded-lg border border-supervisor-outline-variant bg-supervisor-surface-container-low px-3 py-2 text-sm text-supervisor-on-surface focus:border-supervisor-primary focus:outline-none"

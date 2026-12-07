@@ -24,6 +24,7 @@ import { VALID_ROLES } from '@/lib/roles';
 import { THESIS_EXAM_STEPS, THESIS_EXAM_STATUS_LABEL, formatExamDay, formatExamDeadline, formatExamSlot, thesisExamStepIndex } from '@/lib/thesisExam';
 import { AvailabilityPicker, EXAM_DAY_START, EXAM_MIN_MINUTES, EXAM_TIMES, fridayLatestEnd, isShabbat, latestEndFor, shiftTime } from '@/components/thesisExam/AvailabilityPicker';
 import { ThesisExamFormPanel, type ThesisExamFormSource } from '@/components/thesisExam/ThesisExamFormPanel';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 export default function ThesisExamPage() {
   const { loading: guardLoading, isAllowed } = useRequireRole(VALID_ROLES);
@@ -925,7 +926,7 @@ function CoordinatorDateForm({ exam, lang, onDone }: { exam: ThesisExamCard; lan
         {win ? (
           <span id={`coord-date-${exam.milestoneId}`} className="rounded-md border border-line bg-paper px-2 py-1 text-sm font-medium text-ink">{formatExamDay(win.date, lang, { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' })}</span>
         ) : (
-          <input id={`coord-date-${exam.milestoneId}`} type="date" min={min} value={date} onChange={(e) => { setDate(e.target.value); setError(''); }} aria-invalid={dateBad} className={fieldCls(dateBad)} />
+          <IsraeliDateInput id={`coord-date-${exam.milestoneId}`} min={min} value={date} onChange={(e) => { setDate(e.target.value); setError(''); }} aria-invalid={dateBad} className={fieldCls(dateBad)} />
         )}
         <label className="text-xs text-muted" htmlFor={`coord-from-${exam.milestoneId}`}>{he ? 'משעה' : 'From'}</label>
         <select id={`coord-from-${exam.milestoneId}`} value={from} onChange={(e) => { setFrom(e.target.value); setError(''); }} aria-invalid={timesBad} className={fieldCls(timesBad)}>

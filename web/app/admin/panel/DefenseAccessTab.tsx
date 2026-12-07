@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import type { DefenseAccessGrant } from './types';
+import { IsraeliDateTimeInput } from '@/components/IsraeliDateTimeInputs';
 
 export function DefenseAccessTab() {
   const { lang } = useLanguage();
@@ -114,8 +115,7 @@ export function DefenseAccessTab() {
 
               {statusFilter !== 'expired' ? null : extendingCode === g.code ? (
                 <div className="mt-3 grid gap-2">
-                  <input
-                    type="datetime-local"
+                  <IsraeliDateTimeInput
                     value={newDate}
                     onChange={(e) => setNewDate(e.target.value)}
                     className="w-full rounded-lg border border-admin-outline-variant bg-admin-surface-container-low px-3 py-2 text-sm text-admin-on-surface focus:border-admin-primary focus:bg-admin-surface-container-lowest focus:outline-none"

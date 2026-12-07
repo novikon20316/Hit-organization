@@ -23,6 +23,7 @@ import {
 } from '@/lib/defenseDisplay';
 import { formatFullDate, formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
 import { DatePicksSummary } from '@/app/coordinator/home/DatePicksSummary';
+import { IsraeliDateInput, Time24Input } from '@/components/IsraeliDateTimeInputs';
 
 const MODES: DefenseMode[] = ['in_person', 'zoom', 'hybrid'];
 
@@ -251,13 +252,13 @@ export function DefenseLogisticsForm({
           {sharedOnly ? (
             <p className={inputClassName} aria-live="polite">{date ? formatPickDay(date, lang) : (he ? 'בחר/י מהרשימה' : 'Choose above')}</p>
           ) : (
-            <input type="date" value={date} min={toDateInputValue(new Date())} onChange={(e) => setDate(e.target.value)} className={inputClassName} />
+            <IsraeliDateInput value={date} min={toDateInputValue(new Date())} onChange={(e) => setDate(e.target.value)} className={inputClassName} />
           )}
           {date && <span className="mt-1 block text-xs font-medium text-muted" aria-live="polite">📅 {formatFullDate(date, lang)}</span>}
         </label>
         <label data-field-guide-id="time" className="block">
           <FieldLabel tip={tooltip?.('time')}>{he ? 'שעה' : 'Time'}</FieldLabel>
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputClassName} />
+          <Time24Input value={time} onChange={(e) => setTime(e.target.value)} className={inputClassName} />
         </label>
       </div>
       {dateChanged && (

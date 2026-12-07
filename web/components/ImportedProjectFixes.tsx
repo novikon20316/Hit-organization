@@ -15,6 +15,7 @@ import { useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, ApiError } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 export interface ImportedProjectFixTarget {
   id: string;
@@ -124,7 +125,7 @@ export function ImportedProjectFixModal({ project, onClose, onSaved }: {
           {needDate && (
             <label className="block">
               <span className="mb-1 block text-sm font-medium">{he ? 'תאריך תחילת הפרויקט *' : 'Project start date *'}</span>
-              <input type="date" max={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
+              <IsraeliDateInput max={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
             </label>
           )}
         </div>

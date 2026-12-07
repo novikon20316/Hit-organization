@@ -17,6 +17,7 @@ import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRef
 import { Select } from '@/components/ui/Select';
 import { apiClient, type SeminarCalendarDefense, type SeminarRow } from '@/lib/apiClient';
 import { DEFENSE_CALENDAR_COLOR, SEMINAR_COLOR, formatSeminarDay, seminarHasStarted } from '@/lib/seminar';
+import { IsraeliDateInput, Time24Input } from '@/components/IsraeliDateTimeInputs';
 
 const inputCls = 'w-full rounded-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-low px-3 py-2 text-sm text-administrative-coordinator-on-surface focus:border-administrative-coordinator-primary focus:bg-administrative-coordinator-surface-container-lowest focus:outline-none';
 
@@ -449,11 +450,11 @@ function SeminarDateModal({
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">{lang === 'he' ? 'תאריך' : 'Date'}</span>
-            <input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+            <IsraeliDateInput min={today} value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
           </label>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">{lang === 'he' ? 'שעה' : 'Time'}</span>
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputCls} />
+            <Time24Input value={time} onChange={(e) => setTime(e.target.value)} className={inputCls} />
           </label>
         </div>
         <label className="mt-3 block">

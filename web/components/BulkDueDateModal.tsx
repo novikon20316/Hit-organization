@@ -10,6 +10,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 const MILESTONE_TYPE_OPTIONS: Array<{ value: string; he: string; en: string }> = [
   { value: '', he: 'כל אבני הדרך', en: 'All milestone types' },
@@ -187,7 +188,7 @@ export function BulkDueDateModal({ projects, onClose, onSaved }: BulkDueDateModa
 
         <label className="mt-4 block">
           <span className="mb-1.5 block text-sm font-medium text-ink">{lang === 'he' ? 'תאריך יעד חדש' : 'New due date'}</span>
-          <input type="date" value={dueDateText} onChange={(e) => setDueDateText(e.target.value)} className={inputCls} />
+          <IsraeliDateInput value={dueDateText} onChange={(e) => setDueDateText(e.target.value)} className={inputCls} />
         </label>
 
         <label className="mt-4 block">

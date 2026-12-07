@@ -28,6 +28,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { facultyLabel, roleLabel, type AppRole, type FacultyId } from '@/lib/i18n';
 import { FACULTY_COLORS } from '@/lib/facultyColors';
 import { ResponsiveContainer, AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 const ADMIN_ROLES: AppRole[] = ['system_admin'];
 // Must comfortably exceed usePresenceHeartbeat's ~25s send interval so a
@@ -715,8 +716,7 @@ export default function LiveTransportationPage() {
                 <option key={a} value={a}>{a}</option>
               ))}
             </Select>
-            <input
-              type="date"
+            <IsraeliDateInput
               value={tableDateFilter}
               onChange={(e) => setTableDateFilter(e.target.value)}
               className="rounded-md border border-admin-outline-variant bg-admin-surface-container-lowest px-2 py-1.5 text-xs text-admin-on-surface"

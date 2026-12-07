@@ -13,6 +13,7 @@ import { apiClient } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import { formatFullDate, formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
 import { DatePicksSummary } from './DatePicksSummary';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 interface ReserveDateModalProps {
   milestoneId: string;
@@ -144,9 +145,8 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
             <label className="mt-4 block text-sm font-medium text-coordinator-on-surface" htmlFor="reserve-defense-date">
               {pickMode ? (lang === 'he' ? 'או תאריך אחר' : 'Or another date') : lang === 'he' ? 'תאריך ההגנה' : 'Defense date'}
             </label>
-            <input
+            <IsraeliDateInput
               id="reserve-defense-date"
-              type="date"
               min={todayISO()}
               value={date}
               onChange={(e) => setDate(e.target.value)}

@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, downloadAuthenticatedFile } from '@/lib/apiClient';
 import { facultyLabel, type FacultyId } from '@/lib/i18n';
+import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 
 export function RecordsExportButton() {
   const { lang } = useLanguage();
@@ -69,11 +70,11 @@ export function RecordsExportButton() {
         )}
         <label className="flex flex-col gap-1 text-xs text-muted">
           {he ? 'מתאריך' : 'From'}
-          <input type="date" className={inputClass} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+          <IsraeliDateInput className={inputClass} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">
           {he ? 'עד תאריך' : 'To'}
-          <input type="date" className={inputClass} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+          <IsraeliDateInput className={inputClass} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
         </label>
         <button
           type="button"
