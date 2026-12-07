@@ -2056,7 +2056,9 @@ export const assignDefense = async (req: AuthenticatedRequest, res: Response) =>
     return res.status(400).json({ message: L(req, 'Date must be in YYYY-MM-DD format.', 'התאריך חייב להיות בפורמט YYYY-MM-DD.') });
   }
   if (requestedDate && dayjs.tz(requestedDate, DEFENSE_TZ).isBefore(dayjs().tz(DEFENSE_TZ).startOf('day'))) {
-    return res.status(400).json({ message: L(req, 'The defense date cannot be in the past.', 'תאריך ההגנה לא יכול להיות בעבר.') });
+    // Name the date (DD/MM/YYYY): an en-US browser's date field reads 07/12 as 12 July.
+    const shown = dayjs.tz(requestedDate, DEFENSE_TZ).format('DD/MM/YYYY');
+    return res.status(400).json({ message: L(req, `The defense date ${shown} (day/month/year) has already passed — check the day/month order.`, `תאריך ההגנה ${shown} (יום/חודש/שנה) כבר עבר — שימו לב לסדר היום והחודש.`) });
   }
 
   let createdMeetingId: string | null = null;

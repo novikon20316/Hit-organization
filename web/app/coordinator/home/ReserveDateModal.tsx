@@ -11,7 +11,7 @@ import { useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
-import { formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
+import { formatFullDate, formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
 import { DatePicksSummary } from './DatePicksSummary';
 
 interface ReserveDateModalProps {
@@ -54,6 +54,13 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
     setError('');
     if (!date) {
       setError(lang === 'he' ? 'יש לבחור תאריך' : 'Please pick a date');
+      return;
+    }
+    // The browser's date field may show MM/DD (en-US) — 07/12 is then 12 July.
+    if (date < todayISO()) {
+      setError(lang === 'he'
+        ? `התאריך שנבחר הוא ${formatFullDate(date, 'he')} — והוא כבר עבר. שימו לב לסדר היום והחודש בשדה התאריך.`
+        : `The chosen date is ${formatFullDate(date, 'en')}, which has passed. Check the day/month order in the date field.`);
       return;
     }
     // Same rule the server enforces (Sunday-Thursday) — caught here for a faster message.
@@ -145,6 +152,7 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
               onChange={(e) => setDate(e.target.value)}
               className="mt-1 w-full rounded-lg border border-coordinator-outline-variant bg-coordinator-surface-container-low px-3 py-2 text-sm text-coordinator-on-surface focus:border-coordinator-primary focus:bg-coordinator-surface-container-lowest focus:outline-none"
             />
+            {date && <p className="mt-1 text-xs font-medium text-coordinator-on-surface-variant" aria-live="polite">📅 {formatFullDate(date, lang)}</p>}
           </>
         )}
 

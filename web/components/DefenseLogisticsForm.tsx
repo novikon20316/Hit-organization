@@ -21,7 +21,7 @@ import {
   type DefenseMode,
   type DefenseStaffBasePath,
 } from '@/lib/defenseDisplay';
-import { formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
+import { formatFullDate, formatPickDay, rankPickedDates, type DatePickParticipant } from '@/lib/defenseDatePicks';
 import { DatePicksSummary } from '@/app/coordinator/home/DatePicksSummary';
 
 const MODES: DefenseMode[] = ['in_person', 'zoom', 'hybrid'];
@@ -147,6 +147,13 @@ export function DefenseLogisticsForm({
       setError(he ? 'יש לבחור תאריך' : 'Choose a date');
       return;
     }
+    // The browser's date field may show MM/DD (en-US) — 07/12 is then 12 July.
+    if (dateChanged && date < toDateInputValue(new Date())) {
+      setError(he
+        ? `התאריך שנבחר הוא ${formatFullDate(date, 'he')} — והוא כבר עבר. שימו לב לסדר היום והחודש בשדה התאריך.`
+        : `The chosen date is ${formatFullDate(date, 'en')}, which has passed. Check the day/month order in the date field.`);
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -246,6 +253,7 @@ export function DefenseLogisticsForm({
           ) : (
             <input type="date" value={date} min={toDateInputValue(new Date())} onChange={(e) => setDate(e.target.value)} className={inputClassName} />
           )}
+          {date && <span className="mt-1 block text-xs font-medium text-muted" aria-live="polite">📅 {formatFullDate(date, lang)}</span>}
         </label>
         <label data-field-guide-id="time" className="block">
           <FieldLabel tip={tooltip?.('time')}>{he ? 'שעה' : 'Time'}</FieldLabel>

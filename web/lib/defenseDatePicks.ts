@@ -55,3 +55,11 @@ export function rankPickedDates(participants: DatePickParticipant[]): Array<{ da
 export function formatPickDay(iso: string, lang: 'he' | 'en'): string {
   return new Date(`${iso}T12:00:00`).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
+
+/** "יום ראשון, 12 ביולי 2026" — spelled out so a day/month mix-up in a
+ *  browser date field (shown MM/DD on an en-US browser) is obvious. */
+export function formatFullDate(iso: string, lang: 'he' | 'en'): string {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}

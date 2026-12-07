@@ -423,7 +423,8 @@ export function validateReservedDate(dateISO: unknown): { en: string; he: string
   }
   const parsed = dayjs.tz(dateISO, TZ);
   if (parsed.isBefore(dayjs().tz(TZ).startOf('day'))) {
-    return { en: 'The defense date cannot be in the past.', he: 'תאריך ההגנה לא יכול להיות בעבר.' };
+    const shown = parsed.format('DD/MM/YYYY');
+    return { en: `The defense date ${shown} (day/month/year) has already passed — check the day/month order.`, he: `תאריך ההגנה ${shown} (יום/חודש/שנה) כבר עבר — שימו לב לסדר היום והחודש.` };
   }
   if (!isSunThu(parsed)) {
     return { en: 'Defenses run Sunday to Thursday — please pick another day.', he: 'הגנות מתקיימות בימים א׳–ה׳ בלבד — יש לבחור יום אחר.' };
