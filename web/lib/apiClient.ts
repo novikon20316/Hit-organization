@@ -5,6 +5,7 @@
 // dependency. Add methods here as we port each mobile screen; this file is
 // meant to grow the same way the mobile one did.
 
+import type { ProfileField, ProfileFieldValues, MyProfileFieldsResponse } from './profileFields';
 import type { SeminarAttempt, SeminarSlot } from './seminar';
 import type { ReportPreferences, ReportSetup } from '@/app/reports/types';
 import { auth, appCheck } from './firebase';
@@ -2148,6 +2149,25 @@ export const apiClient = {
   },
   async setStudentGender(studentId: string, gender: 'male' | 'female' | null) {
     return request<{ success: boolean }>(`/api/project-coordinator/students/${encodeURIComponent(studentId)}/gender`, { method: 'POST', body: { gender } });
+  },
+
+  /** Missing profile details (server/src/controllers/profileFieldsController.ts).
+   *  The caller's own — uid comes from the token, never the request. */
+  async getMyProfileFields() {
+    return request<MyProfileFieldsResponse>('/api/users/me/profile-fields');
+  },
+  async updateMyProfileFields(fields: Partial<ProfileFieldValues>) {
+    return request<MyProfileFieldsResponse & { success: boolean }>('/api/users/me/profile-fields', { method: 'PUT', body: fields });
+  },
+  /** system_admin: every user's missing fields, keyed by uid (users with none are omitted). */
+  async getAllMissingProfileFieldsAdmin() {
+    return request<{ missing: Record<string, ProfileField[]> }>('/api/admin/users/missing-fields');
+  },
+  async getUserProfileFieldsAdmin(userId: string) {
+    return request<{ values: ProfileFieldValues & { studentId: string }; missing: ProfileField[]; isStudent: boolean }>(`/api/admin/users/${encodeURIComponent(userId)}/profile-fields`);
+  },
+  async updateUserProfileFieldsAdmin(userId: string, fields: Partial<ProfileFieldValues & { studentId: string }>) {
+    return request<{ success: boolean; missing: ProfileField[] }>(`/api/admin/users/${encodeURIComponent(userId)}/profile-fields`, { method: 'PUT', body: fields });
   },
 
   /** Per-student evaluation form (finalGradeComponents.perStudent) — the

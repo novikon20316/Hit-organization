@@ -14,6 +14,7 @@ import type { Lang } from './i18n';
 import { apiClient } from '../src/api/apiClient';
 import HeaderMenu, { type HeaderMenuItem } from './HeaderMenu';
 import { ThesisExamAlert } from './ThesisExamAlert';
+import { MyDetailsModal, MissingDetailsBanner, useMyProfileFields, fillableMissing } from './MyDetailsModal';
 import { useNotifications } from '../src/context/NotificationsContext';
 import { useActiveRole } from '../contexts/ActiveRoleContext';
 import { COMMITTEE_TAB_ROLES, isSupervisorWithoutHigherRole } from '../firebase/roles';
@@ -595,6 +596,8 @@ export function TopBar({
   const router = useRouter();
   const accent = ROLE_ACCENT[role];
   const [securityModal, setSecurityModal] = useState(false);
+  const [myDetailsModal, setMyDetailsModal] = useState(false);
+  const myMissingCount = fillableMissing(useMyProfileFields()).length;
   const { unreadCount, unreadByTargetScreen, isCommitteeSubstitute, hasThesisExams, markTabSeen } = useNotifications();
   const { roles } = useActiveRole();
   // Committees (app/committees.tsx): every coordinator-and-above role, plus
@@ -628,10 +631,16 @@ export function TopBar({
 
   const menuItems: HeaderMenuItem[] = [
     {
+      key: 'my-details', icon: '👤',
+      label: lang === 'he' ? 'הפרטים שלי' : 'My details',
+      badge: myMissingCount,
+      onPress: () => setMyDetailsModal(true),
+      sectionTitle: fullScreenMenu ? (lang === 'he' ? 'הגדרות' : 'Settings') : undefined,
+    },
+    {
       key: 'security', icon: '🔐',
       label: lang === 'he' ? 'אבטחה ואימות דו-שלבי' : 'Security & 2FA',
       onPress: () => setSecurityModal(true),
-      sectionTitle: fullScreenMenu ? (lang === 'he' ? 'הגדרות' : 'Settings') : undefined,
     },
     ...(role === 'system_admin' ? [{
       key: 'maintenance', icon: '🛠️',
@@ -720,6 +729,7 @@ export function TopBar({
           <HeaderMenu
             items={menuItems}
             isRtl={isRtl}
+            triggerBadge={myMissingCount}
             fullScreen={fullScreenMenu}
             title={lang === 'he' ? 'תפריט' : 'Menu'}
           />
@@ -728,6 +738,10 @@ export function TopBar({
 
       {/* Thesis exam step waiting on this user — every screen with a TopBar. */}
       <ThesisExamAlert lang={lang} isRtl={isRtl} />
+
+      {/* Own missing details (phone, names, gender) — every screen with a TopBar. */}
+      <MissingDetailsBanner lang={lang} isRtl={isRtl} onOpen={() => setMyDetailsModal(true)} />
+      <MyDetailsModal visible={myDetailsModal} onClose={() => setMyDetailsModal(false)} lang={lang} isRtl={isRtl} />
 
       {/* 2FA Modal — rendered outside the bar so it overlays the whole screen */}
       <SecurityModal

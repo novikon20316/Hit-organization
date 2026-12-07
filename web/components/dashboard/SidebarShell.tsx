@@ -34,6 +34,7 @@ import { getRoleAccent } from '@/lib/facultyColors';
 import { deriveSidebarTones } from '@/lib/colorTones';
 import { rememberScreen } from '@/lib/lastScreen';
 import { NotificationBell } from '@/components/NotificationBell';
+import { MyDetailsButton } from '@/components/MissingDetailsPrompt';
 import { OnboardingTour } from '@/components/onboarding/OnboardingTour';
 
 export interface SidebarNavItem {
@@ -356,6 +357,7 @@ export function SidebarShell({ brand, sections, quickActions, theme, children }:
          *  level actions, not destinations, so they don't belong mixed in
          *  with the rest of the menu. */}
         <div className={`mt-auto border-t px-3 pt-3 ${cls.divider}`}>
+          <MyDetailsButton className={`flex w-full items-center gap-3 rounded-admin px-3 py-2 text-sm transition-colors ${cls.itemInactive}`} />
           <button
             type="button"
             onClick={toggleLang}

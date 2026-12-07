@@ -23,6 +23,7 @@ import {
 } from '../controllers/userController.js'
 import { verifyFileSignatures } from '../services/fileSignature.js';
 console.log("🔥 Loading user routes...");
+import { getMyProfileFields, updateMyProfileFields } from '../controllers/profileFieldsController.js';
 import { getMyNotificationPrefs, updateMyNotificationPrefs } from '../controllers/notificationPrefsController.js';
 import { getMyCommentTemplates, updateMyCommentTemplates } from '../controllers/commentTemplatesController.js';
 
@@ -51,6 +52,9 @@ router.post('/delete-account/cancel', verifyToken, cancelAccountDeletion)
 router.post('/complete-onboarding-tour', verifyToken, completeOnboardingTour)
 router.post('/mark-field-guide-seen', verifyToken, markFieldGuideSeen)
 router.post('/me/gender', verifyToken, setMyGender)
+// The caller's own missing details (name, phone, gender) — uid from the token only.
+router.get('/me/profile-fields', verifyToken, getMyProfileFields)
+router.put('/me/profile-fields', verifyToken, updateMyProfileFields)
 router.post('/photo', verifyToken, photoUploadMiddleware, verifyFileSignatures, uploadUserPhoto)
 router.get('/:uid/photo-url', verifyToken, getUserPhotoUrl)
 

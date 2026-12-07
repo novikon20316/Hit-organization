@@ -16,6 +16,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { ChatbotFab } from '@/components/ChatbotFab';
 import { CommandPalette } from '@/components/CommandPalette';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { MyDetailsButton } from '@/components/MissingDetailsPrompt';
 import { ThesisExamAlert } from '@/components/dashboard/ThesisExamAlert';
 import { getRoleAccent } from '@/lib/facultyColors';
 import { roleLabel, type AppRole } from '@/lib/i18n';
@@ -84,6 +85,7 @@ export function DashboardShell({ title, subtitle, showBackButton = true, childre
             {firebaseUser && (
               <div className="flex shrink-0 items-center gap-2">
                 <CommandPalette />
+                <MyDetailsButton variant="icon" />
                 <ThemeToggle />
               </div>
             )}

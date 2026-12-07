@@ -6,6 +6,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { NotificationsProvider } from "@/contexts/NotificationsContext";
 import { LiveEventToast } from "@/components/LiveEventToast";
+import { MissingDetailsPrompt } from "@/components/MissingDetailsPrompt";
 import { THEME_SCRIPT } from "@/components/ThemeToggle";
 
 // One family for the whole product, Hebrew + Latin both — switching
@@ -49,6 +50,7 @@ export default function RootLayout({
             <NotificationsProvider>
               {children}
               <LiveEventToast />
+              <MissingDetailsPrompt />
             </NotificationsProvider>
           </AuthProvider>
         </LanguageProvider>

@@ -13,6 +13,7 @@ import { VALID_ROLES, VALID_FACULTY_IDS, type AppRole } from '@/lib/roles';
 import { roleLabel, facultyLabel, type FacultyId } from '@/lib/i18n';
 import { PermissionsEditorModal } from './PermissionsEditorModal';
 import { CoordinatorScopesModal } from './CoordinatorScopesModal';
+import { ProfileDetailsSection } from './ProfileDetailsSection';
 import {
   majorsForFaculty, degreeLevelsForFaculty, degreeLevelsForMajor, DEGREE_LEVELS,
   type ScopeRule, type CoordinatorScope, type ActionType, type DegreeLevel,
@@ -30,13 +31,16 @@ interface EditUserModalProps {
    *  delete_users/all_actions from the permissions editor (still rejected
    *  server-side regardless). */
   scope?: { selectableRoles: AppRole[]; lockedFacultyId?: string; restrictedActions?: ActionType[] };
+  /** system_admin only: show the Personal details section (names, phone,
+   *  gender, student ID — see ProfileDetailsSection). */
+  showProfileDetails?: boolean;
 }
 
 // Rendered by the parent with `key={user.id}` (only when a user is actually
 // being edited) so a different user means a fresh mount of this component —
 // that's what lets the form fields below initialize straight from props
 // with plain useState, no reset-on-prop-change effect required.
-export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalProps) {
+export function EditUserModal({ user, onClose, onSaved, scope, showProfileDetails }: EditUserModalProps) {
   const { lang } = useLanguage();
   // Always includes the target's current role even if it's outside the
   // delegate's manageable set (e.g. faculty_admin opening this on a
@@ -306,6 +310,7 @@ export function EditUserModal({ user, onClose, onSaved, scope }: EditUserModalPr
         <p className="mt-1 text-sm text-admin-on-surface-variant">{user.displayName} — {user.email}</p>
 
         <div className="mt-4 grid gap-4">
+          {showProfileDetails && !scope && <ProfileDetailsSection userId={user.id} onSaved={onSaved} />}
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-admin-on-surface">{lang === 'he' ? 'תפקיד ראשי' : 'Primary Role'}</span>
             <Select value={role} onChange={(e) => setRole(e.target.value as AppRole)} className={inputCls}>

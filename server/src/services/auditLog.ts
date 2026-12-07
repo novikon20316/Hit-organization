@@ -155,7 +155,10 @@ export type AuditAction =
   | 'recovery_restore_dry_run'
   | 'recovery_restore_started'
   | 'recovery_restore_finished'
-  | 'recovery_outage_grace_applied';
+  | 'recovery_outage_grace_applied'
+  // Missing-details fill-in (controllers/profileFieldsController.ts) — by
+  // the user themself or by system_admin. Phone values are masked.
+  | 'profile_details_updated';
 
 export interface AuditLogEntry {
   userId: string;

@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ReassignBeforeDeleteModal } from './ReassignBeforeDeleteModal';
 import { ApiError, type SupervisorBlockingProject } from '@/lib/apiClient';
 import type { AdminUserRecord, StudentStatusConfig } from './types';
+import { profileFieldLabel, type ProfileField } from '@/lib/profileFields';
 
 function formatLastAt(iso: string | null | undefined, platform: 'web' | 'mobile' | null | undefined, lang: 'he' | 'en'): string {
   if (!iso) return lang === 'he' ? 'מעולם לא' : 'never';
@@ -27,9 +28,11 @@ interface UserRowProps {
   statusConfig: StudentStatusConfig;
   onChanged: () => void;
   onEdit: (user: AdminUserRecord) => void;
+  /** Profile details this user is missing (server-computed, phone included). */
+  missingFields?: ProfileField[];
 }
 
-export function UserRow({ user, statusConfig, onChanged, onEdit }: UserRowProps) {
+export function UserRow({ user, statusConfig, onChanged, onEdit, missingFields }: UserRowProps) {
   const { lang } = useLanguage();
   const { firebaseUser } = useAuth();
   const facultyColor = getFacultyColor(user.facultyId);
@@ -225,6 +228,22 @@ export function UserRow({ user, statusConfig, onChanged, onEdit }: UserRowProps)
           </span>
         </label>
       </div>
+
+      {missingFields && missingFields.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-admin px-2.5 py-1.5" style={{ backgroundColor: 'var(--warning-bg, #FEF3C7)' }}>
+          <span className="text-xs" style={{ color: 'var(--warning, #92400E)' }}>
+            ⚠️ {lang === 'he' ? 'חסרים: ' : 'Missing: '}
+            {missingFields.map((f) => profileFieldLabel(f, lang)).join(', ')}
+          </span>
+          <button
+            type="button"
+            onClick={() => onEdit(user)}
+            className="ms-auto rounded-full border border-admin-outline-variant bg-admin-surface px-2.5 py-0.5 text-xs font-medium text-admin-on-surface hover:border-admin-primary hover:text-admin-primary"
+          >
+            ＋ {lang === 'he' ? 'השלם פרטים' : 'Add details'}
+          </button>
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <div className="flex flex-col items-start gap-0.5">

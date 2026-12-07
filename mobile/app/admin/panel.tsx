@@ -44,11 +44,13 @@ import {
   FACULTY_COLORS,
 } from '../../components/shared';
 import { adminPanelStyles } from '../../constants/styles';
-import { ap } from '../../constants/theme';
+import { ap, palette } from '../../constants/theme';
 import {ROLE_LABELS} from '../../constants';
 import { ADMIN_NAVIGATION_ITEMS, ADMIN_DIRECTORY_ITEMS } from '../../constants/adminMenu';
 import type { HeaderMenuItem } from '../../components/HeaderMenu';
 import { useNotifications } from '../../src/context/NotificationsContext';
+import { AdminProfileDetailsModal } from '@/components/modals/AdminProfileDetailsModal';
+import { profileFieldLabel, type ProfileField } from '@/constants/profileFields';
 import {NewUserModal, AddStudentToProjectModal, MaintenanceModal, EditUserModal, NewProjectModal, ScheduleDefenseModal, BulkDueDateModal, StudentStatusesModal, Enforce2FAModal} from '@/components/modals';
 import AddRosterEntryModal from '@/components/modals/AddRosterEntryModal';
 import { InfoTooltip } from '@/components/InfoTooltip';
@@ -207,6 +209,11 @@ export default function PanelScreen() {
   const [userFacultyFilter, setUserFacultyFilter] = useState('all');
   const [userLoginCountFilter, setUserLoginCountFilter] = useState<LoginCountFilter>('all');
   const [userLastLoginFilter, setUserLastLoginFilter] = useState<LastLoginFilter>('all');
+  // Missing profile details per uid (server/src/services/profileFields.ts;
+  // phone presence comes from the server-only private contact doc).
+  const [missingByUser, setMissingByUser] = useState<Record<string, ProfileField[]>>({});
+  const [userMissingOnly, setUserMissingOnly] = useState(false);
+  const [detailsUser, setDetailsUser] = useState<UserRecord | null>(null);
 
   const [userModal, setUserModal] = useState(false);
   const [editUser, setEditUser] = useState<UserRecord | null>(null);
@@ -355,6 +362,10 @@ export default function PanelScreen() {
       if (adminProfile.data?.language) setLang(adminProfile.data.language);
 
       setUsers(dataMatrix.data.users || []);
+      // Non-fatal: the list still shows without the missing-details badges.
+      apiClient.get('/api/admin/users/missing-fields')
+        .then((res) => setMissingByUser(res.data?.missing ?? {}))
+        .catch(() => undefined);
       setProjects(dataMatrix.data.projects || []);
       setMilestones(dataMatrix.data.milestones || []);
     } catch (err) {
@@ -1059,7 +1070,8 @@ export default function PanelScreen() {
       const facultyOk = userFacultyFilter === 'all' || u.facultyId === userFacultyFilter;
       const loginsOk = matchesLoginCount(u, userLoginCountFilter);
       const lastLoginOk = matchesLastLogin(u, userLastLoginFilter, usersFilterNow);
-      return searchOk && staffOk && roleOk && facultyOk && loginsOk && lastLoginOk;
+      const missingOk = !userMissingOnly || (missingByUser[u.id]?.length ?? 0) > 0;
+      return searchOk && staffOk && roleOk && facultyOk && loginsOk && lastLoginOk && missingOk;
     })
     .sort((a, b) => (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '', 'he'));
 
@@ -1390,6 +1402,16 @@ export default function PanelScreen() {
                 🔐 {lang === 'he' ? 'אכיפת 2FA' : 'Enforce 2FA'}
               </Text>
             </Pressable>
+            <Pressable
+              style={[styles.userFilterChip, userMissingOnly && { backgroundColor: palette.warningBg, borderColor: palette.warning }]}
+              onPress={() => setUserMissingOnly((v) => !v)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: userMissingOnly }}
+            >
+              <Text style={styles.userFilterChipText}>
+                ⚠️ {lang === 'he' ? 'חסרים פרטים' : 'Missing details'} ({users.filter((u) => (missingByUser[u.id]?.length ?? 0) > 0).length})
+              </Text>
+            </Pressable>
             <View style={styles.userFilterDivider} />
             {(
               [
@@ -1672,6 +1694,17 @@ export default function PanelScreen() {
                     />
                   </View>
 
+                  {(missingByUser[u.id]?.length ?? 0) > 0 && (
+                    <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: palette.warningBg, borderWidth: 1, borderColor: palette.warningBorder }}>
+                      <Text style={{ flex: 1, fontSize: 12, color: '#92400E', textAlign: isRtl ? 'right' : 'left' }}>
+                        ⚠️ {lang === 'he' ? 'חסרים: ' : 'Missing: '}{missingByUser[u.id]!.map((f) => profileFieldLabel(f, lang)).join(', ')}
+                      </Text>
+                      <Pressable onPress={() => setDetailsUser(u)} accessibilityRole="button" style={{ borderWidth: 1, borderColor: ap.outlineVariant, backgroundColor: '#fff', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: ap.onSurface }}>＋ {lang === 'he' ? 'השלם' : 'Add'}</Text>
+                      </Pressable>
+                    </View>
+                  )}
+
                   <View style={styles.userBottom}>
                     <View style={{ alignItems: 'flex-start' }}>
                       <View style={[styles.roleBadge, { backgroundColor: rc.bg }]}>
@@ -1835,6 +1868,10 @@ export default function PanelScreen() {
 
                     <Pressable style={styles.editBtn} onPress={() => openEditUser(u)} accessibilityRole="button">
                       <Text style={styles.editBtnText}>✏️ {lang === 'he' ? 'ערוך' : 'Edit'}</Text>
+                    </Pressable>
+
+                    <Pressable style={styles.editBtn} onPress={() => setDetailsUser(u)} accessibilityRole="button">
+                      <Text style={styles.editBtnText}>👤 {lang === 'he' ? 'פרטים' : 'Details'}</Text>
                     </Pressable>
 
                     <Pressable
@@ -2699,6 +2736,22 @@ export default function PanelScreen() {
 
         facultyColors={FACULTY_COLORS}
         styles={styles}
+      />
+
+      <AdminProfileDetailsModal
+        userId={detailsUser?.id ?? null}
+        userLabel={detailsUser ? `${detailsUser.displayName ?? ''} — ${detailsUser.email ?? ''}` : undefined}
+        lang={lang}
+        isRtl={isRtl}
+        onClose={() => setDetailsUser(null)}
+        onSaved={(uid, missing) => {
+          setMissingByUser((prev) => {
+            const next = { ...prev };
+            if (missing.length) next[uid] = missing; else delete next[uid];
+            return next;
+          });
+          fetchAllDashboardData(true);
+        }}
       />
 
       <EditUserModal

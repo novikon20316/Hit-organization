@@ -24,6 +24,7 @@ import { useUsersLiveRefresh } from '@/hooks/useUsersLiveRefresh';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, ApiError } from '@/lib/apiClient';
+import type { ProfileField } from '@/lib/profileFields';
 import { facultyLabel, roleLabel, type FacultyId } from '@/lib/i18n';
 import { getFacultyColor } from '@/lib/facultyColors';
 import { VALID_FACULTY_IDS, VALID_ROLES, isStaff, type AppRole } from '@/lib/roles';
@@ -108,6 +109,10 @@ function AdminPanelContent() {
   const [loginCountFilter, setLoginCountFilter] = useState<LoginCountFilter>('all');
   const [lastLoginFilter, setLastLoginFilter] = useState<LastLoginFilter>('all');
   const [showColorLegend, setShowColorLegend] = useState(false);
+  // Missing profile details per uid (server/src/services/profileFields.ts) —
+  // phone presence comes from the server-only private contact doc.
+  const [missingByUser, setMissingByUser] = useState<Record<string, ProfileField[]>>({});
+  const [missingOnly, setMissingOnly] = useState(false);
   const [showNewUser, setShowNewUser] = useState(false);
   const [showMergeUsers, setShowMergeUsers] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminUserRecord | null>(null);
@@ -125,7 +130,12 @@ function AdminPanelContent() {
 
   const fetchDashboard = useCallback(async () => {
     try {
-      const data = await apiClient.getAdminDashboardSummary();
+      const [data, missingRes] = await Promise.all([
+        apiClient.getAdminDashboardSummary(),
+        // Non-fatal: the list still loads without the missing-details badges.
+        apiClient.getAllMissingProfileFieldsAdmin().catch(() => null),
+      ]);
+      if (missingRes) setMissingByUser(missingRes.missing ?? {});
       setUsers((data.users ?? []) as unknown as AdminUserRecord[]);
       setProjects((data.projects ?? []) as unknown as AdminProjectRecord[]);
       setMilestones((data.milestones ?? []) as unknown as AdminMilestoneRecord[]);
@@ -274,10 +284,11 @@ function AdminPanelContent() {
         const facultyOk = facultyFilter === 'all' || u.facultyId === facultyFilter;
         const loginsOk = matchesLoginCount(u, loginCountFilter);
         const lastLoginOk = matchesLastLogin(u, lastLoginFilter, now);
-        return searchOk && roleOk && staffOk && facultyOk && loginsOk && lastLoginOk;
+        const missingOk = !missingOnly || (missingByUser[u.id]?.length ?? 0) > 0;
+        return searchOk && roleOk && staffOk && facultyOk && loginsOk && lastLoginOk && missingOk;
       })
       .sort((a, b) => (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '', 'he'));
-  }, [users, search, roleFilter, staffFilter, facultyFilter, loginCountFilter, lastLoginFilter]);
+  }, [users, search, roleFilter, staffFilter, facultyFilter, loginCountFilter, lastLoginFilter, missingOnly, missingByUser]);
 
   // Faculty-color legend for the Users tab — the colored rail on each
   // UserRow card is getFacultyColor(user.facultyId); this counts the
@@ -385,6 +396,11 @@ function AdminPanelContent() {
                 <option key={f} value={f}>{t(LAST_LOGIN_FILTER_KEYS[f])}</option>
               ))}
             </Select>
+            <label className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink">
+              <input type="checkbox" checked={missingOnly} onChange={(e) => setMissingOnly(e.target.checked)} />
+              {lang === 'he' ? 'חסרים פרטים' : 'Missing details'}
+              <span className="text-xs font-semibold text-muted">({users.filter((u) => (missingByUser[u.id]?.length ?? 0) > 0).length})</span>
+            </label>
             <button
               type="button"
               onClick={() => setShowColorLegend((v) => !v)}
@@ -464,7 +480,7 @@ function AdminPanelContent() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             {filteredUsers.map((u) => (
-              <UserRow key={u.id} user={u} statusConfig={statusConfig} onChanged={fetchDashboard} onEdit={setEditingUser} />
+              <UserRow key={u.id} user={u} statusConfig={statusConfig} onChanged={fetchDashboard} onEdit={setEditingUser} missingFields={missingByUser[u.id]} />
             ))}
           </div>
           {filteredUsers.length === 0 && <p className="text-sm text-muted">{t('noData')}</p>}
@@ -490,7 +506,7 @@ function AdminPanelContent() {
       <NewUserModal open={showNewUser} onClose={() => setShowNewUser(false)} onCreated={fetchDashboard} />
       <MergeUsersModal open={showMergeUsers} users={users} onClose={() => setShowMergeUsers(false)} onMerged={fetchDashboard} />
       {editingUser && (
-        <EditUserModal key={editingUser.id} user={editingUser} onClose={() => setEditingUser(null)} onSaved={fetchDashboard} />
+        <EditUserModal key={editingUser.id} user={editingUser} onClose={() => setEditingUser(null)} onSaved={fetchDashboard} showProfileDetails />
       )}
       {activeModal === 'bulkImport' && (
         <BulkImportModal

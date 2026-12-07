@@ -36,6 +36,7 @@ import {
   getSystemHealthAdmin,
   getDeliveryLogAdmin,
 } from '../controllers/adminController.js'
+import { getAllMissingProfileFieldsAdmin, getUserProfileFieldsAdmin, updateUserProfileFieldsAdmin } from '../controllers/profileFieldsController.js';
 import { authenticateUser } from '../middleware/auth.js';
 import {verifyToken } from '../middleware/auth.js';
 import { assignDefense, getDefenseZoomStartUrl, getDefenseConfig } from '../controllers/coordinatorController.js';
@@ -91,6 +92,10 @@ router.get('/external-examiners', verifyToken, getExternalExaminers);
 router.get('/milestones', verifyToken, getAdminProjectMilestones)
 router.get('/dashboard-summary', verifyToken, getAdminDashboardSummary);
 router.get('/users/export', verifyToken, exportUsersAdmin);
+// system_admin only — missing profile details (controllers/profileFieldsController.ts).
+router.get('/users/missing-fields', verifyToken, getAllMissingProfileFieldsAdmin);
+router.get('/users/:id/profile-fields', verifyToken, getUserProfileFieldsAdmin);
+router.put('/users/:id/profile-fields', verifyToken, updateUserProfileFieldsAdmin);
 router.get('/defense-access-grants', verifyToken, listDefenseAccessGrants);
 router.get('/academic-calendar', verifyToken, getAcademicCalendarConfig);
 // system_admin or administrative coordinator — gated inside the controller.
