@@ -92,6 +92,32 @@ export function computeCommonDateAcross(dateLists: string[][]): string | null {
   return [...common].sort()[0] ?? null;
 }
 
+/** Every date shared by EVERY list, ascending. */
+export function computeCommonDatesAcross(dateLists: string[][]): string[] {
+  if (dateLists.length === 0) return [];
+  let common = new Set(dateLists[0]);
+  for (const dates of dateLists.slice(1)) {
+    const next = new Set(dates);
+    common = new Set([...common].filter((d) => next.has(d)));
+  }
+  return [...common].sort();
+}
+
+/** Coordinator-picks defense: the dates every participant of the current
+ *  round picked. Two or more → the administrative coordinator must choose
+ *  among them (one is set automatically; none → any date). */
+export function sharedPickDates(milestone: FirebaseFirestore.DocumentData): string[] {
+  const dm = milestone.dateMatching;
+  const round = dm?.rounds?.[dm?.currentRound ?? -1];
+  if (!round?.panel?.length) return [];
+  const lists = round.panel.map((k: string) => {
+    const sub = dm.submissions?.[k];
+    return sub && sub.roundIndex === dm.currentRound ? (sub.candidateDates ?? []) : null;
+  });
+  if (lists.some((l: string[] | null) => l === null)) return [];
+  return computeCommonDatesAcross(lists as string[][]);
+}
+
 // ── Auto-pick fallback: nearest Sun-Thu to day 32, clamped to [+25,+40] ─────
 export function autoPickDate(decisionDate: Date): string {
   const lower = dayjs.tz(decisionDate, TZ).add(25, 'day').startOf('day');
@@ -267,8 +293,8 @@ async function notifySupervisorToPickDates(supervisorId: string, projectId: stri
     type: 'defense_dates_requested_supervisor',
     titleHe: 'נדרשת בחירת 3 מועדים להגנה',
     titleEn: 'Pick 3 dates for the defense',
-    bodyHe: `שובצו בוחנים להגנת הפרויקט שבהנחייתך. יש לבחור ${COORDINATOR_PICK_COUNT} תאריכים שבהם את/ה פנוי/ה — הרכזת האדמיניסטרטיבית תקבע את המועד מתוך הבחירות של כולם.`,
-    bodyEn: `Examiners were assigned to your project's defense. Please pick ${COORDINATOR_PICK_COUNT} dates you are available — the administrative coordinator sets the date from everyone's picks.`,
+    bodyHe: `שובצו בוחנים להגנת הפרויקט שבהנחייתך. יש לבחור ${COORDINATOR_PICK_COUNT} תאריכים שבהם את/ה פנוי/ה — אם כולם יבחרו באותו תאריך הוא ייקבע אוטומטית, אחרת הרכזת האדמיניסטרטיבית תקבע את המועד.`,
+    bodyEn: `Examiners were assigned to your project's defense. Please pick ${COORDINATOR_PICK_COUNT} dates you are available — if everyone picks the same date it is set automatically, otherwise the administrative coordinator sets the date.`,
     relatedProjectId: projectId,
     relatedMilestoneId: milestoneId,
     taskKind: 'defense',
@@ -276,7 +302,36 @@ async function notifySupervisorToPickDates(supervisorId: string, projectId: stri
   }).catch((err) => console.error(`Failed to notify supervisor ${supervisorId} to pick defense dates:`, err));
 }
 
-async function notifyCoordinatorToSetDate(milestoneId: string, projectId: string, studentNames: string): Promise<void> {
+/** Coordinator-picks defense whose date was set automatically (everyone
+ *  picked it): the administrative coordinator sets the time, place and format. */
+async function notifyCoordinatorToSetLogistics(milestoneId: string, projectId: string, studentNames: string, dateISO: string): Promise<void> {
+  const project = (await db.collection('projects').doc(projectId).get()).data() ?? {};
+  const scope = {
+    facultyId: project.facultyId ?? '',
+    major: project.major || undefined,
+    degreeLevel: project.degreeType || undefined,
+    processType: project.projectType || undefined,
+  };
+  const date = dayjs.tz(dateISO, TZ).format('DD/MM/YYYY');
+  const recipients = await resolveStaffForScope('administrative_secretary', scope, [], [], false);
+  for (const uid of recipients) {
+    await notifyUser({
+      recipientId: uid,
+      type: 'defense_logistics_coordinator',
+      titleHe: 'נקבע מועד הגנה — יש לקבוע שעה ומקום',
+      titleEn: 'Defense date set — set the time and place',
+      bodyHe: `הבוחנים והמנחה בחרו כולם בתאריך ${date} להגנת ${studentNames || 'הסטודנט/ית'}, והמועד נקבע אוטומטית. יש לקבוע את השעה, המקום ואופן ההגנה.`,
+      bodyEn: `The examiners and the supervisor all picked ${date} for ${studentNames || "the student's"} defense, so the date was set automatically. Please set the time, place and format.`,
+      relatedProjectId: projectId,
+      relatedMilestoneId: milestoneId,
+      taskKind: 'defense',
+      taskRoleCandidates: ['administrative_secretary'],
+      emailData: { students: studentNames, date },
+    }).catch((err) => console.error(`Failed to notify admin coordinator ${uid} to set defense logistics:`, err));
+  }
+}
+
+async function notifyCoordinatorToSetDate(milestoneId: string, projectId: string, studentNames: string, sharedDates: string[] = []): Promise<void> {
   const project = (await db.collection('projects').doc(projectId).get()).data() ?? {};
   const scope = {
     facultyId: project.facultyId ?? '',
@@ -285,19 +340,24 @@ async function notifyCoordinatorToSetDate(milestoneId: string, projectId: string
     processType: project.projectType || undefined,
   };
   const recipients = await resolveStaffForScope('administrative_secretary', scope, [], [], false);
+  const sharedLabel = sharedDates.map((d) => dayjs.tz(d, TZ).format('DD/MM/YYYY')).join(', ');
   for (const uid of recipients) {
     await notifyUser({
       recipientId: uid,
       type: 'defense_date_coordinator',
       titleHe: 'נדרשת קביעת מועד הגנה',
       titleEn: 'Set the defense date',
-      bodyHe: `הבוחנים והמנחה בחרו ${COORDINATOR_PICK_COUNT} מועדים כל אחד להגנת ${studentNames || 'הסטודנט/ית'}. יש לקבוע את התאריך והשעה.`,
-      bodyEn: `The examiners and the supervisor each picked ${COORDINATOR_PICK_COUNT} dates for ${studentNames || "the student's"} defense. Please set the date and time.`,
+      bodyHe: sharedDates.length > 1
+        ? `הבוחנים והמנחה בחרו כולם בתאריכים ${sharedLabel} להגנת ${studentNames || 'הסטודנט/ית'}. יש לבחור אחד מהם ולקבוע שעה ומקום.`
+        : `הבוחנים והמנחה בחרו ${COORDINATOR_PICK_COUNT} מועדים כל אחד להגנת ${studentNames || 'הסטודנט/ית'}. יש לקבוע את התאריך והשעה.`,
+      bodyEn: sharedDates.length > 1
+        ? `The examiners and the supervisor all picked ${sharedLabel} for ${studentNames || "the student's"} defense. Please choose one of them and set the time and place.`
+        : `The examiners and the supervisor each picked ${COORDINATOR_PICK_COUNT} dates for ${studentNames || "the student's"} defense. Please set the date and time.`,
       relatedProjectId: projectId,
       relatedMilestoneId: milestoneId,
       taskKind: 'defense',
       taskRoleCandidates: ['administrative_secretary'],
-      emailData: { students: studentNames },
+      emailData: { students: studentNames, sharedDates: sharedLabel },
     }).catch((err) => console.error(`Failed to notify admin coordinator ${uid} to set a defense date:`, err));
   }
 }
@@ -405,6 +465,20 @@ export async function reserveDefenseDate(
         403,
       );
     }
+    // Everyone picked the same two or more dates — she chooses among those only.
+    if (isCoordinatorPickMode(milestone) && milestone.status === DEFENSE_DATE_COORDINATOR) {
+      // Past shared dates drop out; with two or more shared originally, any
+      // that remain bind her (one shared date is set automatically, never here).
+      const today = dayjs().tz(TZ).format('YYYY-MM-DD');
+      const shared = sharedPickDates(milestone).filter((d) => d >= today);
+      if (shared.length > 0 && !shared.includes(dateISO)) {
+        const label = shared.map((d) => dayjs.tz(d, TZ).format('DD/MM/YYYY')).join(', ');
+        throw new DefenseDateError(
+          `Everyone picked ${label} — choose one of these dates.`,
+          `כל המשתתפים בחרו בתאריכים ${label} — יש לבחור אחד מהם.`,
+        );
+      }
+    }
     if (!['pending', 'awaiting_defense_date', 'date_conflict', DEFENSE_DATE_COORDINATOR].includes(milestone.status)) {
       throw new DefenseDateError(
         'A date was already set for this defense — change it from its details.',
@@ -495,10 +569,10 @@ async function notifyPanelToSubmitDates(panel: DefensePanelMember[], projectId: 
       titleHe: 'נדרשת בחירת תאריכים להגנה',
       titleEn: 'Defense date selection required',
       bodyHe: pickMode
-        ? `שובצת כבוחן/ת בהגנה. יש לבחור ${COORDINATOR_PICK_COUNT} תאריכים שבהם את/ה פנוי/ה — הרכזת האדמיניסטרטיבית תקבע את המועד.`
+        ? `שובצת כבוחן/ת בהגנה. יש לבחור ${COORDINATOR_PICK_COUNT} תאריכים שבהם את/ה פנוי/ה — אם כולם יבחרו באותו תאריך הוא ייקבע אוטומטית, אחרת הרכזת האדמיניסטרטיבית תקבע את המועד.`
         : 'שובצת כבוחן/ת בהגנה. יש לבחור תאריכים אפשריים באפליקציה.',
       bodyEn: pickMode
-        ? `You have been assigned as a defense examiner. Please pick ${COORDINATOR_PICK_COUNT} dates you are available — the administrative coordinator sets the date.`
+        ? `You have been assigned as a defense examiner. Please pick ${COORDINATOR_PICK_COUNT} dates you are available — if everyone picks the same date it is set automatically, otherwise the administrative coordinator sets the date.`
         : 'You have been assigned as a defense examiner. Please submit your available dates in the app.',
       isRead: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -606,7 +680,24 @@ export async function submitCandidateDatesAndResolve(
       return { matched: false, waitingOn } as SubmitDatesResult;
     }
 
-    // Everyone picked — the administrative coordinator decides; no matching.
+    // Everyone picked. Exactly one date all of them picked is set
+    // automatically and the administrative coordinator only sets the time,
+    // place and format. Two or more shared dates → she chooses among those
+    // only (reserveDefenseDate enforces it); none → she decides the date.
+    const pickShared = pickMode
+      ? computeCommonDatesAcross(round.panel.map((k: string) => submissions[k].candidateDates))
+      : [];
+    const pickCommonDate = pickShared.length === 1 ? pickShared[0]! : null;
+    if (pickMode && pickCommonDate) {
+      rounds[currentRound] = { ...round, outcome: 'matched', matchedDate: pickCommonDate };
+      finalizeMatchedDate(transaction, {
+        milestoneRef, projectRef, milestone, submissions, rounds,
+        matchedDate: pickCommonDate, studentIds, studentNames, supervisorId: project.supervisorId ?? null,
+        facultyId: project.facultyId, panel: milestone.defensePanel ?? [],
+        resolutionNote: 'המועד נקבע אוטומטית — כל הבוחנים והמנחה בחרו בו.',
+      });
+      return { matched: true, matchedDate: pickCommonDate, autoSetForCoordinator: true, studentNames } as SubmitDatesResult & { studentNames: string; autoSetForCoordinator: boolean };
+    }
     if (pickMode) {
       rounds[currentRound] = { ...round, outcome: 'to_coordinator' };
       transaction.update(milestoneRef, {
@@ -619,7 +710,7 @@ export async function submitCandidateDatesAndResolve(
         defenseSchedulingState: DEFENSE_DATE_COORDINATOR,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
-      return { matched: false, toCoordinator: true, studentNames } as SubmitDatesResult & { studentNames: string };
+      return { matched: false, toCoordinator: true, studentNames, sharedDates: pickShared } as SubmitDatesResult & { studentNames: string; sharedDates: string[] };
     }
 
     const matchedDate = computeCommonDateAcross(round.panel.map((k: string) => submissions[k].candidateDates));
@@ -652,10 +743,16 @@ export async function submitCandidateDatesAndResolve(
   if (txResult.matched && txResult.matchedDate) {
     await afterDateFinalized(milestoneId, txResult.matchedDate);
   }
-  if (txResult.toCoordinator) {
-    const { studentNames, ...rest } = txResult as SubmitDatesResult & { studentNames?: string };
+  if ((txResult as { autoSetForCoordinator?: boolean }).autoSetForCoordinator && txResult.matchedDate) {
+    const { studentNames, autoSetForCoordinator: _auto, ...rest } = txResult as SubmitDatesResult & { studentNames?: string; autoSetForCoordinator?: boolean };
     const projectId = (await milestoneRef.get()).data()?.projectId;
-    if (projectId) await notifyCoordinatorToSetDate(milestoneId, projectId, studentNames ?? '');
+    if (projectId) await notifyCoordinatorToSetLogistics(milestoneId, projectId, studentNames ?? '', txResult.matchedDate);
+    return rest;
+  }
+  if (txResult.toCoordinator) {
+    const { studentNames, sharedDates, ...rest } = txResult as SubmitDatesResult & { studentNames?: string; sharedDates?: string[] };
+    const projectId = (await milestoneRef.get()).data()?.projectId;
+    if (projectId) await notifyCoordinatorToSetDate(milestoneId, projectId, studentNames ?? '', sharedDates ?? []);
     return rest;
   }
 

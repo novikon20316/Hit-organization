@@ -807,8 +807,8 @@ export default function ExaminerHome() {
                         <Text style={{ fontSize: 12, color: '#92400E', marginBottom: 6 }}>
                           {requiredDatesFor(m) !== null
                             ? (lang === 'he'
-                              ? `גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDatesFor(m)} תאריכים. הרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות של כולם.`
-                              : `The other examiner and the supervisor pick ${requiredDatesFor(m)} dates too. The administrative coordinator sets the date and time from everyone's picks.`)
+                              ? `גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDatesFor(m)} תאריכים. אם כולם יבחרו באותו תאריך הוא ייקבע אוטומטית והרכזת האדמיניסטרטיבית תקבע שעה ומקום; אחרת היא תקבע את המועד מתוך הבחירות של כולם.`
+                              : `The other examiner and the supervisor pick ${requiredDatesFor(m)} dates too. If everyone picks the same date it is set automatically and the administrative coordinator sets the time and place; otherwise she sets the date from everyone's picks.`)
                             : lang === 'he'
                             ? 'המערכת תאתר אוטומטית תאריך שמתאים לכל חברי ועדת הבחינה. הוסף/י כמה תאריכים שתוכל/י — ככל שיותר, כך גדל הסיכוי למצוא תאריך משותף במהירות. אם לא יימצא תאריך משותף, הרכז/ת יפתור/תפתור את ההתנגשות.'
                             : "The system will automatically match a date that works for every panel member. Add as many dates as you can — the more you list, the more likely a common date is found quickly. If none is found, the coordinator will step in to resolve it."}

@@ -76,6 +76,7 @@ export type NotificationType =
   | 'defense_date_matched'
   | 'defense_dates_requested_supervisor'
   | 'defense_date_coordinator'
+  | 'defense_logistics_coordinator'
   | 'defense_day_access_link'
   | 'defense_logistics_updated'
   | 'totp_recovery_code'
@@ -507,12 +508,12 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
     bodyHe: (d) => `
       <p>שלום ${d.name || ''},</p>
       <p>שובצו בוחנים להגנת הפרויקט שבהנחייתך. יש להיכנס למערכת ולבחור 3 תאריכים שבהם את/ה פנוי/ה.</p>
-      <p>הרכזת האדמיניסטרטיבית תקבע את המועד מתוך הבחירות של הבוחנים ושלך.</p>
+      <p>אם כולם יבחרו באותו תאריך הוא ייקבע אוטומטית; אחרת הרכזת האדמיניסטרטיבית תקבע את המועד מתוך הבחירות של הבוחנים ושלך.</p>
     `,
     bodyEn: (d) => `
       <p>Hello ${d.name || ''},</p>
       <p>Examiners were assigned to your project's defense. Please sign in and pick 3 dates you are available.</p>
-      <p>The administrative coordinator sets the date from the examiners' picks and yours.</p>
+      <p>If everyone picks the same date it is set automatically; otherwise the administrative coordinator sets the date from the examiners' picks and yours.</p>
     `,
   },
 
@@ -521,13 +522,34 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
     subjectEn: '📅 Set the defense date',
     bodyHe: (d) => `
       <p>שלום ${d.name || ''},</p>
-      <p>הבוחנים והמנחה בחרו 3 מועדים כל אחד להגנת ${d.students || 'הסטודנט/ית'}.</p>
-      <p>יש להיכנס ללשונית ההגנות ולקבוע את התאריך והשעה.</p>
+      ${d.sharedDates
+        ? `<p>הבוחנים והמנחה בחרו כולם בתאריכים <strong>${d.sharedDates}</strong> להגנת ${d.students || 'הסטודנט/ית'}.</p>
+      <p>יש להיכנס ללשונית ההגנות, לבחור אחד מהתאריכים האלה ולקבוע שעה ומקום.</p>`
+        : `<p>הבוחנים והמנחה בחרו 3 מועדים כל אחד להגנת ${d.students || 'הסטודנט/ית'}, ואין תאריך שכולם בחרו בו.</p>
+      <p>יש להיכנס ללשונית ההגנות ולקבוע את התאריך והשעה.</p>`}
     `,
     bodyEn: (d) => `
       <p>Hello ${d.name || ''},</p>
-      <p>The examiners and the supervisor each picked 3 dates for ${d.students || "the student's"} defense.</p>
-      <p>Please open the Defenses tab and set the date and time.</p>
+      ${d.sharedDates
+        ? `<p>The examiners and the supervisor all picked <strong>${d.sharedDates}</strong> for ${d.students || "the student's"} defense.</p>
+      <p>Please open the Defenses tab, choose one of these dates and set the time and place.</p>`
+        : `<p>The examiners and the supervisor each picked 3 dates for ${d.students || "the student's"} defense, and no date was picked by all of them.</p>
+      <p>Please open the Defenses tab and set the date and time.</p>`}
+    `,
+  },
+
+  defense_logistics_coordinator: {
+    subjectHe: '📅 נקבע מועד הגנה — יש לקבוע שעה ומקום',
+    subjectEn: '📅 Defense date set — set the time and place',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>הבוחנים והמנחה בחרו כולם בתאריך <strong>${d.date || ''}</strong> להגנת ${d.students || 'הסטודנט/ית'}, והמועד נקבע אוטומטית.</p>
+      <p>יש להיכנס ללשונית ההגנות ולקבוע את השעה, המקום ואופן ההגנה.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>The examiners and the supervisor all picked <strong>${d.date || ''}</strong> for ${d.students || "the student's"} defense, so the date was set automatically.</p>
+      <p>Please open the Defenses tab and set the time, place and format.</p>
     `,
   },
 

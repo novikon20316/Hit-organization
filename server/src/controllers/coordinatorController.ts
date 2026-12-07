@@ -21,6 +21,7 @@ import {
   reserveDefenseDate,
   validateReservedDate,
   COORDINATOR_PICK_ROLES,
+  isCoordinatorPickMode,
   DefenseDateError,
 } from '../services/defenseScheduling.js';
 import { hasActionGrant, withinCoordinatorScope, resolveProjectScope, resolveMilestoneScope, resolveStaffForScope, type ResourceScope } from '../services/scopeAuthorization.js';
@@ -2076,6 +2077,11 @@ export const assignDefense = async (req: AuthenticatedRequest, res: Response) =>
     const preCheck = checkDefenseEditable(pre);
     if (preCheck) {
       return res.status(409).json({ message: L(req, preCheck.en, preCheck.he) });
+    }
+    // Coordinator-picks defense (Electrical M.Sc. project): the administrative
+    // coordinator sets the time, place and format, not the faculty coordinator.
+    if (isCoordinatorPickMode(pre) && !hasAnyRole(req.user, COORDINATOR_PICK_ROLES)) {
+      return res.status(403).json({ message: L(req, 'Only the administrative coordinator sets this defense\'s details.', 'את פרטי ההגנה הזו קובעת הרכזת האדמיניסטרטיבית בלבד.') });
     }
     const currentDateISO: string | null = pre.dueDate?.toDate ? dayjs(pre.dueDate.toDate()).tz(DEFENSE_TZ).format('YYYY-MM-DD') : null;
     const dateISO = requestedDate ?? currentDateISO;

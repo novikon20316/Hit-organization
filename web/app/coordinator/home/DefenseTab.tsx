@@ -469,7 +469,9 @@ export function DefenseTab({ cards, projects, examiners, onChanged, onApproveFin
                     const accent = getDefenseAccent(c);
                     const title = lang === 'he' ? c.titleHe : c.titleEn;
                     // dateSet = set logistics; scheduledUpcoming = edit them.
-                    const clickable = (c.kind === 'dateSet' || c.kind === 'scheduledUpcoming') && c.project && c.milestone;
+                    // Coordinator-picks defenses: only the administrative coordinator sets logistics.
+                    const clickable = (c.kind === 'dateSet' || c.kind === 'scheduledUpcoming') && c.project && c.milestone
+                      && (mayDecidePicks || !isCoordinatorPickMilestone(c.milestone));
                     return (
                       <button
                         key={c.key}
@@ -655,13 +657,17 @@ export function DefenseTab({ cards, projects, examiners, onChanged, onApproveFin
                     📅 {lang === 'he' ? 'מועד הגנה אושר — יש לקבוע אופן הגנה, שעה ומקום' : 'Defense date confirmed — set format, time & place'}
                     {card.daysLeft !== null ? ` (${card.daysLeft}${lang === 'he' ? ' ימים' : 'd'})` : ''}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setLogisticsTarget({ project, milestone })}
-                    className="mt-3 w-full rounded-lg bg-success px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
-                  >
-                    📍 {lang === 'he' ? 'קבע פרטים' : 'Set logistics'}
-                  </button>
+                  {mayDecidePicks || !isCoordinatorPickMilestone(milestone) ? (
+                    <button
+                      type="button"
+                      onClick={() => setLogisticsTarget({ project, milestone })}
+                      className="mt-3 w-full rounded-lg bg-success px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
+                    >
+                      📍 {lang === 'he' ? 'קבע פרטים' : 'Set logistics'}
+                    </button>
+                  ) : (
+                    <p className="mt-2 text-xs text-muted">{lang === 'he' ? 'הרכזת האדמיניסטרטיבית קובעת את השעה והמקום.' : 'The administrative coordinator sets the time and place.'}</p>
+                  )}
                   {(milestone.defensePanel ?? []).length === 0 && (
                     <>
                       <p className="mt-2 text-xs text-muted">👥 {lang === 'he' ? 'טרם שובצו בוחנים להגנה' : 'No examiners assigned yet for this defense'}</p>

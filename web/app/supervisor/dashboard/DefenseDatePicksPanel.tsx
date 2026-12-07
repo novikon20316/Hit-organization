@@ -68,8 +68,8 @@ function PickCard({ item, onSent }: { item: SupervisorDefenseDatePick; onSent: (
           <p className="text-xs font-semibold text-accent">📅 {he ? `בחר/י ${n} תאריכים שבהם את/ה פנוי/ה להגנה` : `Pick ${n} dates you are available for the defense`}</p>
           <p className="mt-1 text-xs text-accent">
             {he
-              ? `גם הבוחנים בוחרים ${n} תאריכים. הרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות של כולם.`
-              : `The examiners pick ${n} dates too. The administrative coordinator sets the date and time from everyone's picks.`}
+              ? `גם הבוחנים בוחרים ${n} תאריכים. אם כולם יבחרו באותו תאריך הוא ייקבע אוטומטית והרכזת האדמיניסטרטיבית תקבע שעה ומקום; אחרת היא תקבע את המועד מתוך הבחירות של כולם.`
+              : `The examiners pick ${n} dates too. If everyone picks the same date it is set automatically and the administrative coordinator sets the time and place; otherwise she sets the date from everyone's picks.`}
           </p>
           <div className="mt-2">
             <AvailabilityCalendar

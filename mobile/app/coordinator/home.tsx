@@ -2108,11 +2108,15 @@ export default function CoordinatorHome() {
                 📅 {lang === 'he' ? 'מועד הגנה אושר — יש לקבוע אופן הגנה, שעה ומקום' : 'Defense date confirmed — set format, time & place'}
                 {card.daysLeft !== null ? ` (${card.daysLeft}${lang === 'he' ? ' ימים' : 'd'})` : ''}
               </Text>
-              <Pressable style={styles.approveBtn} onPress={() => openDefenseLogisticsModal(project, milestone)} accessibilityRole="button">
-                <Text style={styles.approveBtnText}>
-                  {lang === 'he' ? '📍 קבע פרטים' : '📍 Set logistics'}
-                </Text>
-              </Pressable>
+              {mayDecidePicks || !isCoordinatorPickMilestone(milestone) ? (
+                <Pressable style={styles.approveBtn} onPress={() => openDefenseLogisticsModal(project, milestone)} accessibilityRole="button">
+                  <Text style={styles.approveBtnText}>
+                    {lang === 'he' ? '📍 קבע פרטים' : '📍 Set logistics'}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.cardMeta}>{lang === 'he' ? 'הרכזת האדמיניסטרטיבית קובעת את השעה והמקום.' : 'The administrative coordinator sets the time and place.'}</Text>
+              )}
             </View>
           );
         }

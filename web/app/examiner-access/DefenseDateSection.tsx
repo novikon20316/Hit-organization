@@ -144,8 +144,8 @@ export function DefenseDateSection({ token }: DefenseDateSectionProps) {
           <p className="mt-2 text-sm text-examinor-on-surface-variant">
             {requiredDates !== null
               ? (lang === 'he'
-                ? `יש לבחור בדיוק ${requiredDates} תאריכים שבהם את/ה פנוי/ה. גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDates} תאריכים, והרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות.`
-                : `Pick exactly ${requiredDates} dates you are available. The other examiner and the supervisor pick ${requiredDates} dates too, and the administrative coordinator sets the date and time from everyone's picks.`)
+                ? `יש לבחור בדיוק ${requiredDates} תאריכים שבהם את/ה פנוי/ה. גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDates} תאריכים, אם כולם יבחרו באותו תאריך הוא ייקבע אוטומטית; אחרת הרכזת האדמיניסטרטיבית תקבע את המועד מתוך הבחירות.`
+                : `Pick exactly ${requiredDates} dates you are available. The other examiner and the supervisor pick ${requiredDates} dates too. If everyone picks the same date it is set automatically; otherwise the administrative coordinator sets the date from everyone's picks.`)
               : t('examinerDefenseDateGuidance')}
           </p>
           {dateWindow && (

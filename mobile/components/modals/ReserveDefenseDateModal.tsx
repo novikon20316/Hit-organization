@@ -46,6 +46,10 @@ export default function ReserveDefenseDateModal({ visible, lang, milestoneId, pr
   const ranked = pickMode ? rankPickedDates(picks!).filter((r) => r.date >= todayISO()) : [];
   const total = picks?.length ?? 0;
   const sharedByAll = ranked.filter((r) => r.count === total && total > 1).map((r) => r.date);
+  // Everyone picked the same dates (2+; one is set automatically) — she
+  // chooses among those only (server reserveDefenseDate enforces it too).
+  const sharedOnly = sharedByAll.length > 0;
+  const choices = sharedOnly ? ranked.filter((r) => sharedByAll.includes(r.date)) : ranked;
 
   const submit = async () => {
     setError('');
@@ -93,13 +97,17 @@ export default function ReserveDefenseDateModal({ visible, lang, milestoneId, pr
         {pickMode && (
           <>
             <Text style={{ marginTop: 12, fontSize: 13, color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>
-              {he
-                ? 'המועדים שבחרו הבוחנים והמנחה. בחר/י תאריך — אחריו יש לקבוע את השעה, המקום ואופן ההגנה.'
-                : 'The dates the examiners and the supervisor picked. Choose a date — then set the time, place and format.'}
+              {sharedOnly
+                ? (he
+                  ? 'כל הבוחנים והמנחה בחרו בתאריכים המסומנים בירוק. יש לבחור אחד מהם — אחריו יש לקבוע את השעה, המקום ואופן ההגנה.'
+                  : 'The examiners and the supervisor all picked the dates in green. Choose one of them — then set the time, place and format.')
+                : (he
+                  ? 'המועדים שבחרו הבוחנים והמנחה. בחר/י תאריך — אחריו יש לקבוע את השעה, המקום ואופן ההגנה.'
+                  : 'The dates the examiners and the supervisor picked. Choose a date — then set the time, place and format.')}
             </Text>
             <DatePicksSummary participants={picks!} lang={lang} highlight={sharedByAll} />
             <View style={{ flexDirection: he ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-              {ranked.map((r) => (
+              {choices.map((r) => (
                 <Pressable
                   key={r.date}
                   onPress={() => { setDate(r.date); setError(''); }}
@@ -128,19 +136,23 @@ export default function ReserveDefenseDateModal({ visible, lang, milestoneId, pr
           </Text>
         )}
 
-        <Text style={{ marginTop: 16, marginBottom: 6, fontSize: 13, fontWeight: '600', color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>
-          {pickMode ? (he ? 'או תאריך אחר (YYYY-MM-DD)' : 'Or another date (YYYY-MM-DD)') : he ? 'תאריך ההגנה (YYYY-MM-DD)' : 'Defense date (YYYY-MM-DD)'}
-        </Text>
-        <TextInput
-          style={{ borderWidth: 1.5, borderColor: ap.outlineVariant, borderRadius: 8, padding: 11, fontSize: 14, color: ap.onSurface, backgroundColor: '#fff' }}
-          value={date}
-          onChangeText={setDate}
-          placeholder={todayISO()}
-          placeholderTextColor="#9CA3AF"
-          autoCapitalize="none"
-          keyboardType="numbers-and-punctuation"
-          accessibilityLabel={he ? 'תאריך ההגנה' : 'Defense date'}
-        />
+        {!sharedOnly && (
+          <>
+            <Text style={{ marginTop: 16, marginBottom: 6, fontSize: 13, fontWeight: '600', color: ap.onSurfaceVariant, textAlign: he ? 'right' : 'left' }}>
+              {pickMode ? (he ? 'או תאריך אחר (YYYY-MM-DD)' : 'Or another date (YYYY-MM-DD)') : he ? 'תאריך ההגנה (YYYY-MM-DD)' : 'Defense date (YYYY-MM-DD)'}
+            </Text>
+            <TextInput
+              style={{ borderWidth: 1.5, borderColor: ap.outlineVariant, borderRadius: 8, padding: 11, fontSize: 14, color: ap.onSurface, backgroundColor: '#fff' }}
+              value={date}
+              onChangeText={setDate}
+              placeholder={todayISO()}
+              placeholderTextColor="#9CA3AF"
+              autoCapitalize="none"
+              keyboardType="numbers-and-punctuation"
+              accessibilityLabel={he ? 'תאריך ההגנה' : 'Defense date'}
+            />
+          </>
+        )}
 
         {result ? <Text style={{ marginTop: 12, color: '#10B981', fontSize: 13, fontWeight: '600' }} accessibilityRole="text">{result}</Text> : null}
         {error ? <Text style={{ marginTop: 12, color: '#EF4444', fontSize: 13 }} accessibilityRole="alert">{error}</Text> : null}

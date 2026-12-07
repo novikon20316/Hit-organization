@@ -45,6 +45,10 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
   const ranked = pickMode ? rankPickedDates(picks!).filter((r) => r.date >= todayISO()) : [];
   const total = picks?.length ?? 0;
   const sharedByAll = ranked.filter((r) => r.count === total && total > 1).map((r) => r.date);
+  // Everyone picked the same dates (2+; one is set automatically) — she
+  // chooses among those only (server reserveDefenseDate enforces it too).
+  const sharedOnly = sharedByAll.length > 0;
+  const choices = sharedOnly ? ranked.filter((r) => sharedByAll.includes(r.date)) : ranked;
 
   const submit = async () => {
     setError('');
@@ -88,14 +92,18 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
         {pickMode && (
           <>
             <p className="mt-3 text-sm text-coordinator-on-surface-variant">
-              {lang === 'he'
-                ? 'המועדים שבחרו הבוחנים והמנחה. בחר/י תאריך — אחריו תתבקש/י לקבוע את השעה, המקום ואופן ההגנה.'
-                : 'The dates the examiners and the supervisor picked. Choose a date — then you set the time, place and format.'}
+              {sharedOnly
+                ? (lang === 'he'
+                  ? 'כל הבוחנים והמנחה בחרו בתאריכים המסומנים בירוק. יש לבחור אחד מהם — אחריו תתבקש/י לקבוע את השעה, המקום ואופן ההגנה.'
+                  : 'The examiners and the supervisor all picked the dates in green. Choose one of them — then you set the time, place and format.')
+                : (lang === 'he'
+                  ? 'המועדים שבחרו הבוחנים והמנחה. בחר/י תאריך — אחריו תתבקש/י לקבוע את השעה, המקום ואופן ההגנה.'
+                  : 'The dates the examiners and the supervisor picked. Choose a date — then you set the time, place and format.')}
             </p>
             <DatePicksSummary participants={picks!} highlight={sharedByAll} />
-            {ranked.length > 0 && (
+            {choices.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label={lang === 'he' ? 'מועדים שנבחרו' : 'Picked dates'}>
-                {ranked.map((r) => (
+                {choices.map((r) => (
                   <button
                     key={r.date}
                     type="button"
@@ -124,17 +132,21 @@ export function ReserveDateModal({ milestoneId, projectTitle, overridesExaminerD
           </p>
         )}
 
-        <label className="mt-4 block text-sm font-medium text-coordinator-on-surface" htmlFor="reserve-defense-date">
-          {pickMode ? (lang === 'he' ? 'או תאריך אחר' : 'Or another date') : lang === 'he' ? 'תאריך ההגנה' : 'Defense date'}
-        </label>
-        <input
-          id="reserve-defense-date"
-          type="date"
-          min={todayISO()}
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-coordinator-outline-variant bg-coordinator-surface-container-low px-3 py-2 text-sm text-coordinator-on-surface focus:border-coordinator-primary focus:bg-coordinator-surface-container-lowest focus:outline-none"
-        />
+        {!sharedOnly && (
+          <>
+            <label className="mt-4 block text-sm font-medium text-coordinator-on-surface" htmlFor="reserve-defense-date">
+              {pickMode ? (lang === 'he' ? 'או תאריך אחר' : 'Or another date') : lang === 'he' ? 'תאריך ההגנה' : 'Defense date'}
+            </label>
+            <input
+              id="reserve-defense-date"
+              type="date"
+              min={todayISO()}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-coordinator-outline-variant bg-coordinator-surface-container-low px-3 py-2 text-sm text-coordinator-on-surface focus:border-coordinator-primary focus:bg-coordinator-surface-container-lowest focus:outline-none"
+            />
+          </>
+        )}
 
         {result && <p className="mt-4 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">{result}</p>}
         {error && <p className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}

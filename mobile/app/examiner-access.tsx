@@ -795,8 +795,8 @@ export default function ExaminerAccessScreen() {
               <>
                 <Text style={[s.errorSub, { marginBottom: 10 }]}>
                   {requiredDates !== null ? L(
-                    `יש לבחור בדיוק ${requiredDates} תאריכים שבהם את/ה פנוי/ה. גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDates} תאריכים, והרכזת האדמיניסטרטיבית תקבע את המועד והשעה מתוך הבחירות.`,
-                    `Pick exactly ${requiredDates} dates you are available. The other examiner and the supervisor pick ${requiredDates} dates too, and the administrative coordinator sets the date and time from everyone's picks.`
+                    `יש לבחור בדיוק ${requiredDates} תאריכים שבהם את/ה פנוי/ה. גם הבוחן/ת הנוסף/ת והמנחה בוחרים ${requiredDates} תאריכים, אם כולם יבחרו באותו תאריך הוא ייקבע אוטומטית; אחרת הרכזת האדמיניסטרטיבית תקבע את המועד מתוך הבחירות.`,
+                    `Pick exactly ${requiredDates} dates you are available. The other examiner and the supervisor pick ${requiredDates} dates too. If everyone picks the same date it is set automatically; otherwise the administrative coordinator sets the date from everyone's picks.`
                   ) : L(
                     'המערכת תאתר אוטומטית תאריך שמתאים לכל חברי ועדת הבחינה. הוסף/י כמה תאריכים שתוכל/י — ככל שיותר, כך גדל הסיכוי למצוא תאריך משותף במהירות. אם לא יימצא תאריך משותף, הרכז/ת יפתור/תפתור את ההתנגשות.',
                     'The system will automatically match a date that works for every panel member. Add as many dates as you can — the more you list, the more likely a common date is found quickly. If none is found, the coordinator will step in to resolve it.'
