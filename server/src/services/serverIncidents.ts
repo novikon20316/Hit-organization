@@ -61,10 +61,10 @@ const MAX_LOG_STRING = 300;
 const MAX_LOG_JSON = 4000;
 /** What every confidential value is written as. */
 export const MASK = '*****';
-// Public routes whose next path segment is an access code (external
-// examiner links) — masked even when the request never reached a route
+// Routes whose next path segment is an access code (external examiner
+// links, final report, login-security incident links) — masked even when the request never reached a route
 // (rate-limited, 404), so req.params can't name it.
-const TOKEN_PATH_PREFIXES = ['/api/examiner-access/', '/api/final-report/'];
+const TOKEN_PATH_PREFIXES = ['/api/examiner-access/', '/api/final-report/', '/api/auth/login-security/', '/api/admin/login-security/'];
 // Confidential by shape, whatever the field is called: auth tokens (JWT /
 // Bearer), and 9+ digits once spaces/dashes are dropped (ID, phone, card and
 // account numbers — a date like 2026-12-07 is only 8, so it stays readable).

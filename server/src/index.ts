@@ -312,12 +312,12 @@ app.use((err: any, _req: any, res: any, _next: any) => {
 registerAppForCodeLocator(app);
 
 app.use((req, res) => {
-  console.log(`🕵️‍♂️ 404 TRAP CAUGHT A REQUEST: ${req.method} ${req.url}`);
+  console.log(`🕵️‍♂️ 404 TRAP CAUGHT A REQUEST: ${req.method} ${maskUrlForLog(req.originalUrl)}`);
   res.status(404).json({ message: "Route not found" });
 });
 
 app.use((req, res, next) => {
-  console.log(`[${req.method}] ${req.path}`);
+  console.log(`[${req.method}] ${maskUrlForLog(req.path)}`);
   next();
 });
 

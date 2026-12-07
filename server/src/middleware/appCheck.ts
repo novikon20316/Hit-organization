@@ -19,6 +19,7 @@ import { Request, Response, NextFunction } from 'express';
 import { getAppCheck } from 'firebase-admin/app-check';
 import { app } from '../config/firebase.js';
 import { L } from '../utils/localize.js';
+import { maskUrlForLog } from '../services/serverIncidents.js';
 
 type EnforcementMode = 'off' | 'monitor' | 'enforce';
 
@@ -40,17 +41,17 @@ export const verifyAppCheck = async (req: Request, res: Response, next: NextFunc
   const rawToken = Array.isArray(token) ? token[0] : token;
 
   if (!rawToken) {
-    console.warn(`[appCheck] missing token — ${req.method} ${req.originalUrl}`);
+    console.warn(`[appCheck] missing token — ${req.method} ${maskUrlForLog(req.originalUrl)}`);
     if (mode === 'enforce') return res.status(401).json({ error: L(req, 'APP_CHECK_FAILED', 'אימות App Check נכשל.') });
     return next();
   }
 
   try {
     await getAppCheck(app).verifyToken(rawToken);
-    if (mode === 'monitor') console.log(`[appCheck] verified — ${req.method} ${req.originalUrl}`);
+    if (mode === 'monitor') console.log(`[appCheck] verified — ${req.method} ${maskUrlForLog(req.originalUrl)}`);
     return next();
   } catch (err: any) {
-    console.warn(`[appCheck] verification failed — ${req.method} ${req.originalUrl}:`, err?.message ?? err);
+    console.warn(`[appCheck] verification failed — ${req.method} ${maskUrlForLog(req.originalUrl)}:`, err?.message ?? err);
     if (mode === 'enforce') return res.status(401).json({ error: L(req, 'APP_CHECK_FAILED', 'אימות App Check נכשל.') });
     return next();
   }

@@ -243,7 +243,7 @@ async function createLockoutIncidentAndNotify(uid: string, email: string, ip: st
     });
     await db.collection('loginSecurityIncidents').doc(code).update({ emailDelivery: 'sent' });
   } catch (err: any) {
-    console.error(`Failed to send login_security_alert email for incident ${code}:`, err);
+    console.error(`Failed to send login_security_alert email for incident ${code.slice(0, 2)}*****:`, err);
     await db.collection('loginSecurityIncidents').doc(code).update({
       emailDelivery: 'failed',
       emailDeliveryError: String(err?.message ?? err),
