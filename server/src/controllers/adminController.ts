@@ -11,7 +11,7 @@ import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
 import { VALID_ROLES, generateTempPassword, setTempPasswordHash } from '../services/userImportExport.js';
 import { listPendingLockouts, liftLockout, clearStalePendingIncident } from '../services/loginSecurity.js';
-import { getSystemHealth } from '../services/systemHealth.js';
+import { getSystemHealth, getDeliveryLog, DELIVERY_CHANNELS, type DeliveryChannel } from '../services/systemHealth.js';
 import { eraseProjectDirectly } from '../services/projectErasure.js';
 import { logAuditEvent } from '../services/auditLog.js';
 import { VALID_MAJORS, majorsForFaculty } from '../config/majors.js';
@@ -1551,6 +1551,29 @@ export const getSystemHealthAdmin = async (req: AuthenticatedRequest, res: Respo
   } catch (error: any) {
     console.error('getSystemHealthAdmin error:', error);
     return res.status(500).json({ message: L(req, 'Failed to load system health.', 'טעינת מצב המערכת נכשלה.') });
+  }
+};
+
+/**
+ * GET /api/admin/system-health/delivery-log?channel=email — system_admin
+ * only. The individual sends behind one channel's delivery counters
+ * (services/systemHealth.ts getDeliveryLog): time, recipient (masked),
+ * notification type, status and scrubbed error.
+ */
+export const getDeliveryLogAdmin = async (req: AuthenticatedRequest, res: Response) => {
+  if (!hasAnyRole(req.user, ['system_admin'])) {
+    await logPermissionDenied(req, 'system', 'system-health-delivery-log');
+    return res.status(403).json({ message: L(req, 'Access denied: system_admin only.', 'הגישה נדחתה: מנהל מערכת בלבד.') });
+  }
+  const channel = String(req.query.channel ?? 'email') as DeliveryChannel;
+  if (!(DELIVERY_CHANNELS as readonly string[]).includes(channel)) {
+    return res.status(400).json({ message: L(req, 'Unknown channel.', 'ערוץ לא מוכר.') });
+  }
+  try {
+    return res.status(200).json({ channel, entries: await getDeliveryLog(channel) });
+  } catch (error: any) {
+    console.error('getDeliveryLogAdmin error:', error);
+    return res.status(500).json({ message: L(req, 'Failed to load the delivery log.', 'טעינת יומן השליחות נכשלה.') });
   }
 };
 

@@ -8,7 +8,7 @@
 // every minute while the page is open.
 
 import { useCallback, useEffect, useState } from 'react';
-import { apiClient, type DeliveryChannel, type SystemHealthResponse, type SystemJobHealth } from '@/lib/apiClient';
+import { apiClient, type DeliveryChannel, type DeliveryLogEntry, type SystemHealthResponse, type SystemJobHealth } from '@/lib/apiClient';
 
 const REFRESH_MS = 60_000;
 // A job counts as late once it's gone two intervals plus this grace period
@@ -66,6 +66,94 @@ function formatInterval(ms: number, lang: 'he' | 'en'): string {
   const h = min / 60;
   if (h < 24) return lang === 'he' ? (h === 1 ? 'כל שעה' : `כל ${h} שע׳`) : (h === 1 ? 'hourly' : `every ${h} h`);
   return lang === 'he' ? 'פעם ביום' : 'daily';
+}
+
+const LOG_STATUS_LABEL: Record<string, { he: string; en: string }> = {
+  sent: { he: 'נשלח', en: 'Sent' },
+  failed: { he: 'נכשל', en: 'Failed' },
+  skipped: { he: 'דולג', en: 'Skipped' },
+  opted_out: { he: 'כבוי אצל המשתמש', en: 'Opted out' },
+  digest: { he: 'לסיכום יומי', en: 'To digest' },
+  invalid_number: { he: 'מספר לא תקין', en: 'Invalid number' },
+};
+
+function formatLogTime(ms: number | null): string {
+  if (ms == null) return '—';
+  // Israeli order, 24-hour clock, regardless of the browser's locale.
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(new Date(ms));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('day')}/${get('month')} ${get('hour')}:${get('minute')}`;
+}
+
+/** The individual sends behind one channel card's counters, loaded when the
+ *  admin opens it. Failed sends are bold on a red background so they stand out. */
+function DeliveryLog({ channel, lang }: { channel: DeliveryChannel; lang: 'he' | 'en' }) {
+  const [open, setOpen] = useState(false);
+  const [entries, setEntries] = useState<DeliveryLogEntry[] | null>(null);
+  const [error, setError] = useState('');
+  const [failedOnly, setFailedOnly] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    apiClient.getDeliveryLog(channel)
+      .then((res) => { if (!cancelled) { setEntries(res.entries); setError(''); } })
+      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load'); });
+    return () => { cancelled = true; };
+  }, [open, channel]);
+
+  const failedCount = entries?.filter((e) => e.status === 'failed').length ?? 0;
+  const shown = entries?.filter((e) => !failedOnly || e.status === 'failed') ?? [];
+
+  return (
+    <details className="mt-2" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer text-[11px] font-semibold text-admin-primary">
+        {lang === 'he' ? 'יומן שליחות' : 'Send log'}
+        {entries && failedCount > 0 && (
+          <span className="ms-1 font-bold text-danger">({lang === 'he' ? `${failedCount} נכשלו` : `${failedCount} failed`})</span>
+        )}
+      </summary>
+      {error && <p className="mt-1 text-[11px] text-danger" role="alert">{error}</p>}
+      {!entries && !error && <p className="mt-1 text-[11px] text-admin-on-surface-variant" role="status">{lang === 'he' ? 'טוען…' : 'Loading…'}</p>}
+      {entries && (
+        <>
+          <label className="mt-1 flex items-center gap-1 text-[11px] text-admin-on-surface-variant">
+            <input type="checkbox" checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} />
+            {lang === 'he' ? 'רק כשלונות' : 'Failures only'}
+          </label>
+          {shown.length === 0 ? (
+            <p className="mt-1 text-[11px] text-admin-on-surface-variant">{lang === 'he' ? 'אין שליחות ב-7 הימים האחרונים.' : 'No sends in the last 7 days.'}</p>
+          ) : (
+            <ul className="mt-1 max-h-72 space-y-1 overflow-y-auto">
+              {shown.map((e) => {
+                const failed = e.status === 'failed';
+                const label = LOG_STATUS_LABEL[e.status]?.[lang] ?? e.status;
+                return (
+                  <li
+                    key={e.id}
+                    className={`rounded border-s-4 px-2 py-1 text-[11px] ${failed ? 'border-danger bg-danger-bg font-bold text-danger' : 'border-transparent bg-admin-surface-container-low text-admin-on-surface'}`}
+                  >
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="whitespace-nowrap tabular-nums" dir="ltr">{formatLogTime(e.atMs)}</span>
+                      <span className={failed ? '' : 'text-admin-on-surface-variant'}>{label}</span>
+                      <span className="break-all font-mono text-[10px]" dir="ltr">{e.type}</span>
+                    </div>
+                    <div className={failed ? '' : 'text-admin-on-surface-variant'}>
+                      {e.recipientName || (lang === 'he' ? 'ללא שם' : 'No name')}
+                      {e.recipientMasked && <span className="ms-1" dir="ltr">{e.recipientMasked}</span>}
+                    </div>
+                    {e.error && <div className="break-words" dir="ltr">{e.error}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </details>
+  );
 }
 
 export function BackgroundHealthPanels({ lang }: { lang: 'he' | 'en' }) {
@@ -190,14 +278,15 @@ export function BackgroundHealthPanels({ lang }: { lang: 'he' | 'en' }) {
                     {lang === 'he' ? 'שגיאה אחרונה: ' : 'Last error: '}{err.message}
                   </p>
                 )}
+                <DeliveryLog channel={channel} lang={lang} />
               </div>
             );
           })}
         </div>
         <p className="mt-3 text-[11px] text-admin-on-surface-variant">
           {lang === 'he'
-            ? '"נשלחו" = הספק (Brevo / Expo / Twilio) קיבל את ההודעה — לא אישור שהגיעה לתיבה או לטלפון. "דולגו" = הערוץ כבוי למשתמש או שאין לו כתובת/מספר. נספר מהעדכון הזה והלאה.'
-            : '"Sent" = the provider (Brevo / Expo / Twilio) accepted it — not proof it reached the inbox or phone. "Skipped" = channel off for that user or no address/number. Counted from this update onward.'}
+            ? '"נשלחו" = הספק (Brevo / Expo / Twilio) קיבל את ההודעה — לא אישור שהגיעה לתיבה או לטלפון. "דולגו" = ההתראה לא נועדה לערוץ הזה, או שלמשתמש אין כתובת/מספר/מכשיר רשום. נספר מהעדכון הזה והלאה.'
+            : '"Sent" = the provider (Brevo / Expo / Twilio) accepted it — not proof it reached the inbox or phone. "Skipped" = that notification was not meant for this channel, or the user has no address/number/registered device. Counted from this update onward.'}
         </p>
       </section>
     </div>

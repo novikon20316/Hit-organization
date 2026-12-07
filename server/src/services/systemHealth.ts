@@ -238,3 +238,92 @@ export async function getSystemHealth(days = 7): Promise<{ jobs: SystemJobHealth
 
   return { jobs, delivery, nowMs: Date.now() };
 }
+
+// ─── Per-send delivery log ────────────────────────────────────────────────
+// The counters above say how many sends failed; this lists the sends
+// themselves, read from the notification docs notifyUser already writes
+// (every notifyUser call creates one, and it records each channel's outcome
+// and error on it). Recipients are shown by name and a masked address, and
+// error texts are scrubbed the same way as the counters' last error.
+
+export interface DeliveryLogEntry {
+  id: string;
+  atMs: number | null;
+  recipientName: string;
+  recipientMasked: string | null;
+  type: string;
+  status: string;
+  error: string | null;
+}
+
+/** "dana.levi@gmail.com" → "da***@gmail.com". */
+export function maskEmailAddress(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return '***';
+  return `${email.slice(0, Math.min(2, at))}***${email.slice(at)}`;
+}
+
+/** "+972501234567" → "***4567". */
+function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= 4 ? `***${digits.slice(-4)}` : '***';
+}
+
+/** The latest sends on one channel (newest first), plus every failure in
+ *  the window even when older than the latest `limit`, so a failure is
+ *  never pushed off the list by later successes. */
+export async function getDeliveryLog(channel: DeliveryChannel, limit = 100, days = 7): Promise<DeliveryLogEntry[]> {
+  const statusField = `${channel}Delivery`;
+  const since = Timestamp.fromMillis(Date.now() - days * ONE_DAY_MS);
+  const [recentSnap, failedSnap] = await Promise.all([
+    db.collection('notifications').where('createdAt', '>=', since).orderBy('createdAt', 'desc').limit(limit * 3).get(),
+    // Equality only (no orderBy) so it needs no composite index; failures are few.
+    db.collection('notifications').where(statusField, '==', 'failed').limit(500).get(),
+  ]);
+
+  const docs = new Map<string, FirebaseFirestore.DocumentData>();
+  for (const d of recentSnap.docs) {
+    const status = d.get(statusField);
+    if (typeof status === 'string' && status !== 'pending') docs.set(d.id, d.data());
+  }
+  const recent = [...docs.entries()].slice(0, limit);
+  const sinceMs = since.toMillis();
+  const failures = failedSnap.docs
+    .filter((d) => !docs.has(d.id) && (toMs(d.get('createdAt')) ?? 0) >= sinceMs)
+    .map((d) => [d.id, d.data()] as const);
+  const rows = [...recent, ...failures];
+
+  const recipientIds = [...new Set(rows.map(([, d]) => d.recipientId).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  const userSnaps = recipientIds.length ? await db.getAll(...recipientIds.map((id) => db.collection('users').doc(id))) : [];
+  const users = new Map(userSnaps.map((s) => [s.id, s.data() ?? {}]));
+  // Phone numbers live in users/{uid}/private/contact (privateContact.ts).
+  const phones = new Map<string, string>();
+  if (channel === 'sms' || channel === 'whatsapp') {
+    const contactSnaps = recipientIds.length
+      ? await db.getAll(...recipientIds.map((id) => db.collection('users').doc(id).collection('private').doc('contact')))
+      : [];
+    contactSnaps.forEach((s, i) => {
+      const phone = s.get('phoneNumber');
+      if (typeof phone === 'string' && phone) phones.set(recipientIds[i]!, phone);
+    });
+  }
+
+  return rows
+    .map(([id, d]): DeliveryLogEntry => {
+      const user = users.get(d.recipientId) ?? {};
+      const contact = channel === 'email'
+        ? (typeof user.email === 'string' && user.email ? maskEmailAddress(user.email) : null)
+        : (phones.has(d.recipientId) ? maskPhone(phones.get(d.recipientId)!) : null);
+      const error = d[`${channel}DeliveryError`];
+      return {
+        id,
+        atMs: toMs(d.createdAt),
+        recipientName: String(user.displayName ?? user.displayNameHe ?? ''),
+        recipientMasked: contact,
+        type: String(d.type ?? ''),
+        status: String(d[statusField]),
+        error: error ? scrubError(String(error)) : null,
+      };
+    })
+    .sort((a, b) => (b.atMs ?? 0) - (a.atMs ?? 0));
+}

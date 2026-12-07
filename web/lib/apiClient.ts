@@ -787,6 +787,12 @@ export const apiClient = {
     return request<SystemHealthResponse>('/api/admin/system-health', { method: 'GET' });
   },
 
+  /** GET /api/admin/system-health/delivery-log — system_admin only: the
+   *  individual sends behind one channel's counters, newest first. */
+  async getDeliveryLog(channel: DeliveryChannel) {
+    return request<{ channel: DeliveryChannel; entries: DeliveryLogEntry[] }>(`/api/admin/system-health/delivery-log?channel=${encodeURIComponent(channel)}`, { method: 'GET' });
+  },
+
   async getLockedUsers() {
     return request<{ lockouts: Array<{ code: string; uid: string; email: string; displayName: string; ip: string; location: string; createdAt: string }> }>(
       '/api/admin/login-security/locked', { method: 'GET' }
@@ -3972,6 +3978,19 @@ export interface DeliveryDay {
   /** Counts per outcome: sent | failed | skipped | invalid_number. */
   channels: Record<DeliveryChannel, Record<string, number>>;
   lastErrors: Partial<Record<DeliveryChannel, { message: string; atMs: number | null }>>;
+}
+
+export interface DeliveryLogEntry {
+  id: string;
+  atMs: number | null;
+  recipientName: string;
+  /** Masked address/number ("da***@gmail.com", "***4567"); null if none. */
+  recipientMasked: string | null;
+  /** Notification type, e.g. defense_dates_requested_supervisor. */
+  type: string;
+  /** sent | failed | skipped | opted_out | digest | invalid_number */
+  status: string;
+  error: string | null;
 }
 
 export interface SystemHealthResponse {
