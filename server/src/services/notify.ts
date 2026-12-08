@@ -332,9 +332,14 @@ export async function notifyUser(params: NotifyParams): Promise<void> {
       statuses.whatsappDelivery = 'invalid_number';
     } else {
       try {
-        const footer = lang === 'he' ? linkFooterHe : linkFooterEn;
-        const waText = `${lang === 'he' ? titleHe : titleEn}\n${lang === 'he' ? bodyHe : bodyEn}${footer ? `\n\n${footer}` : ''}`;
-        await sendWhatsapp(e164, waText);
+        // Sent as the approved template when one is configured (title, body
+        // and link are its variables) — see whatsappService.ts.
+        await sendWhatsapp(e164, {
+          lang,
+          title: lang === 'he' ? titleHe : titleEn,
+          body: lang === 'he' ? bodyHe : bodyEn,
+          link: webUrl,
+        });
         statuses.whatsappDelivery = 'sent';
       } catch (err: any) {
         console.error(`notifyUser: whatsapp failed for ${recipientId} [${type}]:`, err);
