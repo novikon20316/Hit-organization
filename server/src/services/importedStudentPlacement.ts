@@ -197,16 +197,34 @@ export async function ensureImportedProject(entry: RosterEntry, supervisorId: st
 /** After a roster upload: create (or bring up to date) the project of every
  *  in-progress row whose primary supervisor has an account. A row that no
  *  longer says in-progress loses a project still awaiting its student. */
-export async function syncPreCreatedProjects(entryIds: string[]): Promise<{ created: number; failed: number }> {
+export async function syncPreCreatedProjects(
+  entryIds: string[],
+): Promise<{ created: number; failed: number; studentsPlaced: number }> {
   let created = 0;
   let failed = 0;
+  let studentsPlaced = 0;
   const perSupervisor = new Map<string, number>();
   for (const id of entryIds) {
     try {
       const snap = await db.collection('approvedStudents').doc(id).get();
       if (!snap.exists) continue;
       const entry = { id, ...(snap.data() as Omit<RosterEntry, 'id'>) } as RosterEntry;
-      if (entry.used) continue; // signup already handled it
+      if (entry.placedProjectId) continue; // already in their project
+
+      // Already registered (signed up before this upload said they're
+      // mid-project, or before their supervisor's account existed): put them
+      // in their project now, same as signup would have. placeImportedStudent
+      // (deferred) never gives a student who already has a project a second one.
+      if (entry.used && entry.usedByUid) {
+        if (!entry.inProgress) continue;
+        await resolvePendingSupervisors(entry);
+        // Still no supervisor account and already told to wait: don't repeat it.
+        if (!entry.inProgress.supervisorId && entry.placementWaitingForSupervisor) continue;
+        const projectId = await placeImportedStudent(entry.usedByUid, entry, { deferred: true });
+        if (projectId) studentsPlaced++;
+        continue;
+      }
+      if (entry.used) continue;
       const existing = entry.preCreatedProjectId
         ? await db.collection('projects').doc(entry.preCreatedProjectId).get()
         : null;
@@ -261,7 +279,7 @@ export async function syncPreCreatedProjects(entryIds: string[]): Promise<{ crea
   for (const [recipientId, count] of perSupervisor) {
     await notifyProjectsAdded(recipientId, count);
   }
-  return { created, failed };
+  return { created, failed, studentsPlaced };
 }
 
 /** One heads-up per supervisor for the projects the roster put on their dashboard. */

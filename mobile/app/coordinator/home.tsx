@@ -820,8 +820,10 @@ export default function CoordinatorHome() {
       const waiting = summary.details.filter((d) => d.status === 'imported' && d.reason).length;
       const waitingHe = waiting ? `\nממתינים לחשבון מנחה: ${waiting} (יקושרו אוטומטית כשהחשבון ייפתח)` : '';
       const waitingEn = waiting ? `\nWaiting for a supervisor account: ${waiting} (linked automatically once it exists)` : '';
-      const createdHe = summary.projectsCreated ? `\nפרויקטים/תזות שנוצרו: ${summary.projectsCreated}` : '';
-      const createdEn = summary.projectsCreated ? `\nProjects/theses created: ${summary.projectsCreated}` : '';
+      const createdHe = (summary.projectsCreated ? `\nפרויקטים/תזות שנוצרו: ${summary.projectsCreated}` : '')
+        + (summary.studentsPlaced ? `\nסטודנטים רשומים ששובצו: ${summary.studentsPlaced}` : '');
+      const createdEn = (summary.projectsCreated ? `\nProjects/theses created: ${summary.projectsCreated}` : '')
+        + (summary.studentsPlaced ? `\nRegistered students placed: ${summary.studentsPlaced}` : '');
       Alert.alert(
         lang === 'he' ? '🎓 תוצאות ייבוא רשימת סטודנטים' : '🎓 Student Roster Import Results',
         lang === 'he'

@@ -297,6 +297,8 @@ export interface RosterImportSummary {
   totalRows: number;
   /** Projects/theses created on supervisors' dashboards by this upload. */
   projectsCreated?: number;
+  /** Already-registered students placed in their project by this upload. */
+  studentsPlaced?: number;
   imported: number;
   skipped: number;
   failed: number;
@@ -379,7 +381,9 @@ export async function importApprovedStudentsFromBuffer(
       const docId = rosterDocId(studentId, facultyId, degreeType);
       const docRef = db.collection('approvedStudents').doc(docId);
       const existing = await docRef.get();
-      if (existing.exists && existing.data()?.used) {
+      const existingData = existing.exists ? existing.data()! : null;
+      // Already registered and already in their project: nothing to change.
+      if (existingData?.used && existingData.placedProjectId) {
         details.push({ row: rowNumber, studentId, status: 'skipped', reason: 'Already used by a registered account — not overwritten' });
         continue;
       }
@@ -390,6 +394,30 @@ export async function importApprovedStudentsFromBuffer(
       });
       if ('error' in progress) {
         details.push({ row: rowNumber, studentId, status: 'failed', reason: progress.error });
+        continue;
+      }
+
+      if (existingData?.used) {
+        // Registered, not in a project from the roster yet: keep the account
+        // link and the name, record the in-progress data — the student is
+        // placed in their project right after this upload
+        // (syncPreCreatedProjects). A row without in-progress data stays untouched.
+        if (!progress.inProgress) {
+          details.push({ row: rowNumber, studentId, status: 'skipped', reason: 'Already used by a registered account — not overwritten' });
+          continue;
+        }
+        batch.update(docRef, {
+          inProgress: progress.inProgress,
+          uploadedBy: opts.uploadedBy,
+          uploadedAt: new Date().toISOString(),
+        });
+        batchCount++;
+        details.push({ row: rowNumber, studentId, status: 'imported', docId, ...(progress.note ? { reason: progress.note } : {}) });
+        if (batchCount >= 450) {
+          await batch.commit();
+          batch = db.batch();
+          batchCount = 0;
+        }
         continue;
       }
 
@@ -426,11 +454,13 @@ export async function importApprovedStudentsFromBuffer(
   // Each in-progress student's project/thesis goes on their supervisor's
   // dashboard now, not only when the student signs up.
   const importedIds = details.filter((d) => d.status === 'imported' && d.docId).map((d) => d.docId!);
-  const { created: projectsCreated } = await syncPreCreatedProjects(importedIds);
+  // Registered students among them are placed in their project now.
+  const { created: projectsCreated, studentsPlaced } = await syncPreCreatedProjects(importedIds);
 
   return {
     totalRows: rows.length,
     projectsCreated,
+    studentsPlaced,
     imported: details.filter((d) => d.status === 'imported').length,
     skipped: details.filter((d) => d.status === 'skipped').length,
     failed: details.filter((d) => d.status === 'failed').length,

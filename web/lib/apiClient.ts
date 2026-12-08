@@ -1807,7 +1807,7 @@ export const apiClient = {
   async importStudentRosterExcel(scope: 'admin' | 'coordinator', formData: FormData) {
     const path = scope === 'admin' ? '/api/admin/student-roster/import' : '/api/coordinator/student-roster/import';
     return request<{
-      summary: { totalRows: number; imported: number; skipped: number; failed: number; projectsCreated?: number; details: Array<{ row: number; studentId: string; status: string; reason?: string }> };
+      summary: { totalRows: number; imported: number; skipped: number; failed: number; projectsCreated?: number; studentsPlaced?: number; details: Array<{ row: number; studentId: string; status: string; reason?: string }> };
     }>(path, { method: 'POST', body: formData, raw: true });
   },
 

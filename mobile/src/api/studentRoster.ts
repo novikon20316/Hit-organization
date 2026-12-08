@@ -24,6 +24,8 @@ export interface RosterImportSummary {
   totalRows: number;
   /** Projects/theses created on supervisors' dashboards by this upload. */
   projectsCreated?: number;
+  /** Already-registered students placed in their project by this upload. */
+  studentsPlaced?: number;
   imported: number;
   skipped: number;
   failed: number;
