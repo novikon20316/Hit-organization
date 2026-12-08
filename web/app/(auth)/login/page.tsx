@@ -23,7 +23,8 @@ import {
   type AuthError,
   type AuthCredential,
 } from 'firebase/auth';
-import { auth, db, googleProvider, appleProvider } from '@/lib/firebase';
+import { auth, db, googleProvider, appleProvider, appCheckResponsive } from '@/lib/firebase';
+import { withTimeout, isTimeoutError } from '@/lib/withTimeout';
 import { apiClient } from '@/lib/apiClient';
 import { getHomeRoute, resolveActiveRole, type UserDoc } from '@/lib/roles';
 import { useMaintenanceCheck } from '@/hooks/useMaintenanceCheck';
@@ -41,6 +42,45 @@ const EMAIL_FORMAT_REGEX = /^[^\s@'"]+@[^\s@'"]+\.[^\s@'"]+$/;
 const MAX_EMAIL_LENGTH = 254; // RFC 5321 §4.5.3.1.3
 const MAX_PASSWORD_LENGTH = 128; // generous cap — just blocks absurd/DoS-y payloads, not real passwords
 
+// ── Waking up after a long idle ────────────────────────────────────────────
+// A login page left open overnight can come back with Firebase App Check
+// wedged: a token refresh that started while the computer slept never
+// settles, and every Auth/Firestore call queues behind it (see
+// appCheckResponsive in lib/firebase.ts). Nothing short of a page reload
+// clears that, so this page (1) reloads itself, quietly, when someone comes
+// back to it after a long absence, before they click anything, and (2) on
+// the click itself, checks App Check first and bounds every step, reloading
+// once (email kept) if anything hangs. The page runs no timers while idle.
+const STALE_AFTER_MS = 30 * 60_000; // away this long → fresh page on return
+const PREFLIGHT_TIMEOUT_MS = 6_000; // a healthy App Check answers in well under a second
+const STEP_TIMEOUT_MS = 20_000; // per sign-in step (Auth's own cap is 30s)
+const RECOVERY_KEY = 'hit.loginRecovery';
+const RECOVERY_WINDOW_MS = 2 * 60_000; // at most one automatic reload per this window
+
+type LoginRecovery = { email: string; at: number; silent: boolean };
+
+function readRecovery(): LoginRecovery | null {
+  try {
+    const raw = sessionStorage.getItem(RECOVERY_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(RECOVERY_KEY);
+    const rec = JSON.parse(raw) as LoginRecovery;
+    return typeof rec?.at === 'number' && Date.now() - rec.at < RECOVERY_WINDOW_MS ? rec : null;
+  } catch {
+    return null;
+  }
+}
+
+function reloadForRecovery(email: string, silent: boolean) {
+  try {
+    const rec: LoginRecovery = { email, at: Date.now(), silent };
+    sessionStorage.setItem(RECOVERY_KEY, JSON.stringify(rec));
+  } catch {
+    // sessionStorage unavailable — reload anyway, the email just isn't kept.
+  }
+  window.location.reload();
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const { t, lang } = useLanguage();
@@ -52,6 +92,14 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  // Read by the long-lived listeners below without re-subscribing them.
+  const latest = useRef({ email, password, busy: false });
+  // When this page last reloaded itself to recover — guards against a reload
+  // loop when the real problem is the network, not stale SDK state.
+  const recoveredAtRef = useRef(0);
 
   // "Sign in with Google" — a Google account whose email already has an
   // existing password-based account throws auth/account-exists-with-
@@ -71,6 +119,70 @@ export default function LoginPage() {
     setLinkingPassword('');
     setLinkingError('');
   });
+
+  useEffect(() => {
+    latest.current = {
+      email,
+      password,
+      busy: submitting || googleSubmitting || appleSubmitting || linkingSubmitting || !!linkingPrompt,
+    };
+  });
+
+  // Back from an automatic reload: put the email back, and say why only when
+  // the reload interrupted a click (a quiet on-return refresh needs no words).
+  useEffect(() => {
+    const rec = readRecovery();
+    if (!rec) return;
+    recoveredAtRef.current = rec.at;
+    // Mount-time restore of browser-only state (sessionStorage), same reason
+    // as the Apple-button check below: this page is prerendered.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (rec.email) setEmail(rec.email);
+    if (!rec.silent) {
+      setNotice(
+        lang === 'he'
+          ? 'הדף היה פתוח זמן רב ורוענן כדי לחדש את החיבור. הזן/י את הסיסמה והתחבר/י שוב.'
+          : 'This page was open for a long time and was refreshed to renew the connection. Enter your password and sign in again.'
+      );
+      passwordInputRef.current?.focus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  }, []);
+
+  // Coming back to a page that sat untouched for a long time (tab hidden, or
+  // the computer asleep): reload it before the user clicks, so they get fresh
+  // Firebase state instead of a wedged token refresh. Wall-clock based, so
+  // sleep counts; event-driven only, nothing runs while the page is idle.
+  // Skipped once a password has been typed or a sign-in is under way.
+  useEffect(() => {
+    let lastSeen = Date.now();
+    const markSeen = () => {
+      lastSeen = Date.now();
+    };
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') {
+        markSeen();
+        return;
+      }
+      const away = Date.now() - lastSeen;
+      markSeen();
+      const { email: currentEmail, password: currentPassword, busy } = latest.current;
+      if (away >= STALE_AFTER_MS && !busy && !currentPassword) {
+        reloadForRecovery(currentEmail.trim(), true);
+      }
+    };
+    const activity = ['keydown', 'pointerdown', 'input'] as const;
+    activity.forEach((ev) => window.addEventListener(ev, markSeen, true));
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+    window.addEventListener('pageshow', onReturn);
+    return () => {
+      activity.forEach((ev) => window.removeEventListener(ev, markSeen, true));
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
+      window.removeEventListener('pageshow', onReturn);
+    };
+  }, []);
 
   // Apple only requires "Sign in with Apple" parity on iOS (App Store
   // Guideline 4.8, triggered by offering Google sign-in) — Play has no such
@@ -135,9 +247,39 @@ export default function LoginPage() {
 
     setSubmitting(true);
     setError('');
+    setNotice('');
+
+    // One automatic reload per window, and only while online — offline, a
+    // reload would land on the browser's own error page instead.
+    let reloading = false;
+    const canRecover = () => navigator.onLine && Date.now() - recoveredAtRef.current > RECOVERY_WINDOW_MS;
+    const connectionError = () =>
+      setError(
+        !navigator.onLine
+          ? lang === 'he'
+            ? 'אין חיבור לאינטרנט. בדוק/י את החיבור ונסה/י שוב.'
+            : 'No internet connection. Check your connection and try again.'
+          : lang === 'he'
+            ? 'השרת לא הגיב בזמן. נסה/י שוב בעוד רגע, ואם זה חוזר — רענן/י את הדף.'
+            : 'The server did not respond in time. Try again in a moment, and if it keeps happening, refresh the page.'
+      );
 
     try {
-      const credential = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+      if (!(await appCheckResponsive(PREFLIGHT_TIMEOUT_MS))) {
+        if (canRecover()) {
+          reloading = true;
+          reloadForRecovery(trimmedEmail, false);
+          return;
+        }
+        connectionError();
+        return;
+      }
+
+      const credential = await withTimeout(
+        signInWithEmailAndPassword(auth, trimmedEmail, password),
+        STEP_TIMEOUT_MS,
+        'signInWithEmailAndPassword'
+      );
 
       // Fire-and-forget — feeds the system_admin "Live Transportation" audit
       // table. Only here (an actual credential submission), never in the
@@ -148,9 +290,9 @@ export default function LoginPage() {
       // Force a fresh fetch rather than trusting a stale emailVerified
       // snapshot — same reasoning as mobile: this can change outside the
       // current session (e.g. an admin flipping it via the Admin SDK).
-      await credential.user.reload();
+      await withTimeout(credential.user.reload(), STEP_TIMEOUT_MS, 'user.reload');
 
-      const userSnap = await getDoc(doc(db, 'users', credential.user.uid));
+      const userSnap = await withTimeout(getDoc(doc(db, 'users', credential.user.uid)), STEP_TIMEOUT_MS, 'getDoc(users)');
       const data = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
 
       // Only self-registered students go through email verification; every
@@ -192,7 +334,17 @@ export default function LoginPage() {
       await redirectAfterAuth(data);
     } catch (err) {
       const code = (err as AuthError)?.code;
-      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+      if (isTimeoutError(err) || code === 'auth/network-request-failed') {
+        // A hung step usually means stale SDK state after a long idle — a
+        // fresh page fixes it. If sign-in itself got through, the reloaded
+        // page's "already signed in" path carries on from there.
+        if (canRecover()) {
+          reloading = true;
+          reloadForRecovery(trimmedEmail, false);
+          return;
+        }
+        connectionError();
+      } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
         // Server independently re-verifies against Firebase before counting
         // this — see server/src/services/loginSecurity.ts. Only after 3
         // confirmed-wrong attempts does it lock the account and email a
@@ -223,7 +375,7 @@ export default function LoginPage() {
         setError(t('loginError'));
       }
     } finally {
-      setSubmitting(false);
+      if (!reloading) setSubmitting(false);
     }
   };
 
@@ -398,6 +550,7 @@ export default function LoginPage() {
               </label>
               <div className="relative">
                 <input
+                  ref={passwordInputRef}
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
@@ -428,6 +581,12 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
+            {notice && !error && (
+              <p className="mb-4 rounded-md border border-line bg-paper px-3 py-2 text-center text-sm text-ink" role="status">
+                {notice}
+              </p>
+            )}
 
             {error && (
               <p id="login-error" className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-center text-sm text-danger" role="alert">

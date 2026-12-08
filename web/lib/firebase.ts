@@ -15,7 +15,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
 import { getAuth, browserLocalPersistence, setPersistence, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getAppCheckToken } from 'firebase/app-check';
-import { withTimeout } from './withTimeout';
+import { withTimeout, isTimeoutError } from './withTimeout';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? 'AIzaSyD7v2PB_ics4bDV346BxeIZjFvkbSHvjiM',
@@ -81,6 +81,24 @@ export function warmAppCheck(): Promise<void> {
   return withTimeout(getAppCheckToken(appCheck), 10_000, 'appCheck.getToken')
     .then(() => undefined)
     .catch(() => undefined);
+}
+
+// The SDK shares ONE in-flight token refresh between every caller, and the
+// reCAPTCHA Enterprise step inside it has no timeout. If that refresh hangs
+// (typically one started while the computer slept), every later Auth,
+// Firestore and API call waits on the same dead promise until the page is
+// reloaded; retrying in place never helps. This tells the caller whether
+// App Check answers within `ms`: a valid cached token comes back at once, a
+// failed refresh comes back quickly as a dummy token (also fine), and only a
+// wedged one runs out the clock. False means: reload the page.
+export async function appCheckResponsive(ms: number): Promise<boolean> {
+  if (!appCheck) return true;
+  try {
+    await withTimeout(getAppCheckToken(appCheck), ms, 'appCheck.getToken');
+    return true;
+  } catch (err) {
+    return !isTimeoutError(err);
+  }
 }
 
 if (typeof window !== 'undefined' && appCheck) {
