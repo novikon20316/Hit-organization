@@ -1,4 +1,5 @@
 import admin from 'firebase-admin';
+import { notificationEmailOf } from './userEmails.js';
 import { db } from '../config/firebase.js';
 import { getPrivateContact, writePrivateContact } from './privateContact.js';
 import { sendNotificationEmail } from './emailService.js';
@@ -227,7 +228,7 @@ export async function notifyUser(params: NotifyParams): Promise<void> {
   // ─── Email ──────────────────────────────────────────────────────────────
   if (optedOut('email')) {
     statuses.emailDelivery = 'opted_out';
-  } else if (!wantEmail || !user.email) {
+  } else if (!wantEmail || !notificationEmailOf(user)) {
     statuses.emailDelivery = 'skipped';
   } else if (sendsToDigest(prefs, type)) {
     try {
@@ -245,7 +246,8 @@ export async function notifyUser(params: NotifyParams): Promise<void> {
     }
   } else {
     try {
-      await sendNotificationEmail({ toEmail: user.email, type, lang, data: fullEmailData });
+      // The address the user picked for notifications (services/userEmails.ts).
+      await sendNotificationEmail({ toEmail: notificationEmailOf(user)!, type, lang, data: fullEmailData });
       statuses.emailDelivery = 'sent';
     } catch (err: any) {
       console.error(`notifyUser: email failed for ${recipientId} [${type}]:`, err);

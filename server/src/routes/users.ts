@@ -24,6 +24,8 @@ import {
 import { verifyFileSignatures } from '../services/fileSignature.js';
 console.log("🔥 Loading user routes...");
 import { getMyProfileFields, updateMyProfileFields } from '../controllers/profileFieldsController.js';
+import { getMyEmails, requestMyEmailCode, verifyMyEmailCode, removeMyEmail, setMyNotificationEmail } from '../controllers/userEmailsController.js';
+import { totpLimiter } from '../middleware/rateLimit.js';
 import { getMyNotificationPrefs, updateMyNotificationPrefs } from '../controllers/notificationPrefsController.js';
 import { getMyCommentTemplates, updateMyCommentTemplates } from '../controllers/commentTemplatesController.js';
 
@@ -55,6 +57,13 @@ router.post('/me/gender', verifyToken, setMyGender)
 // The caller's own missing details (name, phone, gender) — uid from the token only.
 router.get('/me/profile-fields', verifyToken, getMyProfileFields)
 router.put('/me/profile-fields', verifyToken, updateMyProfileFields)
+// The caller's extra emails + notification email (services/userEmails.ts).
+// Adding one needs a code emailed to that address; rate-limited like 2FA.
+router.get('/me/emails', verifyToken, getMyEmails)
+router.post('/me/emails/request-code', verifyToken, totpLimiter, requestMyEmailCode)
+router.post('/me/emails/verify', verifyToken, totpLimiter, verifyMyEmailCode)
+router.post('/me/emails/remove', verifyToken, removeMyEmail)
+router.put('/me/notification-email', verifyToken, setMyNotificationEmail)
 router.post('/photo', verifyToken, photoUploadMiddleware, verifyFileSignatures, uploadUserPhoto)
 router.get('/:uid/photo-url', verifyToken, getUserPhotoUrl)
 

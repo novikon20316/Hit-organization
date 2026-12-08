@@ -5,7 +5,9 @@
 // email (inProgress.supervisorPending / secondarySupervisorPending). When a
 // supervisor account with that email comes into being — created by
 // system_admin, created by a staff import, or an existing account given the
-// supervisor role — this links it everywhere the email was waiting:
+// supervisor role, or an extra email added to an account
+// (services/userEmails.ts) — this links it everywhere any of the user's
+// emails was waiting:
 //   1. roster entries naming it as primary supervisor get its uid, and any
 //      student who already signed up and is waiting for it
 //      (placementWaitingForSupervisor) is placed in their project now;
@@ -22,23 +24,26 @@ import type { RosterEntry } from './studentRoster.js';
 import { placeImportedStudent } from './importedStudentPlacement.js';
 import { notifyUser } from './notify.js';
 import { logAuditEvent } from './auditLog.js';
+import { allEmailsOf } from './userEmails.js';
 
 const TERMINAL_MILESTONE_STATUSES = ['coordinator_approved', 'completed'];
 
 export async function linkPendingSupervisorAssignments(uid: string): Promise<void> {
   try {
     const user = (await db.collection('users').doc(uid).get()).data();
-    if (!user || user.isActive === false || typeof user.email !== 'string') return;
+    if (!user || user.isActive === false) return;
     const roles: string[] = [user.role, ...(Array.isArray(user.roles) ? user.roles : [])].filter(Boolean);
     if (!roles.includes('supervisor') && !roles.includes('secondary_supervisor')) return;
-    const email = user.email.trim().toLowerCase();
+    const emails = allEmailsOf(user);
+    if (!emails.length) return;
 
     const linkedStudents: string[] = [];
     const placedProjects: string[] = [];
     const linkedProjects: string[] = [];
 
     // 1. Primary supervisor on roster entries.
-    const primarySnap = await db.collection('approvedStudents').where('inProgress.supervisorEmail', '==', email).get();
+    // `in` takes up to 30 values; a user has at most 1 + MAX_EXTRA_EMAILS.
+    const primarySnap = await db.collection('approvedStudents').where('inProgress.supervisorEmail', 'in', emails).get();
     for (const doc of primarySnap.docs) {
       const data = doc.data();
       if (!data.inProgress || data.inProgress.supervisorId) continue;
@@ -54,7 +59,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
 
     // 2. Secondary supervisor on roster entries not placed yet (a placed
     //    one is handled through its project, step 3).
-    const secondarySnap = await db.collection('approvedStudents').where('inProgress.secondarySupervisorEmail', '==', email).get();
+    const secondarySnap = await db.collection('approvedStudents').where('inProgress.secondarySupervisorEmail', 'in', emails).get();
     for (const doc of secondarySnap.docs) {
       const data = doc.data();
       if (!data.inProgress || data.inProgress.secondarySupervisorId || data.inProgress.supervisorId === uid) continue;
@@ -63,7 +68,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
     }
 
     // 3. Projects created while the secondary supervisor had no account.
-    const projectSnap = await db.collection('projects').where('pendingSecondarySupervisorEmail', '==', email).get();
+    const projectSnap = await db.collection('projects').where('pendingSecondarySupervisorEmail', 'in', emails).get();
     for (const doc of projectSnap.docs) {
       const project = doc.data();
       if (project.secondarySupervisorId || project.supervisorId === uid || project.isArchived) {
@@ -113,7 +118,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
         action: 'pending_supervisor_linked',
         entityType: 'user',
         entityId: uid,
-        newValue: { email, rosterEntries: linkedStudents.length, placedProjects, secondaryOnProjects: linkedProjects },
+        newValue: { emails, rosterEntries: linkedStudents.length, placedProjects, secondaryOnProjects: linkedProjects },
         explanation: 'Supervisor account created for an email named on the student roster — linked to its roster entries and projects.',
       });
     }

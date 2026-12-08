@@ -15,6 +15,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
+import { EmailsSection } from '@/components/EmailsSection';
 import {
   profileFieldLabel, isSelfEditableField, suggestNamesFromDisplayName,
   type MyProfileFieldsResponse, type SelfEditableField, type ProfileField,
@@ -181,6 +182,8 @@ export function MyDetailsModal({ onClose, onSaved }: Props) {
 
         {error && <p className="mt-3 text-sm text-danger" role="alert">{error}</p>}
         {saved && !error && <p className="mt-3 text-sm text-success" role="status">{he ? 'הפרטים נשמרו' : 'Your details were saved'}</p>}
+
+        <EmailsSection />
 
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink hover:border-primary">

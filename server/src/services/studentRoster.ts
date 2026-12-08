@@ -20,6 +20,7 @@ import { nameMatchesRoster } from './studentNameMatch.js';
 import { deriveProcessType, getActiveMilestonesFor } from './workflowTemplates.js';
 import { academicYearStartFor, getAcademicCalendar, isAcademicCalendarConfigured } from './academicCalendar.js';
 import { placeholderProjectTitles } from './placeholderTitle.js';
+import { findUserByAnyEmail } from './userEmails.js';
 
 export type RosterDegreeType = 'bachelors' | 'masters';
 
@@ -127,15 +128,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  *  supervisor is linked when their account is created
  *  (services/pendingSupervisorLink.ts). An account that exists but isn't a
  *  supervisor, or is disabled, is still an error — that's a wrong email,
- *  not a not-yet-created one. */
+ *  not a not-yet-created one. Any of a user's emails matches — the login
+ *  email or an extra one they added (services/userEmails.ts). */
 export async function findSupervisorByEmail(email: string): Promise<{ uid: string } | { missing: true } | { error: string }> {
   const trimmed = email.trim();
   const lower = trimmed.toLowerCase();
   if (!EMAIL_RE.test(trimmed)) return { error: `"${trimmed}" is not a valid email address` };
-  let snap = await db.collection('users').where('email', '==', lower).limit(1).get();
-  if (snap.empty && lower !== trimmed) snap = await db.collection('users').where('email', '==', trimmed).limit(1).get();
-  if (snap.empty) return { missing: true };
-  const doc = snap.docs[0]!;
+  const doc = await findUserByAnyEmail(lower);
+  if (!doc) return { missing: true };
   const u = doc.data();
   const roles: string[] = [u.role, ...(Array.isArray(u.roles) ? u.roles : [])].filter(Boolean);
   if (!roles.includes('supervisor') && !roles.includes('secondary_supervisor')) {

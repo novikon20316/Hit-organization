@@ -158,7 +158,11 @@ export type AuditAction =
   | 'recovery_outage_grace_applied'
   // Missing-details fill-in (controllers/profileFieldsController.ts) — by
   // the user themself or by system_admin. Phone values are masked.
-  | 'profile_details_updated';
+  | 'profile_details_updated'
+  // Extra emails on an account (services/userEmails.ts).
+  | 'user_email_added'
+  | 'user_email_removed'
+  | 'notification_email_changed';
 
 export interface AuditLogEntry {
   userId: string;

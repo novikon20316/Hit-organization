@@ -10,6 +10,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { apiClient } from '@/src/api/apiClient';
+import { EmailsSection } from '@/components/EmailsSection';
 import { ap, palette } from '@/constants/theme';
 import { profileFieldLabel, suggestNamesFromDisplayName, type ProfileField } from '@/constants/profileFields';
 import type { Lang } from '../i18n';
@@ -157,6 +158,8 @@ export function AdminProfileDetailsModal({ userId, userLabel, displayName, lang,
 
             {!!error && <Text accessibilityRole="alert" style={{ color: ap.error, textAlign: align }}>{error}</Text>}
             {saved && !error && <Text style={{ color: palette.success, textAlign: align }}>{he ? 'הפרטים נשמרו' : 'Details saved'}</Text>}
+
+            {!!userId && <EmailsSection adminUserId={userId} lang={lang} isRtl={isRtl} />}
 
             <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 10, marginTop: 6 }}>
               <Pressable accessibilityRole="button" onPress={save} disabled={!hasChanges || saving} style={{ flex: 1, backgroundColor: ap.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', opacity: !hasChanges || saving ? 0.5 : 1 }}>

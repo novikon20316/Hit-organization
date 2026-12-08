@@ -14,6 +14,7 @@ import { roleLabel, facultyLabel, type FacultyId } from '@/lib/i18n';
 import { PermissionsEditorModal } from './PermissionsEditorModal';
 import { CoordinatorScopesModal } from './CoordinatorScopesModal';
 import { ProfileDetailsSection } from './ProfileDetailsSection';
+import { EmailsSection } from '@/components/EmailsSection';
 import {
   majorsForFaculty, degreeLevelsForFaculty, degreeLevelsForMajor, DEGREE_LEVELS,
   type ScopeRule, type CoordinatorScope, type ActionType, type DegreeLevel,
@@ -311,6 +312,7 @@ export function EditUserModal({ user, onClose, onSaved, scope, showProfileDetail
 
         <div className="mt-4 grid gap-4">
           {showProfileDetails && !scope && <ProfileDetailsSection userId={user.id} displayName={user.displayName} onSaved={onSaved} />}
+          {showProfileDetails && !scope && <EmailsSection adminUserId={user.id} />}
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-admin-on-surface">{lang === 'he' ? 'תפקיד ראשי' : 'Primary Role'}</span>
             <Select value={role} onChange={(e) => setRole(e.target.value as AppRole)} className={inputCls}>

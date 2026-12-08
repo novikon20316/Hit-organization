@@ -8,6 +8,7 @@
 // it sent. The in-app notification itself is created as usual at the time.
 
 import dayjs from 'dayjs';
+import { notificationEmailOf } from './userEmails.js';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
@@ -81,7 +82,7 @@ export async function sendEmailDigests(): Promise<void> {
     if (extra > 0) lines.push(lang === 'he' ? `ועוד ${extra} עדכונים — ראו בעמוד ההתראות.` : `And ${extra} more — see the Notifications page.`);
     try {
       await sendNotificationEmail({
-        toEmail: user.email,
+        toEmail: notificationEmailOf(user) ?? user.email,
         type: 'email_digest',
         lang,
         data: { name: user.displayName ?? user.displayNameHe ?? '', count: String(sorted.length), items: lines.join('\n') },

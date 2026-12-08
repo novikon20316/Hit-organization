@@ -81,6 +81,8 @@ export type NotificationType =
   | 'defense_logistics_updated'
   | 'totp_recovery_code'
   | 'biometric_setup_code'
+  // Proves the user owns an extra email they're adding (services/userEmails.ts).
+  | 'extra_email_verify_code'
   | 'login_security_alert'
   | 'temp_password_issued'
   | 'suspicious_login_admin_alert'
@@ -635,6 +637,23 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
       <p>We received a request to enable biometric login (Face ID / fingerprint) on your device. Your verification code is:</p>
       <p style="font-size:28px;font-weight:bold;letter-spacing:6px;text-align:center;margin:20px 0">${d.code || ''}</p>
       <p>This code expires in 10 minutes. If you didn't request this, ignore this email — nothing on your account will change.</p>
+    `,
+  },
+
+  extra_email_verify_code: {
+    subjectHe: '🔑 קוד אימות להוספת כתובת אימייל',
+    subjectEn: '🔑 Verification code for adding an email',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>התבקשה הוספה של כתובת זו כאימייל נוסף לחשבון ${d.loginEmail || ''} במערכת ניהול הפרויקטים והתזות. קוד האימות הוא:</p>
+      <p style="font-size:28px;font-weight:bold;letter-spacing:6px;text-align:center;margin:20px 0">${d.code || ''}</p>
+      <p>הקוד תקף ל-10 דקות. אם לא ביקשת זאת, התעלם מהודעה זו — הכתובת לא תתווסף.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>Someone asked to add this address as an extra email of the account ${d.loginEmail || ''} in the Projects &amp; Thesis Management System. The verification code is:</p>
+      <p style="font-size:28px;font-weight:bold;letter-spacing:6px;text-align:center;margin:20px 0">${d.code || ''}</p>
+      <p>This code expires in 10 minutes. If you didn't ask for this, ignore this email — the address won't be added.</p>
     `,
   },
 

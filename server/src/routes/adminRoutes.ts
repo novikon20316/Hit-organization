@@ -37,6 +37,7 @@ import {
   getDeliveryLogAdmin,
 } from '../controllers/adminController.js'
 import { getAllMissingProfileFieldsAdmin, getUserProfileFieldsAdmin, updateUserProfileFieldsAdmin } from '../controllers/profileFieldsController.js';
+import { getUserEmailsAdmin, addUserEmailAdmin, removeUserEmailAdmin, setUserNotificationEmailAdmin } from '../controllers/userEmailsController.js';
 import { authenticateUser } from '../middleware/auth.js';
 import {verifyToken } from '../middleware/auth.js';
 import { assignDefense, getDefenseZoomStartUrl, getDefenseConfig } from '../controllers/coordinatorController.js';
@@ -96,6 +97,11 @@ router.get('/users/export', verifyToken, exportUsersAdmin);
 router.get('/users/missing-fields', verifyToken, getAllMissingProfileFieldsAdmin);
 router.get('/users/:id/profile-fields', verifyToken, getUserProfileFieldsAdmin);
 router.put('/users/:id/profile-fields', verifyToken, updateUserProfileFieldsAdmin);
+// A user's extra emails + notification email (system_admin; services/userEmails.ts).
+router.get('/users/:id/emails', verifyToken, getUserEmailsAdmin);
+router.post('/users/:id/emails', verifyToken, addUserEmailAdmin);
+router.post('/users/:id/emails/remove', verifyToken, removeUserEmailAdmin);
+router.put('/users/:id/notification-email', verifyToken, setUserNotificationEmailAdmin);
 router.get('/defense-access-grants', verifyToken, listDefenseAccessGrants);
 router.get('/academic-calendar', verifyToken, getAcademicCalendarConfig);
 // system_admin or administrative coordinator — gated inside the controller.

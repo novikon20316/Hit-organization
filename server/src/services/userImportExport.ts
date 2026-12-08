@@ -19,6 +19,7 @@ import { writePrivateContact } from './privateContact.js';
 import { sendNotificationEmail } from './emailService.js';
 import { APP_LINK_URL_IOS, APP_LINK_URL_ANDROID } from '../config/links.js';
 import { linkPendingSupervisorAssignments } from './pendingSupervisorLink.js';
+import { findUserByAnyEmail } from './userEmails.js';
 
 // ── Canonical enums (mirror mobile/firebase/roles.ts — keep in sync) ──────────
 export const VALID_ROLES = [
@@ -365,6 +366,11 @@ export async function importStaffFromBuffer(
       const existingAuthUser = await auth.getUserByEmail(email).catch(() => null);
       if (existingAuthUser) {
         details.push({ row: rowNumber, email, status: 'skipped', reason: 'A user with this email already exists' });
+        continue;
+      }
+      const extraEmailOwner = await findUserByAnyEmail(email);
+      if (extraEmailOwner) {
+        details.push({ row: rowNumber, email, status: 'skipped', reason: `This email is already an extra email of ${extraEmailOwner.data().email ?? 'another user'}` });
         continue;
       }
 

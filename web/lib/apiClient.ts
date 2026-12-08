@@ -6,6 +6,14 @@
 // meant to grow the same way the mobile one did.
 
 import type { ProfileField, ProfileFieldValues, MyProfileFieldsResponse } from './profileFields';
+
+/** A user's emails (server/src/services/userEmails.ts): the login email,
+ *  extra ones, and the one notification emails go to. */
+export interface UserEmails {
+  loginEmail: string;
+  extraEmails: string[];
+  notificationEmail: string | null;
+}
 import type { SeminarAttempt, SeminarSlot } from './seminar';
 import type { ReportPreferences, ReportSetup } from '@/app/reports/types';
 import { auth, appCheck } from './firebase';
@@ -2168,6 +2176,37 @@ export const apiClient = {
   },
   async updateUserProfileFieldsAdmin(userId: string, fields: Partial<ProfileFieldValues & { studentId: string }>) {
     return request<{ success: boolean; missing: ProfileField[] }>(`/api/admin/users/${encodeURIComponent(userId)}/profile-fields`, { method: 'PUT', body: fields });
+  },
+
+  /** Extra emails + notification email (server/src/controllers/userEmailsController.ts).
+   *  Self: adding needs the code emailed to the new address. */
+  async getMyEmails() {
+    return request<UserEmails>('/api/users/me/emails');
+  },
+  async requestMyEmailCode(email: string) {
+    return request<{ success: boolean }>('/api/users/me/emails/request-code', { method: 'POST', body: { email } });
+  },
+  async verifyMyEmailCode(email: string, code: string) {
+    return request<UserEmails>('/api/users/me/emails/verify', { method: 'POST', body: { email, code } });
+  },
+  async removeMyEmail(email: string) {
+    return request<UserEmails>('/api/users/me/emails/remove', { method: 'POST', body: { email } });
+  },
+  async setMyNotificationEmail(email: string) {
+    return request<UserEmails>('/api/users/me/notification-email', { method: 'PUT', body: { email } });
+  },
+  /** system_admin: adds directly, no code. */
+  async getUserEmailsAdmin(userId: string) {
+    return request<UserEmails>(`/api/admin/users/${encodeURIComponent(userId)}/emails`);
+  },
+  async addUserEmailAdmin(userId: string, email: string) {
+    return request<UserEmails>(`/api/admin/users/${encodeURIComponent(userId)}/emails`, { method: 'POST', body: { email } });
+  },
+  async removeUserEmailAdmin(userId: string, email: string) {
+    return request<UserEmails>(`/api/admin/users/${encodeURIComponent(userId)}/emails/remove`, { method: 'POST', body: { email } });
+  },
+  async setUserNotificationEmailAdmin(userId: string, email: string) {
+    return request<UserEmails>(`/api/admin/users/${encodeURIComponent(userId)}/notification-email`, { method: 'PUT', body: { email } });
   },
 
   /** Per-student evaluation form (finalGradeComponents.perStudent) — the

@@ -34,6 +34,7 @@ import { validateSystemAdminPassword, validateStandardPassword, computeIsEligibl
 import { isValidDocId } from '../services/idValidation.js';
 import { mergeUsers, MergeError } from '../services/userMerge.js';
 import { linkPendingSupervisorAssignments } from '../services/pendingSupervisorLink.js';
+import { findUserByAnyEmail } from '../services/userEmails.js';
 
 const db = admin.firestore();
 
@@ -848,6 +849,17 @@ export const createAdminUser = async (req: AuthenticatedRequest, res: Response) 
           return res.status(403).json({ message: L(req, 'Access denied: system_admin only.', 'הגישה נדחתה: מנהל מערכת בלבד.') });
         }
       }
+    }
+
+    // Already someone's extra email (services/userEmails.ts) — same person,
+    // don't create a second account for them.
+    const extraEmailOwner = await findUserByAnyEmail(userData.email);
+    if (extraEmailOwner) {
+      return res.status(409).json({ message: L(
+        req,
+        `This email already belongs to ${extraEmailOwner.data().email ?? 'another user'} (as an extra email).`,
+        `כתובת זו כבר שייכת ל-${extraEmailOwner.data().email ?? 'משתמש אחר'} (כאימייל נוסף).`,
+      ) });
     }
 
     let tempPassword: string;

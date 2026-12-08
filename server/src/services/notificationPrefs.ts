@@ -41,6 +41,7 @@ const SECURITY_TYPES = new Set<NotificationType>([
   'defense_day_access_link',
   'totp_recovery_code',
   'biometric_setup_code',
+  'extra_email_verify_code',
   'login_security_alert',
   'temp_password_issued',
   'suspicious_login_admin_alert',

@@ -89,6 +89,7 @@
 // external-examiner token endpoints in examinerAccessController.ts.
 
 import admin from 'firebase-admin';
+import { notificationEmailOf } from './userEmails.js';
 import crypto from 'crypto';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
@@ -1785,7 +1786,7 @@ export async function examinerContact(e: ThesisExamDoc['examiners'][number]): Pr
   if (e.type === 'external' || !e.uid) return { email: e.email ?? null, phone: null, institution: e.institution ?? null, external: true };
   const profile = (await db.collection('users').doc(e.uid).get()).data() ?? {};
   const phone = (await getPrivateContact(e.uid, profile)).phoneNumber ?? null;
-  return { email: (profile.email as string | undefined) ?? e.email ?? null, phone, institution: e.institution ?? null, external: false };
+  return { email: notificationEmailOf(profile) ?? e.email ?? null, phone, institution: e.institution ?? null, external: false };
 }
 
 /** Emails one examiner the "please sign" link (and, for an app user, adds
