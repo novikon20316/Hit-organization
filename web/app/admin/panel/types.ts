@@ -170,7 +170,20 @@ export interface RosterEntry {
   inProgress?: RosterInProgressInfo | null;
   placedProjectId?: string;
   placementWaitingForSupervisor?: boolean;
+  /** The admin label, computed by the server (studentRosterController.ts):
+   *  uploaded = never signed in (נרשם); free = signed in, not in a
+   *  project/thesis (פנוי); in_project = in the middle of one with at least
+   *  one milestone passed (בפרויקט/תזה). */
+  rosterState?: RosterState;
 }
+
+export type RosterState = 'uploaded' | 'free' | 'in_project';
+
+export const ROSTER_STATE_LABEL: Record<RosterState, { he: string; en: string; cls: string }> = {
+  uploaded: { he: 'נרשם', en: 'Uploaded', cls: 'bg-paper text-muted' },
+  free: { he: 'פנוי', en: 'Free', cls: 'bg-primary/10 text-primary' },
+  in_project: { he: 'בפרויקט/תזה', en: 'In project/thesis', cls: 'bg-[#DCFCE7] text-[#15803D]' },
+};
 
 /** A supervisor email with supervisorId null has no account yet — linked
  *  automatically once it exists (server services/pendingSupervisorLink.ts). */

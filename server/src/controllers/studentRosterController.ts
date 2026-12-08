@@ -13,6 +13,7 @@ import {
   deleteApprovedStudentEntry,
   createApprovedStudentEntry,
   type RosterDegreeType,
+  type RosterEntry,
 } from '../services/studentRoster.js';
 import { L } from '../utils/localize.js';
 import { db } from '../config/firebase.js';
@@ -79,6 +80,58 @@ export const importStudentRosterAdmin = async (req: AuthenticatedRequest, res: R
   }
 };
 
+const PASSED_MILESTONE_STATUSES = new Set(['coordinator_approved', 'completed']);
+
+/** The admin roster label of each entry:
+ *   in_project — in the middle of a project/thesis with at least one
+ *                milestone passed: uploaded that way (InProgress with
+ *                Milestone1 done, not yet placed), or signed up and has an
+ *                active project with a passed milestone;
+ *   free       — signed up (used) and not in a project like that;
+ *   uploaded   — on the roster, never signed up. */
+async function rosterStatesFor(entries: RosterEntry[]): Promise<Map<string, 'uploaded' | 'free' | 'in_project'>> {
+  const out = new Map<string, 'uploaded' | 'free' | 'in_project'>();
+  const signedUp = entries.filter((e) => e.used && e.usedByUid);
+  const users = new Map<string, FirebaseFirestore.DocumentData>();
+  for (let i = 0; i < signedUp.length; i += 100) {
+    const snaps = await db.getAll(...signedUp.slice(i, i + 100).map((e) => db.collection('users').doc(e.usedByUid!)));
+    snaps.forEach((s) => { if (s.exists) users.set(s.id, s.data()!); });
+  }
+  const projectHasPassed = new Map<string, Promise<Set<string>>>();
+  // Students (uids) with a passed milestone in this project.
+  const passedIn = (projectId: string) => {
+    if (!projectHasPassed.has(projectId)) {
+      projectHasPassed.set(projectId, db.collection('milestones').where('projectId', '==', projectId).get().then((snap) => {
+        const ids = new Set<string>();
+        snap.docs.forEach((d) => {
+          const m = d.data();
+          if (!PASSED_MILESTONE_STATUSES.has(m.status)) return;
+          (Array.isArray(m.studentIds) ? m.studentIds : [m.studentId]).filter(Boolean).forEach((id: string) => ids.add(id));
+        });
+        return ids;
+      }));
+    }
+    return projectHasPassed.get(projectId)!;
+  };
+  await Promise.all(entries.map(async (e) => {
+    const uploadedMidway = !!e.inProgress && (e.inProgress.completedMilestones ?? 0) >= 1 && !e.placedProjectId;
+    if (!e.used || !e.usedByUid) {
+      out.set(e.id, uploadedMidway ? 'in_project' : 'uploaded');
+      return;
+    }
+    const u = users.get(e.usedByUid);
+    const projectIds: string[] = u
+      ? (Array.isArray(u.activeProjectIds) && u.activeProjectIds.length ? u.activeProjectIds : u.activeProjectId ? [u.activeProjectId] : [])
+      : [];
+    if (e.placedProjectId && !projectIds.includes(e.placedProjectId)) projectIds.push(e.placedProjectId);
+    for (const pid of projectIds) {
+      if ((await passedIn(pid)).has(e.usedByUid)) { out.set(e.id, 'in_project'); return; }
+    }
+    out.set(e.id, uploadedMidway ? 'in_project' : 'free');
+  }));
+  return out;
+}
+
 // ─── GET /api/admin/student-roster ─────────────────────────────────────────────
 // Lists the pre-registration allowlist (see services/studentRoster.ts) so
 // system_admin can actually see what's been uploaded, instead of it only
@@ -118,7 +171,11 @@ export const listStudentRosterAdmin = async (req: AuthenticatedRequest, res: Res
         secondarySupervisorName: e.inProgress.secondarySupervisorId ? names.get(e.inProgress.secondarySupervisorId) ?? null : null,
       },
     } : e));
-    return res.status(200).json({ success: true, entries: withNames });
+    const states = await rosterStatesFor(filtered);
+    return res.status(200).json({
+      success: true,
+      entries: withNames.map((e) => ({ ...e, rosterState: states.get(e.id) ?? 'uploaded' })),
+    });
   } catch (error: any) {
     console.error('listStudentRosterAdmin error:', error);
     return res.status(500).json({ message: L(req, 'Failed to load the student roster.', 'טעינת רשימת הסטודנטים נכשלה.') });

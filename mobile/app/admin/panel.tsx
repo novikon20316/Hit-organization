@@ -192,7 +192,8 @@ export default function PanelScreen() {
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterFacultyFilter, setRosterFacultyFilter] = useState('all');
   const [rosterDegreeFilter, setRosterDegreeFilter] = useState<'all' | 'bachelors' | 'masters'>('all');
-  const [rosterUsedFilter, setRosterUsedFilter] = useState<'all' | 'used' | 'unused'>('all');
+  // נרשם / פנוי / בפרויקט־תזה (server-computed rosterState), filtered on the device.
+  const [rosterUsedFilter, setRosterUsedFilter] = useState<'all' | 'uploaded' | 'free' | 'in_project'>('all');
   const [editingRosterId, setEditingRosterId] = useState<string | null>(null);
   const [editRosterStudentId, setEditRosterStudentId] = useState('');
   const [editRosterFullName, setEditRosterFullName] = useState('');
@@ -488,7 +489,6 @@ export default function PanelScreen() {
       const entries = await listStudentRoster({
         facultyId: rosterFacultyFilter === 'all' ? undefined : rosterFacultyFilter,
         degreeType: rosterDegreeFilter === 'all' ? undefined : rosterDegreeFilter,
-        used: rosterUsedFilter === 'all' ? undefined : rosterUsedFilter === 'used',
         q: rosterSearch.trim() || undefined,
       });
       setRosterEntries(entries);
@@ -503,7 +503,7 @@ export default function PanelScreen() {
     if (activeTab !== 'studentRoster') return;
     const id = setTimeout(fetchRosterEntries, 300);
     return () => clearTimeout(id);
-  }, [activeTab, rosterFacultyFilter, rosterDegreeFilter, rosterUsedFilter, rosterSearch]);
+  }, [activeTab, rosterFacultyFilter, rosterDegreeFilter, rosterSearch]);
 
   const startRosterEdit = (entry: RosterEntry) => {
     setEditingRosterId(entry.id);
@@ -2266,8 +2266,9 @@ export default function PanelScreen() {
               {(
                 [
                   { key: 'all', label: lang === 'he' ? 'הכל' : 'All' },
-                  { key: 'unused', label: lang === 'he' ? 'לא נרשמו' : 'Not registered' },
-                  { key: 'used', label: lang === 'he' ? 'נרשמו' : 'Registered' },
+                  { key: 'uploaded', label: lang === 'he' ? 'נרשם' : 'Uploaded' },
+                  { key: 'free', label: lang === 'he' ? 'פנוי' : 'Free' },
+                  { key: 'in_project', label: lang === 'he' ? 'בפרויקט/תזה' : 'In project/thesis' },
                 ] as const
               ).map((opt) => (
                 <Pressable
@@ -2337,7 +2338,7 @@ export default function PanelScreen() {
             ) : rosterEntries.length === 0 ? (
               <Text style={styles.projectMeta}>{lang === 'he' ? 'לא נמצאו רשומות' : 'No entries found'}</Text>
             ) : (
-              rosterEntries.map((entry) => (
+              rosterEntries.filter((e) => rosterUsedFilter === 'all' || (e.rosterState ?? 'uploaded') === rosterUsedFilter).map((entry) => (
                 <View key={entry.id} style={[styles.projectMilestoneCard, { borderRadius: 14, borderWidth: 1, borderColor: ap.outlineVariant, shadowOpacity: 0, elevation: 0 }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
@@ -2349,11 +2350,15 @@ export default function PanelScreen() {
                         borderRadius: 999,
                         paddingHorizontal: 10,
                         paddingVertical: 3,
-                        backgroundColor: entry.used ? '#FEF2F2' : '#EFF6FF',
+                        backgroundColor: entry.rosterState === 'in_project' ? '#DCFCE7' : entry.rosterState === 'free' ? '#EFF6FF' : '#F3F4F6',
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: entry.used ? '#EF4444' : '#2E86FF' }}>
-                        {entry.used ? (lang === 'he' ? 'נרשם' : 'Registered') : lang === 'he' ? 'פנוי' : 'Open'}
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: entry.rosterState === 'in_project' ? '#15803D' : entry.rosterState === 'free' ? '#2E86FF' : '#6B7280' }}>
+                        {entry.rosterState === 'in_project'
+                          ? (lang === 'he' ? 'בפרויקט/תזה' : 'In project/thesis')
+                          : entry.rosterState === 'free'
+                            ? (lang === 'he' ? 'פנוי' : 'Free')
+                            : (lang === 'he' ? 'נרשם' : 'Uploaded')}
                       </Text>
                     </View>
                   </View>

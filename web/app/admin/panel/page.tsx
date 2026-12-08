@@ -637,7 +637,7 @@ function UploadedUsersCard({ lang }: { lang: 'he' | 'en' }) {
       icon="📋"
       value={counts?.uploaded ?? 0}
       label={lang === 'he' ? 'משתמשים שהועלו' : 'Uploaded users'}
-      sub={counts ? (lang === 'he' ? `${counts.registered} נרשמו · ${counts.uploaded - counts.registered} עוד לא` : `${counts.registered} signed up · ${counts.uploaded - counts.registered} not yet`) : undefined}
+      sub={counts ? (lang === 'he' ? `${counts.registered} התחברו · ${counts.uploaded - counts.registered} עוד לא` : `${counts.registered} signed in · ${counts.uploaded - counts.registered} not yet`) : undefined}
       href="/admin/panel?tab=studentRoster"
     />
   );

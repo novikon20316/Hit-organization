@@ -313,7 +313,7 @@ export default function AdminOverviewScreen() {
             emoji="📋"
             value={rosterCounts?.uploaded ?? 0}
             label={rosterCounts
-              ? (lang === 'he' ? `משתמשים שהועלו · ${rosterCounts.registered} נרשמו` : `Uploaded users · ${rosterCounts.registered} signed up`)
+              ? (lang === 'he' ? `משתמשים שהועלו · ${rosterCounts.registered} התחברו` : `Uploaded users · ${rosterCounts.registered} signed in`)
               : (lang === 'he' ? 'משתמשים שהועלו' : 'Uploaded users')}
             color={ap.primary}
             isRtl={isRtl}

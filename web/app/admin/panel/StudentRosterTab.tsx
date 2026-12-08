@@ -16,7 +16,7 @@ import { facultyLabel, type FacultyId } from '@/lib/i18n';
 import { VALID_FACULTY_IDS } from '@/lib/roles';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { AddRosterEntryModal } from './AddRosterEntryModal';
-import { rosterLinkStatus, type RosterEntry, type RosterLinkStatus } from './types';
+import { rosterLinkStatus, ROSTER_STATE_LABEL, type RosterEntry, type RosterLinkStatus, type RosterState } from './types';
 
 const selectCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
 const inputCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
@@ -54,7 +54,8 @@ export function StudentRosterTab() {
 
   const [facultyFilter, setFacultyFilter] = useState<'all' | FacultyId>('all');
   const [degreeFilter, setDegreeFilter] = useState<'all' | 'bachelors' | 'masters'>('all');
-  const [usedFilter, setUsedFilter] = useState<'all' | 'used' | 'unused'>('all');
+  // נרשם / פנוי / בפרויקט־תזה — the server computes rosterState; filtered here.
+  const [usedFilter, setUsedFilter] = useState<'all' | RosterState>('all');
   // Supervisor link of in-progress rows — filtered here, the list is already loaded.
   const [linkFilter, setLinkFilter] = useState<'all' | RosterLinkStatus>('all');
   const [search, setSearch] = useState('');
@@ -83,7 +84,6 @@ export function StudentRosterTab() {
       const res = await apiClient.listStudentRoster({
         facultyId: facultyFilter === 'all' ? undefined : facultyFilter,
         degreeType: degreeFilter === 'all' ? undefined : degreeFilter,
-        used: usedFilter === 'all' ? undefined : usedFilter === 'used',
         q: search.trim() || undefined,
       });
       setEntries((res.entries ?? []) as RosterEntry[]);
@@ -92,7 +92,7 @@ export function StudentRosterTab() {
     } finally {
       setLoading(false);
     }
-  }, [lang, facultyFilter, degreeFilter, usedFilter, search]);
+  }, [lang, facultyFilter, degreeFilter, search]);
 
   // Debounced so typing in the search box doesn't refetch on every keystroke.
   useEffect(() => {
@@ -268,10 +268,11 @@ export function StudentRosterTab() {
           <option value="bachelors">{DEGREE_LABEL.bachelors[lang]}</option>
           <option value="masters">{DEGREE_LABEL.masters[lang]}</option>
         </Select>
-        <Select value={usedFilter} onChange={(e) => setUsedFilter(e.target.value as typeof usedFilter)} className={selectCls}>
-          <option value="all">{lang === 'he' ? 'הכל' : 'All'}</option>
-          <option value="unused">{lang === 'he' ? 'עדיין לא נרשמו' : 'Not registered yet'}</option>
-          <option value="used">{lang === 'he' ? 'נרשמו' : 'Already registered'}</option>
+        <Select value={usedFilter} onChange={(e) => setUsedFilter(e.target.value as typeof usedFilter)} className={selectCls} aria-label={lang === 'he' ? 'מצב' : 'Status'}>
+          <option value="all">{lang === 'he' ? 'כל המצבים' : 'Any status'}</option>
+          {(['uploaded', 'free', 'in_project'] as const).map((s) => (
+            <option key={s} value={s}>{ROSTER_STATE_LABEL[s][lang]}</option>
+          ))}
         </Select>
         <Select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value as typeof linkFilter)} className={selectCls} aria-label={lang === 'he' ? 'קישור למנחה' : 'Supervisor link'}>
           <option value="all">{lang === 'he' ? 'כל מצבי המנחה' : 'Any supervisor status'}</option>
@@ -307,7 +308,10 @@ export function StudentRosterTab() {
         <p className="text-sm text-muted">{lang === 'he' ? 'לא נמצאו רשומות' : 'No entries found'}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {entries.filter((e) => linkFilter === 'all' || rosterLinkStatus(e) === linkFilter).map((entry) => (
+          {entries
+            .filter((e) => linkFilter === 'all' || rosterLinkStatus(e) === linkFilter)
+            .filter((e) => usedFilter === 'all' || (e.rosterState ?? 'uploaded') === usedFilter)
+            .map((entry) => (
             <div key={entry.id} className="rounded-[var(--radius)] border border-line bg-surface p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -316,12 +320,8 @@ export function StudentRosterTab() {
                   </p>
                   <p className="truncate text-xs text-muted">{entry.fullName || '—'}</p>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                    entry.used ? 'bg-danger-bg text-danger' : 'bg-primary/10 text-primary'
-                  }`}
-                >
-                  {entry.used ? (lang === 'he' ? 'נרשם' : 'Registered') : lang === 'he' ? 'פנוי' : 'Open'}
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${ROSTER_STATE_LABEL[entry.rosterState ?? 'uploaded'].cls}`}>
+                  {ROSTER_STATE_LABEL[entry.rosterState ?? 'uploaded'][lang]}
                 </span>
               </div>
 
