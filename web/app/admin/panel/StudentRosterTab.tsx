@@ -282,6 +282,16 @@ export function StudentRosterTab() {
         </Select>
       </div>
 
+      {/* What each status badge means — right under the filters. */}
+      <dl className="mb-4 flex flex-wrap gap-x-5 gap-y-1.5 text-xs" aria-label={lang === 'he' ? 'מקרא מצבים' : 'Status legend'}>
+        {(['uploaded', 'free', 'in_project'] as const).map((s) => (
+          <div key={s} className="flex items-center gap-1.5">
+            <dt className={`rounded-full px-2 py-0.5 font-medium ${ROSTER_STATE_LABEL[s].cls}`}>{ROSTER_STATE_LABEL[s][lang]}</dt>
+            <dd className="text-muted">{lang === 'he' ? ROSTER_STATE_LABEL[s].explainHe : ROSTER_STATE_LABEL[s].explainEn}</dd>
+          </div>
+        ))}
+      </dl>
+
       {(() => {
         const inProgress = entries.filter((e) => e.inProgress);
         if (!inProgress.length) return null;

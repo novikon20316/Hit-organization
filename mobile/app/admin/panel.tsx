@@ -2331,6 +2331,22 @@ export default function PanelScreen() {
                 ))}
             </ScrollView>
 
+            {/* What each status badge means — right under the filters. */}
+            <View style={{ marginBottom: 10, gap: 4 }}>
+              {([
+                { bg: '#F3F4F6', fg: '#6B7280', he: 'נרשם', en: 'Uploaded', exHe: 'הועלה לרשימה ועדיין לא נרשם/התחבר למערכת', exEn: 'On the uploaded list, has not signed up yet' },
+                { bg: '#EFF6FF', fg: '#2E86FF', he: 'פנוי', en: 'Free', exHe: 'נרשם והתחבר למערכת, ואינו באמצע פרויקט/תזה', exEn: 'Signed up and signed in, not in the middle of a project/thesis' },
+                { bg: '#DCFCE7', fg: '#15803D', he: 'בפרויקט/תזה', en: 'In project/thesis', exHe: 'באמצע פרויקט/תזה, ולפחות אבן דרך אחת הושלמה', exEn: 'In the middle of a project/thesis, at least one milestone done' },
+              ]).map((l) => (
+                <View key={l.en} style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ backgroundColor: l.bg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: l.fg }}>{lang === 'he' ? l.he : l.en}</Text>
+                  </View>
+                  <Text style={{ flex: 1, fontSize: 11, color: ap.onSurfaceVariant, textAlign: isRtl ? 'right' : 'left' }}>{lang === 'he' ? l.exHe : l.exEn}</Text>
+                </View>
+              ))}
+            </View>
+
             {rosterError ? (
               <Text style={[styles.projectMeta, { color: '#EF4444' }]}>{rosterError}</Text>
             ) : loadingRoster ? (

@@ -179,10 +179,22 @@ export interface RosterEntry {
 
 export type RosterState = 'uploaded' | 'free' | 'in_project';
 
-export const ROSTER_STATE_LABEL: Record<RosterState, { he: string; en: string; cls: string }> = {
-  uploaded: { he: 'נרשם', en: 'Uploaded', cls: 'bg-paper text-muted' },
-  free: { he: 'פנוי', en: 'Free', cls: 'bg-primary/10 text-primary' },
-  in_project: { he: 'בפרויקט/תזה', en: 'In project/thesis', cls: 'bg-[#DCFCE7] text-[#15803D]' },
+export const ROSTER_STATE_LABEL: Record<RosterState, { he: string; en: string; cls: string; explainHe: string; explainEn: string }> = {
+  uploaded: {
+    he: 'נרשם', en: 'Uploaded', cls: 'bg-paper text-muted',
+    explainHe: 'הועלה לרשימה ועדיין לא נרשם/התחבר למערכת',
+    explainEn: 'On the uploaded list, has not signed up yet',
+  },
+  free: {
+    he: 'פנוי', en: 'Free', cls: 'bg-primary/10 text-primary',
+    explainHe: 'נרשם והתחבר למערכת, ואינו באמצע פרויקט/תזה',
+    explainEn: 'Signed up and signed in, not in the middle of a project/thesis',
+  },
+  in_project: {
+    he: 'בפרויקט/תזה', en: 'In project/thesis', cls: 'bg-[#DCFCE7] text-[#15803D]',
+    explainHe: 'באמצע פרויקט/תזה, ולפחות אבן דרך אחת הושלמה',
+    explainEn: 'In the middle of a project/thesis, at least one milestone done',
+  },
 };
 
 /** A supervisor email with supervisorId null has no account yet — linked
