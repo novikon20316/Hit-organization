@@ -439,6 +439,10 @@ export interface RosterEntry {
   uploadedBy: string;
   uploadedAt: string;
   inProgress?: RosterInProgress | null;
+  /** Set once the in-progress student signed up and was placed in their project. */
+  placedProjectId?: string;
+  /** Signed up, but their supervisor has no account yet (importedStudentPlacement.ts). */
+  placementWaitingForSupervisor?: boolean;
 }
 
 /** The roster entry a just-registered student claimed (see syncData). */

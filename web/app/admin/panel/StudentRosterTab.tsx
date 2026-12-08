@@ -16,7 +16,7 @@ import { facultyLabel, type FacultyId } from '@/lib/i18n';
 import { VALID_FACULTY_IDS } from '@/lib/roles';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { AddRosterEntryModal } from './AddRosterEntryModal';
-import type { RosterEntry } from './types';
+import { rosterLinkStatus, type RosterEntry, type RosterLinkStatus } from './types';
 
 const selectCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
 const inputCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
@@ -55,6 +55,8 @@ export function StudentRosterTab() {
   const [facultyFilter, setFacultyFilter] = useState<'all' | FacultyId>('all');
   const [degreeFilter, setDegreeFilter] = useState<'all' | 'bachelors' | 'masters'>('all');
   const [usedFilter, setUsedFilter] = useState<'all' | 'used' | 'unused'>('all');
+  // Supervisor link of in-progress rows — filtered here, the list is already loaded.
+  const [linkFilter, setLinkFilter] = useState<'all' | RosterLinkStatus>('all');
   const [search, setSearch] = useState('');
 
   const [entries, setEntries] = useState<RosterEntry[]>([]);
@@ -71,7 +73,7 @@ export function StudentRosterTab() {
 
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState('');
-  const [importSummary, setImportSummary] = useState<{ imported: number; skipped: number; failed: number; totalRows: number } | null>(null);
+  const [importSummary, setImportSummary] = useState<{ imported: number; skipped: number; failed: number; totalRows: number; details?: Array<{ status: string; reason?: string }> } | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
 
   const fetchEntries = useCallback(async () => {
@@ -226,6 +228,16 @@ export function StudentRosterTab() {
             <SummaryStat label={lang === 'he' ? 'נכשלו' : 'Failed'} value={importSummary.failed} />
             <SummaryStat label={lang === 'he' ? 'סה"כ שורות' : 'Total rows'} value={importSummary.totalRows} />
           </div>
+          {(() => {
+            const waiting = (importSummary.details ?? []).filter((d) => d.status === 'imported' && d.reason).length;
+            return waiting > 0 ? (
+              <p className="mt-2 text-xs text-muted">
+                {lang === 'he'
+                  ? `מתוכם ${waiting} ממתינים לחשבון מנחה — יקושרו אוטומטית כשהחשבון ייפתח (ראו הסינון "ממתינים למנחה" למטה).`
+                  : `${waiting} of them are waiting for a supervisor account — linked automatically once it exists (see the "Waiting for supervisor" filter below).`}
+              </p>
+            ) : null;
+          })()}
         </div>
       )}
 
@@ -261,7 +273,31 @@ export function StudentRosterTab() {
           <option value="unused">{lang === 'he' ? 'עדיין לא נרשמו' : 'Not registered yet'}</option>
           <option value="used">{lang === 'he' ? 'נרשמו' : 'Already registered'}</option>
         </Select>
+        <Select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value as typeof linkFilter)} className={selectCls} aria-label={lang === 'he' ? 'קישור למנחה' : 'Supervisor link'}>
+          <option value="all">{lang === 'he' ? 'כל מצבי המנחה' : 'Any supervisor status'}</option>
+          <option value="waiting">{lang === 'he' ? 'ממתינים למנחה' : 'Waiting for supervisor'}</option>
+          <option value="linked">{lang === 'he' ? 'מקושרים למנחה' : 'Linked to supervisor'}</option>
+          <option value="not_in_progress">{lang === 'he' ? 'לא באמצע פרויקט' : 'Not in progress'}</option>
+        </Select>
       </div>
+
+      {(() => {
+        const inProgress = entries.filter((e) => e.inProgress);
+        if (!inProgress.length) return null;
+        const waiting = inProgress.filter((e) => rosterLinkStatus(e) === 'waiting');
+        const waitingEmails = new Set(waiting.flatMap((e) => [
+          !e.inProgress!.supervisorId ? e.inProgress!.supervisorEmail : null,
+          e.inProgress!.secondarySupervisorEmail && !e.inProgress!.secondarySupervisorId ? e.inProgress!.secondarySupervisorEmail : null,
+        ]).filter(Boolean));
+        return (
+          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-lg bg-paper p-3 sm:grid-cols-4">
+            <SummaryStat label={lang === 'he' ? 'באמצע פרויקט/תזה' : 'In progress'} value={inProgress.length} />
+            <SummaryStat label={lang === 'he' ? 'מקושרים למנחה' : 'Linked to supervisor'} value={inProgress.length - waiting.length} />
+            <SummaryStat label={lang === 'he' ? 'ממתינים למנחה' : 'Waiting for supervisor'} value={waiting.length} />
+            <SummaryStat label={lang === 'he' ? 'מנחים בלי חשבון' : 'Supervisors without account'} value={waitingEmails.size} />
+          </div>
+        );
+      })()}
 
       {loadError && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{loadError}</p>}
 
@@ -271,7 +307,7 @@ export function StudentRosterTab() {
         <p className="text-sm text-muted">{lang === 'he' ? 'לא נמצאו רשומות' : 'No entries found'}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {entries.map((entry) => (
+          {entries.filter((e) => linkFilter === 'all' || rosterLinkStatus(e) === linkFilter).map((entry) => (
             <div key={entry.id} className="rounded-[var(--radius)] border border-line bg-surface p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -294,6 +330,8 @@ export function StudentRosterTab() {
                 <span className="rounded-full bg-paper px-2 py-0.5">{DEGREE_LABEL[entry.degreeType]?.[lang] ?? entry.degreeType}</span>
                 {entry.major && <span className="rounded-full bg-paper px-2 py-0.5">{entry.major}</span>}
               </div>
+
+              {entry.inProgress && <RosterProgressInfo entry={entry} lang={lang} />}
 
               {editingId === entry.id ? (
                 <div className="mt-3 grid gap-2">
@@ -394,6 +432,45 @@ export function StudentRosterTab() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** In-progress row: track, milestones done, and each supervisor — linked
+ *  (name) or still waiting for an account (email) — plus placement state. */
+function RosterProgressInfo({ entry, lang }: { entry: RosterEntry; lang: 'he' | 'en' }) {
+  const ip = entry.inProgress!;
+  const he = lang === 'he';
+  const sup = (label: string, email: string, id: string | null, name?: string | null) => (
+    <p className="flex flex-wrap items-center gap-1">
+      <span className="text-muted">{label}:</span>
+      {id ? (
+        <>
+          <span className="font-medium text-success">✓ {name || email}</span>
+          {name && <span dir="ltr" className="text-muted">({email})</span>}
+        </>
+      ) : (
+        <>
+          <span className="font-semibold text-[var(--warning,#B45309)]">⏳ {he ? 'ממתין לחשבון' : 'waiting for account'}</span>
+          <span dir="ltr" className="text-muted">{email}</span>
+        </>
+      )}
+    </p>
+  );
+  return (
+    <div className="mt-2 grid gap-1 rounded-lg border border-line p-2 text-xs">
+      <p className="text-muted">
+        {ip.projectType === 'thesis' ? (he ? 'תזה' : 'Thesis') : he ? 'פרויקט' : 'Project'}
+        {' · '}
+        {he ? `${ip.completedMilestones} אבני דרך הושלמו` : `${ip.completedMilestones} milestone(s) done`}
+      </p>
+      {sup(he ? 'מנחה' : 'Supervisor', ip.supervisorEmail, ip.supervisorId, ip.supervisorName)}
+      {ip.secondarySupervisorEmail && sup(he ? 'מנחה משני' : 'Second supervisor', ip.secondarySupervisorEmail, ip.secondarySupervisorId, ip.secondarySupervisorName)}
+      {entry.placedProjectId ? (
+        <p className="text-success">{he ? '✓ נרשם/ה והוצב/ה בפרויקט' : '✓ Signed up and placed in the project'}</p>
+      ) : entry.placementWaitingForSupervisor ? (
+        <p className="font-semibold text-[var(--warning,#B45309)]">{he ? 'נרשם/ה — הפרויקט ייפתח כשלמנחה יהיה חשבון' : 'Signed up — project opens once the supervisor has an account'}</p>
+      ) : null}
     </div>
   );
 }

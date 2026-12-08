@@ -573,8 +573,9 @@ function OverviewTab({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <div className="flex flex-col gap-6 lg:col-span-9">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           <StatCard icon="👥" value={stats.totalUsers} label={lang === 'he' ? 'סה"כ משתמשים' : 'Total Users'} href="/admin/panel?tab=users" />
+          <UploadedUsersCard lang={lang} />
           <StatCard icon="✅" value={stats.activeUsers} label={lang === 'he' ? 'פעילים' : 'Active'} tone="success" href="/admin/panel?tab=users" />
           <StatCard icon="💤" value={stats.inactiveUsers} label={lang === 'he' ? 'לא פעילים' : 'Inactive'} href="/admin/panel?tab=users" />
           <StatCard icon="🔒" value={lockedUsers.length} label={lang === 'he' ? 'חשבונות נעולים' : 'Locked Accounts'} tone={lockedUsers.length > 0 ? 'danger' : undefined} href="/admin/panel?tab=users" />
@@ -621,13 +622,35 @@ function OverviewTab({
   );
 }
 
-function StatCard({ icon, value, label, tone, href }: { icon: string; value: number; label: string; tone?: 'success' | 'danger'; href?: string }) {
+/** Students on the uploaded roster vs. how many of them signed up. */
+function UploadedUsersCard({ lang }: { lang: 'he' | 'en' }) {
+  const [counts, setCounts] = useState<{ uploaded: number; registered: number } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.getStudentRosterStats().then((r) => !cancelled && setCounts(r)).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return (
+    <StatCard
+      icon="📋"
+      value={counts?.uploaded ?? 0}
+      label={lang === 'he' ? 'משתמשים שהועלו' : 'Uploaded users'}
+      sub={counts ? (lang === 'he' ? `${counts.registered} נרשמו · ${counts.uploaded - counts.registered} עוד לא` : `${counts.registered} signed up · ${counts.uploaded - counts.registered} not yet`) : undefined}
+      href="/admin/panel?tab=studentRoster"
+    />
+  );
+}
+
+function StatCard({ icon, value, label, tone, href, sub }: { icon: string; value: number; label: string; tone?: 'success' | 'danger'; href?: string; sub?: string }) {
   const valueCls = tone === 'success' ? 'text-[#059669]' : tone === 'danger' ? 'text-admin-error' : 'text-admin-on-surface';
   const content = (
     <>
       <span className="mb-2 text-[28px] leading-none">{icon}</span>
       <span className={`text-3xl font-semibold leading-none ${valueCls}`}>{value}</span>
       <span className="mt-1 text-[11px] font-medium uppercase tracking-wider text-admin-on-surface-variant">{label}</span>
+      {sub && <span className="mt-0.5 text-[11px] text-admin-on-surface-variant">{sub}</span>}
     </>
   );
   const cls = 'flex flex-col items-center justify-center rounded-admin-lg border border-admin-outline-variant bg-admin-surface p-4 text-center transition-colors hover:border-admin-primary-container';

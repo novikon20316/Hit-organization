@@ -80,6 +80,8 @@ export default function AdminOverviewScreen() {
   const [adminName, setAdminName] = useState('');
   const [loading, setLoading] = useState(true);
   const [totalUsers, setTotalUsers] = useState(0);
+  // Students on the uploaded roster vs. how many signed up (GET /api/admin/student-roster/stats).
+  const [rosterCounts, setRosterCounts] = useState<{ uploaded: number; registered: number } | null>(null);
   const [onlineCount, setOnlineCount] = useState(0);
   const [failedLoginCount, setFailedLoginCount] = useState(0);
   const [alerts, setAlerts] = useState<FailedLoginAlert[]>([]);
@@ -138,6 +140,9 @@ export default function AdminOverviewScreen() {
       setAdminName(profile.data?.displayName || 'Admin');
       if (profile.data?.language) setLang(profile.data.language);
       setTotalUsers((summary.data?.users ?? []).length);
+      apiClient.get('/api/admin/student-roster/stats')
+        .then((r) => setRosterCounts({ uploaded: r.data?.uploaded ?? 0, registered: r.data?.registered ?? 0 }))
+        .catch(() => {});
     } catch {} finally {
       setLoading(false);
     }
@@ -304,6 +309,16 @@ export default function AdminOverviewScreen() {
 
         <View style={styles.statsRow}>
           <StatCard emoji="👥" value={totalUsers} label={lang === 'he' ? 'סה"כ משתמשים' : 'Total Users'} color={ap.primary} isRtl={isRtl} />
+          <StatCard
+            emoji="📋"
+            value={rosterCounts?.uploaded ?? 0}
+            label={rosterCounts
+              ? (lang === 'he' ? `משתמשים שהועלו · ${rosterCounts.registered} נרשמו` : `Uploaded users · ${rosterCounts.registered} signed up`)
+              : (lang === 'he' ? 'משתמשים שהועלו' : 'Uploaded users')}
+            color={ap.primary}
+            isRtl={isRtl}
+            onPress={() => router.push('/admin/panel?tab=studentRoster' as any)}
+          />
           <StatCard
             emoji="🔑"
             value={failedLoginCount}

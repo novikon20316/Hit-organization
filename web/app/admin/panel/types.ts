@@ -166,6 +166,33 @@ export interface RosterEntry {
   usedAt: string | null;
   uploadedBy: string;
   uploadedAt: string;
+  /** Uploaded as already part-way through (roster InProgress columns). */
+  inProgress?: RosterInProgressInfo | null;
+  placedProjectId?: string;
+  placementWaitingForSupervisor?: boolean;
+}
+
+/** A supervisor email with supervisorId null has no account yet — linked
+ *  automatically once it exists (server services/pendingSupervisorLink.ts). */
+export interface RosterInProgressInfo {
+  projectType: 'project' | 'thesis';
+  titleHe: string;
+  supervisorEmail: string;
+  supervisorId: string | null;
+  supervisorName?: string | null;
+  secondarySupervisorEmail: string | null;
+  secondarySupervisorId: string | null;
+  secondarySupervisorName?: string | null;
+  completedMilestones: number;
+}
+
+/** Where a roster entry stands with its supervisor(s). */
+export type RosterLinkStatus = 'not_in_progress' | 'linked' | 'waiting';
+export function rosterLinkStatus(e: RosterEntry): RosterLinkStatus {
+  const ip = e.inProgress;
+  if (!ip) return 'not_in_progress';
+  if (!ip.supervisorId || (ip.secondarySupervisorEmail && !ip.secondarySupervisorId)) return 'waiting';
+  return 'linked';
 }
 
 /** Shape returned by getAdminFeedback — real (non-noise) feedback messages,

@@ -2365,6 +2365,32 @@ export default function PanelScreen() {
                     {entry.major ? ` · ${entry.major}` : ''}
                   </Text>
 
+                  {entry.inProgress && (() => {
+                    const ip = entry.inProgress;
+                    const he = lang === 'he';
+                    const supLine = (label: string, email: string, id: string | null, name?: string | null) => (
+                      <Text style={{ fontSize: 12, marginTop: 2, color: id ? '#15803D' : '#B45309', fontWeight: id ? '400' : '700', textAlign: isRtl ? 'right' : 'left' }}>
+                        {label}: {id ? `✓ ${name || email}` : `⏳ ${he ? 'ממתין לחשבון' : 'waiting for account'} — ${email}`}
+                      </Text>
+                    );
+                    return (
+                      <View style={{ marginTop: 6, borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, padding: 8 }}>
+                        <Text style={[styles.projectMeta, { marginTop: 0 }]}>
+                          {ip.projectType === 'thesis' ? (he ? 'תזה' : 'Thesis') : he ? 'פרויקט' : 'Project'}
+                          {' · '}
+                          {he ? `${ip.completedMilestones} אבני דרך הושלמו` : `${ip.completedMilestones} milestone(s) done`}
+                        </Text>
+                        {supLine(he ? 'מנחה' : 'Supervisor', ip.supervisorEmail, ip.supervisorId, ip.supervisorName)}
+                        {!!ip.secondarySupervisorEmail && supLine(he ? 'מנחה משני' : 'Second supervisor', ip.secondarySupervisorEmail, ip.secondarySupervisorId, ip.secondarySupervisorName)}
+                        {entry.placedProjectId ? (
+                          <Text style={{ fontSize: 12, marginTop: 2, color: '#15803D', textAlign: isRtl ? 'right' : 'left' }}>{he ? '✓ נרשם/ה והוצב/ה בפרויקט' : '✓ Signed up and placed in the project'}</Text>
+                        ) : entry.placementWaitingForSupervisor ? (
+                          <Text style={{ fontSize: 12, marginTop: 2, color: '#B45309', fontWeight: '700', textAlign: isRtl ? 'right' : 'left' }}>{he ? 'נרשם/ה — הפרויקט ייפתח כשלמנחה יהיה חשבון' : 'Signed up — project opens once the supervisor has an account'}</Text>
+                        ) : null}
+                      </View>
+                    );
+                  })()}
+
                   {editingRosterId === entry.id ? (
                     <View style={{ marginTop: 10 }}>
                       <TextInput accessibilityLabel={lang === 'he' ? 'מספר ת.ז.' : 'Student ID'}

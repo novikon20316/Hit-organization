@@ -51,6 +51,7 @@ import {
 import {
   importStudentRosterAdmin,
   downloadRosterTemplateAdmin,
+  getStudentRosterStatsAdmin,
   listStudentRosterAdmin,
   createStudentRosterAdmin,
   updateStudentRosterAdmin,
@@ -107,6 +108,8 @@ router.get('/academic-calendar', verifyToken, getAcademicCalendarConfig);
 // system_admin or administrative coordinator — gated inside the controller.
 router.get('/students/search', verifyToken, searchStudents);
 router.get('/student-roster', verifyToken, listStudentRosterAdmin);
+// Overview card: uploaded roster size vs. how many signed up.
+router.get('/student-roster/stats', verifyToken, getStudentRosterStatsAdmin);
 // faculty_admin/program_head (own faculty) or grad_school_head
 // (cross-faculty) — gated inside the controller, same pattern as the rest
 // of this file.

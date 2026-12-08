@@ -15,6 +15,7 @@ import {
   type RosterDegreeType,
 } from '../services/studentRoster.js';
 import { L } from '../utils/localize.js';
+import { db } from '../config/firebase.js';
 import { clientMessage } from '../utils/clientError.js';
 import { resolveRosterTemplateScope, buildRosterTemplate } from '../services/rosterTemplate.js';
 
@@ -97,10 +98,47 @@ export const listStudentRosterAdmin = async (req: AuthenticatedRequest, res: Res
     const filtered = query
       ? entries.filter((e) => e.studentId.includes(query) || (e.fullName ?? '').toLowerCase().includes(query))
       : entries;
-    return res.status(200).json({ success: true, entries: filtered });
+    // In-progress rows: the name of each linked supervisor, so the admin can
+    // see who each student is attached to (and which are still waiting for
+    // an account — supervisorId null; see services/pendingSupervisorLink.ts).
+    const supervisorIds = [...new Set(filtered.flatMap((e) => [e.inProgress?.supervisorId, e.inProgress?.secondarySupervisorId]).filter((x): x is string => !!x))];
+    const names = new Map<string, string>();
+    for (let i = 0; i < supervisorIds.length; i += 100) {
+      const snaps = await db.getAll(...supervisorIds.slice(i, i + 100).map((id) => db.collection('users').doc(id)));
+      snaps.forEach((s) => {
+        const u = s.data();
+        if (u) names.set(s.id, u.displayNameHe || u.displayName || u.email || s.id);
+      });
+    }
+    const withNames = filtered.map((e) => (e.inProgress ? {
+      ...e,
+      inProgress: {
+        ...e.inProgress,
+        supervisorName: e.inProgress.supervisorId ? names.get(e.inProgress.supervisorId) ?? null : null,
+        secondarySupervisorName: e.inProgress.secondarySupervisorId ? names.get(e.inProgress.secondarySupervisorId) ?? null : null,
+      },
+    } : e));
+    return res.status(200).json({ success: true, entries: withNames });
   } catch (error: any) {
     console.error('listStudentRosterAdmin error:', error);
     return res.status(500).json({ message: L(req, 'Failed to load the student roster.', 'טעינת רשימת הסטודנטים נכשלה.') });
+  }
+};
+
+// ─── GET /api/admin/student-roster/stats ───────────────────────────────────────
+// The admin overview's "uploaded users" card: how many students are on the
+// uploaded roster, and how many of them have actually signed up (used).
+export const getStudentRosterStatsAdmin = async (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user || !hasAnyRole(req.user, ['system_admin'])) {
+    return res.status(403).json({ message: L(req, 'Access denied: system_admin only.', 'הגישה נדחתה: מנהל מערכת בלבד.') });
+  }
+  try {
+    const col = db.collection('approvedStudents');
+    const [all, registered] = await Promise.all([col.count().get(), col.where('used', '==', true).count().get()]);
+    return res.status(200).json({ success: true, uploaded: all.data().count, registered: registered.data().count });
+  } catch (error: any) {
+    console.error('getStudentRosterStatsAdmin error:', error);
+    return res.status(500).json({ message: L(req, 'Failed to load roster stats.', 'טעינת נתוני הרשימה נכשלה.') });
   }
 };
 

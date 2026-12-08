@@ -2184,6 +2184,10 @@ export const apiClient = {
 
   /** Extra emails + notification email (server/src/controllers/userEmailsController.ts).
    *  Self: adding needs the code emailed to the new address. */
+  /** Admin overview: students on the uploaded roster vs. how many signed up. */
+  async getStudentRosterStats() {
+    return request<{ uploaded: number; registered: number }>('/api/admin/student-roster/stats');
+  },
   async getMyEmails() {
     return request<UserEmails>('/api/users/me/emails');
   },

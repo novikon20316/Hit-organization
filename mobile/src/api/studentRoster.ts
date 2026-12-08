@@ -103,6 +103,20 @@ export interface RosterEntry {
   usedAt: string | null;
   uploadedBy: string;
   uploadedAt: string;
+  /** Uploaded as already part-way through; a supervisorId of null means that
+   *  supervisor has no account yet (linked automatically once it exists). */
+  inProgress?: {
+    projectType: 'project' | 'thesis';
+    supervisorEmail: string;
+    supervisorId: string | null;
+    supervisorName?: string | null;
+    secondarySupervisorEmail: string | null;
+    secondarySupervisorId: string | null;
+    secondarySupervisorName?: string | null;
+    completedMilestones: number;
+  } | null;
+  placedProjectId?: string;
+  placementWaitingForSupervisor?: boolean;
 }
 
 /** GET /api/admin/student-roster — system_admin only. Lets an admin actually
