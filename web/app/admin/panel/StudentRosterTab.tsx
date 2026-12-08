@@ -54,7 +54,7 @@ export function StudentRosterTab() {
 
   const [facultyFilter, setFacultyFilter] = useState<'all' | FacultyId>('all');
   const [degreeFilter, setDegreeFilter] = useState<'all' | 'bachelors' | 'masters'>('all');
-  // נרשם / פנוי / בפרויקט־תזה — the server computes rosterState; filtered here.
+  // הועלה / פנוי / בפרויקט־תזה — the server computes rosterState; filtered here.
   const [usedFilter, setUsedFilter] = useState<'all' | RosterState>('all');
   // Supervisor link of in-progress rows — filtered here, the list is already loaded.
   const [linkFilter, setLinkFilter] = useState<'all' | RosterLinkStatus>('all');

@@ -171,7 +171,7 @@ export interface RosterEntry {
   placedProjectId?: string;
   placementWaitingForSupervisor?: boolean;
   /** The admin label, computed by the server (studentRosterController.ts):
-   *  uploaded = never signed in (נרשם); free = signed in, not in a
+   *  uploaded = never signed in (הועלה); free = signed in, not in a
    *  project/thesis (פנוי); in_project = in the middle of one with at least
    *  one milestone passed (בפרויקט/תזה). */
   rosterState?: RosterState;
@@ -181,7 +181,7 @@ export type RosterState = 'uploaded' | 'free' | 'in_project';
 
 export const ROSTER_STATE_LABEL: Record<RosterState, { he: string; en: string; cls: string; explainHe: string; explainEn: string }> = {
   uploaded: {
-    he: 'נרשם', en: 'Uploaded', cls: 'bg-paper text-muted',
+    he: 'הועלה', en: 'Uploaded', cls: 'bg-paper text-muted',
     explainHe: 'הועלה לרשימה ועדיין לא נרשם/התחבר למערכת',
     explainEn: 'On the uploaded list, has not signed up yet',
   },

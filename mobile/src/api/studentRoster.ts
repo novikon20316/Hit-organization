@@ -121,7 +121,7 @@ export interface RosterEntry {
   } | null;
   placedProjectId?: string;
   placementWaitingForSupervisor?: boolean;
-  /** uploaded = never signed in (נרשם); free = signed in, not in a
+  /** uploaded = never signed in (הועלה); free = signed in, not in a
    *  project/thesis (פנוי); in_project = in one with a milestone passed. */
   rosterState?: 'uploaded' | 'free' | 'in_project';
 }

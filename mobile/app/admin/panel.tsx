@@ -192,7 +192,7 @@ export default function PanelScreen() {
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterFacultyFilter, setRosterFacultyFilter] = useState('all');
   const [rosterDegreeFilter, setRosterDegreeFilter] = useState<'all' | 'bachelors' | 'masters'>('all');
-  // נרשם / פנוי / בפרויקט־תזה (server-computed rosterState), filtered on the device.
+  // הועלה / פנוי / בפרויקט־תזה (server-computed rosterState), filtered on the device.
   const [rosterUsedFilter, setRosterUsedFilter] = useState<'all' | 'uploaded' | 'free' | 'in_project'>('all');
   const [editingRosterId, setEditingRosterId] = useState<string | null>(null);
   const [editRosterStudentId, setEditRosterStudentId] = useState('');
@@ -2270,7 +2270,7 @@ export default function PanelScreen() {
               {(
                 [
                   { key: 'all', label: lang === 'he' ? 'הכל' : 'All' },
-                  { key: 'uploaded', label: lang === 'he' ? 'נרשם' : 'Uploaded' },
+                  { key: 'uploaded', label: lang === 'he' ? 'הועלה' : 'Uploaded' },
                   { key: 'free', label: lang === 'he' ? 'פנוי' : 'Free' },
                   { key: 'in_project', label: lang === 'he' ? 'בפרויקט/תזה' : 'In project/thesis' },
                 ] as const
@@ -2338,7 +2338,7 @@ export default function PanelScreen() {
             {/* What each status badge means — right under the filters. */}
             <View style={{ marginBottom: 10, gap: 4 }}>
               {([
-                { bg: '#F3F4F6', fg: '#6B7280', he: 'נרשם', en: 'Uploaded', exHe: 'הועלה לרשימה ועדיין לא נרשם/התחבר למערכת', exEn: 'On the uploaded list, has not signed up yet' },
+                { bg: '#F3F4F6', fg: '#6B7280', he: 'הועלה', en: 'Uploaded', exHe: 'הועלה לרשימה ועדיין לא נרשם/התחבר למערכת', exEn: 'On the uploaded list, has not signed up yet' },
                 { bg: '#EFF6FF', fg: '#2E86FF', he: 'פנוי', en: 'Free', exHe: 'נרשם והתחבר למערכת, ואינו באמצע פרויקט/תזה', exEn: 'Signed up and signed in, not in the middle of a project/thesis' },
                 { bg: '#DCFCE7', fg: '#15803D', he: 'בפרויקט/תזה', en: 'In project/thesis', exHe: 'באמצע פרויקט/תזה, ולפחות אבן דרך אחת הושלמה', exEn: 'In the middle of a project/thesis, at least one milestone done' },
               ]).map((l) => (
@@ -2378,7 +2378,7 @@ export default function PanelScreen() {
                           ? (lang === 'he' ? 'בפרויקט/תזה' : 'In project/thesis')
                           : entry.rosterState === 'free'
                             ? (lang === 'he' ? 'פנוי' : 'Free')
-                            : (lang === 'he' ? 'נרשם' : 'Uploaded')}
+                            : (lang === 'he' ? 'הועלה' : 'Uploaded')}
                       </Text>
                     </View>
                   </View>
