@@ -52,9 +52,20 @@ async function main() {
   if (!sid || !token) throw new Error('TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN missing from .env');
   const client = twilio(sid, token);
 
+  // The API's create body is snake_case, so templates made by an earlier
+  // version of this script (which sent friendlyName) have no friendly name —
+  // recognise those by the name they were submitted to WhatsApp under.
   const existing = await client.content.v1.contents.list({ limit: 200 });
+  const nameOf = new Map<string, string>();
+  for (const c of existing) {
+    if (c.friendlyName) { nameOf.set(c.sid, c.friendlyName); continue; }
+    try {
+      const a: any = await client.content.v1.contents(c.sid).approvalFetch().fetch();
+      if (a?.whatsapp?.name) nameOf.set(c.sid, a.whatsapp.name);
+    } catch { /* never submitted */ }
+  }
   for (const t of TEMPLATES) {
-    const found = existing.find((c) => c.friendlyName === t.friendlyName);
+    const found = existing.find((c) => nameOf.get(c.sid) === t.friendlyName);
     if (found) {
       let status = 'not submitted';
       try {
@@ -74,11 +85,11 @@ async function main() {
       continue;
     }
     const created = await client.content.v1.contents.create({
-      friendlyName: t.friendlyName,
+      friendly_name: t.friendlyName,
       language: t.language,
       variables: t.sample,
-      types: { 'twilio/text': { body: t.body } } as any,
-    });
+      types: { 'twilio/text': { body: t.body } },
+    } as any);
     await client.content.v1.contents(created.sid).approvalCreate.create({ name: t.friendlyName, category: 'UTILITY' });
     console.log(`${t.friendlyName}: created ${created.sid} and submitted for WhatsApp approval`);
   }
