@@ -1188,6 +1188,9 @@ export interface MyProject {
   importedFromRoster?: boolean;
   titleIsPlaceholder?: boolean;
   startDateMissing?: boolean;
+  /** Created from the uploaded roster; the student hasn't signed up yet. */
+  awaitingRosterStudent?: boolean;
+  rosterStudentName?: string | null;
   descriptionHe: string; descriptionEn: string;
   NumberOfStudents:number;
   requiredSkills?: string[];

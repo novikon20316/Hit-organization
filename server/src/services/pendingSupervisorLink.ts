@@ -21,7 +21,7 @@
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import type { RosterEntry } from './studentRoster.js';
-import { placeImportedStudent } from './importedStudentPlacement.js';
+import { placeImportedStudent, ensureImportedProject, notifyProjectsAdded } from './importedStudentPlacement.js';
 import { notifyUser } from './notify.js';
 import { logAuditEvent } from './auditLog.js';
 import { allEmailsOf } from './userEmails.js';
@@ -39,6 +39,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
 
     const linkedStudents: string[] = [];
     const placedProjects: string[] = [];
+    const createdProjects: string[] = [];
     const linkedProjects: string[] = [];
 
     // 1. Primary supervisor on roster entries.
@@ -54,6 +55,15 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
         const entry = { id: doc.id, ...data, inProgress: { ...data.inProgress, supervisorId: uid, supervisorPending: false } } as RosterEntry;
         const projectId = await placeImportedStudent(data.usedByUid, entry, { deferred: true });
         if (projectId) placedProjects.push(projectId);
+      } else if (!data.used) {
+        // Not signed up yet: their project goes on this dashboard now.
+        try {
+          const entry = { id: doc.id, ...data, inProgress: { ...data.inProgress, supervisorId: uid, supervisorPending: false } } as RosterEntry;
+          const result = await ensureImportedProject(entry, uid);
+          if (result.created) createdProjects.push(result.projectId);
+        } catch (err) {
+          console.error(`linkPendingSupervisorAssignments: project for roster ${doc.id} failed:`, err);
+        }
       }
     }
 
@@ -96,20 +106,9 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
       }).catch((err) => console.error(`linkPendingSupervisorAssignments: notify ${uid} failed:`, err));
     }
 
-    // Students linked but not yet signed up: one heads-up for the supervisor.
-    // (Placed students' projects send their own notifications.)
-    const notYetSignedUp = linkedStudents.length - placedProjects.length;
-    if (notYetSignedUp > 0) {
-      await notifyUser({
-        recipientId: uid,
-        type: 'general',
-        titleHe: 'סטודנטים שויכו אליך',
-        titleEn: 'Students linked to you',
-        bodyHe: `${notYetSignedUp} סטודנטים ברשימה שהועלתה רשומים בהנחייתך. הפרויקט של כל אחד/ת מהם ייפתח אצלך אוטומטית כשיירשם/תירשם למערכת.`,
-        bodyEn: `${notYetSignedUp} student(s) on the uploaded roster list you as their supervisor. Each one's project opens for you automatically when they sign up.`,
-        targetScreen: 'supervisor_projects',
-      }).catch((err) => console.error(`linkPendingSupervisorAssignments: summary notify ${uid} failed:`, err));
-    }
+    // Projects put on the dashboard for students not signed up yet: one
+    // heads-up. (Placed students' projects send their own notifications.)
+    if (createdProjects.length > 0) await notifyProjectsAdded(uid, createdProjects.length);
 
     if (linkedStudents.length || linkedProjects.length) {
       await logAuditEvent({
@@ -118,7 +117,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
         action: 'pending_supervisor_linked',
         entityType: 'user',
         entityId: uid,
-        newValue: { emails, rosterEntries: linkedStudents.length, placedProjects, secondaryOnProjects: linkedProjects },
+        newValue: { emails, rosterEntries: linkedStudents.length, placedProjects, createdProjects, secondaryOnProjects: linkedProjects },
         explanation: 'Supervisor account created for an email named on the student roster — linked to its roster entries and projects.',
       });
     }

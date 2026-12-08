@@ -273,7 +273,11 @@ function SupervisorDashboardContent() {
     projectFilter === 'all'
       ? myProjects
       : myProjects.filter((p) =>
-          projectFilter === 'active' ? (p.enrolledStudentIds?.length ?? 0) > 0 : (p.enrolledStudentIds?.length ?? 0) === 0
+          // A roster project waiting for its student is the student's own
+          // project, not one on offer.
+          projectFilter === 'active'
+            ? (p.enrolledStudentIds?.length ?? 0) > 0 || !!p.awaitingRosterStudent
+            : (p.enrolledStudentIds?.length ?? 0) === 0 && !p.awaitingRosterStudent
         );
 
   return (

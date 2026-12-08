@@ -22,6 +22,8 @@ export interface RosterImportRowResult {
 
 export interface RosterImportSummary {
   totalRows: number;
+  /** Projects/theses created on supervisors' dashboards by this upload. */
+  projectsCreated?: number;
   imported: number;
   skipped: number;
   failed: number;

@@ -132,6 +132,8 @@ export function BulkImportModal({ scope, onClose, onImported }: BulkImportModalP
           [lang === 'he' ? 'נוספו' : 'Added']: s.imported,
           [lang === 'he' ? 'דולגו' : 'Skipped']: s.skipped,
           [lang === 'he' ? 'נכשלו' : 'Failed']: s.failed,
+          // In-progress rows whose project/thesis is now on the supervisor's dashboard.
+          [lang === 'he' ? 'פרויקטים/תזות שנוצרו' : 'Projects/theses created']: s.projectsCreated ?? 0,
           [lang === 'he' ? 'סה"כ שורות' : 'Total rows']: s.totalRows,
         },
         failedRows: s.details.filter((d) => d.status === 'failed').map((d) => ({ row: d.row, label: d.studentId, status: d.status, reason: d.reason })),

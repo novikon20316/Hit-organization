@@ -479,6 +479,8 @@ export default function SupervisorHome() {
         importedFromRoster: data.importedFromRoster === true,
         titleIsPlaceholder: data.titleIsPlaceholder === true,
         startDateMissing:   data.startDateMissing === true,
+        awaitingRosterStudent: data.awaitingRosterStudent === true,
+        rosterStudentName:  data.rosterStudentName  ?? null,
         applicationIds:     data.applicationIds     ?? [],
         enrolledStudentIds: data.enrolledStudentIds ?? [],
         NumberOfStudents:   data.maxStudents        ?? data.NumberOfStudents ?? 1,
@@ -1116,7 +1118,9 @@ export default function SupervisorHome() {
     projectFilter === 'all'
       ? myProjects
       : myProjects.filter((p) =>
-          projectFilter === 'active' ? (p.enrolledStudentIds?.length ?? 0) > 0 : (p.enrolledStudentIds?.length ?? 0) === 0
+          projectFilter === 'active'
+            ? (p.enrolledStudentIds?.length ?? 0) > 0 || !!p.awaitingRosterStudent
+            : (p.enrolledStudentIds?.length ?? 0) === 0 && !p.awaitingRosterStudent
         );
 
   return (
@@ -1347,6 +1351,14 @@ export default function SupervisorHome() {
                         {lang === 'he' ? 'סטודנטים' : 'Students'}: {(p.enrolledStudentIds?.length ?? 0)}/{(p.NumberOfStudents ?? 1)}
                       </Text>
                     </View>
+
+                    {p.awaitingRosterStudent && (
+                      <Text style={{ marginTop: 6, fontSize: 12, color: '#6B7280', textAlign: lang === 'he' ? 'right' : 'left' }}>
+                        {lang === 'he'
+                          ? `⏳ ממתין להרשמת ${p.rosterStudentName || 'הסטודנט/ית'} למערכת — אבני הדרך ייפתחו כשיירשם/תירשם`
+                          : `⏳ Waiting for ${p.rosterStudentName || 'the student'} to sign up — milestones open once they do`}
+                      </Text>
+                    )}
 
                     {(p.enrolledStudents?.length ?? 0) > 0 && (
                       <View style={{ marginTop: 6 }}>

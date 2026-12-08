@@ -21,6 +21,9 @@ import { deriveProcessType, getActiveMilestonesFor } from './workflowTemplates.j
 import { academicYearStartFor, getAcademicCalendar, isAcademicCalendarConfigured } from './academicCalendar.js';
 import { placeholderProjectTitles } from './placeholderTitle.js';
 import { findUserByAnyEmail } from './userEmails.js';
+// Circular with importedStudentPlacement.ts (which imports findSupervisorByEmail
+// from here) — fine: neither uses the other at module load.
+import { syncPreCreatedProjects } from './importedStudentPlacement.js';
 
 export type RosterDegreeType = 'bachelors' | 'masters';
 
@@ -283,6 +286,8 @@ export interface RosterImportRowResult {
   row: number;
   studentId: string;
   status: 'imported' | 'skipped' | 'failed';
+  /** Internal: the roster doc written (stripped from the response). */
+  docId?: string;
   /** For 'imported' rows: set only when a supervisor is still to be linked
    *  (no account yet) — the import UIs list these separately. */
   reason?: string;
@@ -290,6 +295,8 @@ export interface RosterImportRowResult {
 
 export interface RosterImportSummary {
   totalRows: number;
+  /** Projects/theses created on supervisors' dashboards by this upload. */
+  projectsCreated?: number;
   imported: number;
   skipped: number;
   failed: number;
@@ -401,7 +408,7 @@ export async function importApprovedStudentsFromBuffer(
         uploadedAt: new Date().toISOString(),
       }, { merge: true });
       batchCount++;
-      details.push({ row: rowNumber, studentId, status: 'imported', ...(progress.note ? { reason: progress.note } : {}) });
+      details.push({ row: rowNumber, studentId, status: 'imported', docId, ...(progress.note ? { reason: progress.note } : {}) });
 
       // Firestore batches cap at 500 writes.
       if (batchCount >= 450) {
@@ -416,13 +423,19 @@ export async function importApprovedStudentsFromBuffer(
 
   if (batchCount > 0) await batch.commit();
 
+  // Each in-progress student's project/thesis goes on their supervisor's
+  // dashboard now, not only when the student signs up.
+  const importedIds = details.filter((d) => d.status === 'imported' && d.docId).map((d) => d.docId!);
+  const { created: projectsCreated } = await syncPreCreatedProjects(importedIds);
+
   return {
     totalRows: rows.length,
+    projectsCreated,
     imported: details.filter((d) => d.status === 'imported').length,
     skipped: details.filter((d) => d.status === 'skipped').length,
     failed: details.filter((d) => d.status === 'failed').length,
     pendingSupervisor: details.filter((d) => d.status === 'imported' && d.reason).length,
-    details,
+    details: details.map(({ docId: _docId, ...d }) => d),
   };
 }
 
@@ -443,6 +456,10 @@ export interface RosterEntry {
   placedProjectId?: string;
   /** Signed up, but their supervisor has no account yet (importedStudentPlacement.ts). */
   placementWaitingForSupervisor?: boolean;
+  /** The in-progress student's project, created before they signed up —
+   *  at upload or when the supervisor's account was created
+   *  (importedStudentPlacement.ts ensureImportedProject). */
+  preCreatedProjectId?: string;
 }
 
 /** The roster entry a just-registered student claimed (see syncData). */
@@ -529,10 +546,22 @@ export async function updateApprovedStudentEntry(docId: string, updates: RosterE
     tx.set(newRef, { ...current, ...patch, studentId: nextStudentId, facultyId: nextFacultyId, degreeType: nextDegreeType });
     tx.delete(ref);
   });
+  // The project made for this row before signup follows the row's new id.
+  if (current.preCreatedProjectId) {
+    await db.collection('projects').doc(current.preCreatedProjectId).update({ rosterEntryId: newDocId }).catch(() => {});
+  }
 }
 
 export async function deleteApprovedStudentEntry(docId: string): Promise<void> {
-  await db.collection('approvedStudents').doc(docId).delete();
+  const ref = db.collection('approvedStudents').doc(docId);
+  const entry = (await ref.get()).data();
+  // A project made for this row that still has no student goes with it.
+  if (entry?.preCreatedProjectId) {
+    const pRef = db.collection('projects').doc(entry.preCreatedProjectId);
+    const p = (await pRef.get()).data();
+    if (p && p.awaitingRosterStudent === true && !(p.enrolledStudentIds ?? []).length) await pRef.delete();
+  }
+  await ref.delete();
 }
 
 export interface RosterEntryCreate {

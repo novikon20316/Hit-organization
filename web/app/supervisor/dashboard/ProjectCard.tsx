@@ -139,6 +139,14 @@ export function ProjectCard({ project: p, onEdit, onChanged, pendingGrades, onGr
         </p>
       </button>
 
+      {p.awaitingRosterStudent && (
+        <p className="mt-1.5 rounded-supervisor bg-supervisor-surface-container px-2 py-1 text-xs text-supervisor-on-surface-variant">
+          {lang === 'he'
+            ? `⏳ ממתין להרשמת ${p.rosterStudentName || 'הסטודנט/ית'} למערכת — אבני הדרך ייפתחו כשיירשם/תירשם`
+            : `⏳ Waiting for ${p.rosterStudentName || 'the student'} to sign up — milestones open once they do`}
+        </p>
+      )}
+
       {/* Outside the toggle button — the pills are buttons themselves. */}
       {(p.titleIsPlaceholder || p.startDateMissing) && (
         <div className="mt-1.5"><ImportedProjectPills project={p} onChanged={onChanged} /></div>

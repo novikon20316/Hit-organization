@@ -233,6 +233,10 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
         importedFromRoster: data.importedFromRoster === true,
         titleIsPlaceholder: data.titleIsPlaceholder === true,
         startDateMissing:   data.startDateMissing === true,
+        // Created from the roster before the student signed up
+        // (importedStudentPlacement.ts ensureImportedProject).
+        awaitingRosterStudent: data.awaitingRosterStudent === true,
+        rosterStudentName:  data.rosterStudentName  ?? null,
         applicationIds:     data.applicationIds     ?? [],
         enrolledStudentIds: data.enrolledStudentIds ?? [],
         NumberOfStudents:   data.maxStudents        ?? data.NumberOfStudents ?? 1,

@@ -20,6 +20,14 @@
 // this again once that supervisor's account is created. A missing SECONDARY
 // supervisor doesn't hold anything up — the project is created with the
 // primary, and the secondary is added later (pendingSecondarySupervisorEmail).
+//
+// The project itself is created EARLIER than signup whenever it can be
+// (ensureImportedProject): right at roster upload when the supervisor
+// already has an account, or the moment their account is created
+// (pendingSupervisorLink.ts). Until the student signs up it sits on the
+// supervisor's dashboard with no student and no milestones, flagged
+// awaitingRosterStudent; placement then enrolls the student into that same
+// project instead of creating a new one.
 
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
@@ -90,6 +98,185 @@ async function waitForSupervisor(uid: string, entry: RosterEntry): Promise<void>
   });
 }
 
+type ImportedProjectResult = { projectId: string; startDateMissing: boolean; created: boolean };
+
+/** The fields of an imported project that come from its roster row — shared
+ *  by creation and by a re-upload updating a project still awaiting its student. */
+async function importedProjectFields(entry: RosterEntry, supervisorId: string) {
+  const ip = entry.inProgress!;
+  const degreeType = entry.degreeType;
+  const projectType = degreeType === 'bachelors' ? 'project' : ip.projectType;
+  const major = entry.major ?? null;
+  const pendingSecondaryEmail = !ip.secondarySupervisorId && ip.secondarySupervisorEmail ? ip.secondarySupervisorEmail : null;
+  // No approved template for this track → refs stay empty and enrollment
+  // falls back to the same faculty/default template the import counted
+  // milestones against (getActiveMilestonesFor).
+  const { refs: workflowTemplateRefs } = await resolveWorkflowTemplateRefs(entry.facultyId, [degreeType], [projectType], major);
+  return {
+    degreeType, projectType, pendingSecondaryEmail,
+    startDateMissing: !ip.startDate,
+    fields: {
+      titleHe: ip.titleHe,
+      titleEn: ip.titleEn,
+      degreeType,
+      degreeTypes: [degreeType],
+      projectType,
+      projectTypes: [projectType],
+      workflowTemplateRefs,
+      facultyId: entry.facultyId,
+      ...(major ? { major } : {}),
+      supervisorId,
+      // The project's start date is known from the file already — shown on
+      // the card before the student signs up; enrollment keeps it.
+      ...(ip.startDate ? { projectStartDate: admin.firestore.Timestamp.fromDate(new Date(ip.startDate)) } : {}),
+    } as Record<string, unknown>,
+  };
+}
+
+/** The imported project for this roster row: the one already created for it
+ *  (still awaiting its student, or not), else a new one. Needs the primary
+ *  supervisor's uid. Never enrolls anyone. */
+export async function ensureImportedProject(entry: RosterEntry, supervisorId: string): Promise<ImportedProjectResult> {
+  const ip = entry.inProgress!;
+  if (entry.preCreatedProjectId) {
+    const snap = await db.collection('projects').doc(entry.preCreatedProjectId).get();
+    const p = snap.data();
+    if (p && !p.isArchived) return { projectId: snap.id, startDateMissing: p.startDateMissing === true, created: false };
+  }
+  const { fields, pendingSecondaryEmail, startDateMissing } = await importedProjectFields(entry, supervisorId);
+  const projectRef = db.collection('projects').doc();
+  const recordNumber = await assignProjectRecordNumber(entry.facultyId);
+  await projectRef.set({
+    ...fields,
+    descriptionHe: '',
+    descriptionEn: '',
+    projectFileUrl: null,
+    NumberOfStudents: 1,
+    requiredSkills: [],
+    prerequisites: [],
+    recordNumber,
+    minAverageGrade: null,
+    minCreditPoints: null,
+    ...(ip.secondarySupervisorId ? { secondarySupervisorId: ip.secondarySupervisorId } : {}),
+    // Named on the roster but no account yet — pendingSupervisorLink.ts
+    // sets secondarySupervisorId when it is created.
+    ...(pendingSecondaryEmail ? { pendingSecondarySupervisorEmail: pendingSecondaryEmail } : {}),
+    projectId: projectRef.id,
+    enrolledStudentIds: [],
+    // Never 'active': this project is the student's own, not one offered
+    // to others — it must not appear in anyone's browse list.
+    status: 'in_progress',
+    importedFromRoster: true,
+    // On the supervisor's dashboard before the student signs up: whose it is,
+    // and that milestones start at signup (cleared by placeImportedStudent).
+    awaitingRosterStudent: true,
+    rosterEntryId: entry.id,
+    rosterStudentName: entry.fullName,
+    // The file had no title: a "תזה של …" placeholder that blocks the
+    // closing final approval until renamed (services/placeholderTitle.ts).
+    ...(ip.titleDefaulted ? { titleIsPlaceholder: true } : {}),
+    // The file had no start date and the academic calendar wasn't set —
+    // the supervisors enter it (updateSupervisorProject clears this).
+    ...(startDateMissing ? { startDateMissing: true } : {}),
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  await db.collection('approvedStudents').doc(entry.id).update({ preCreatedProjectId: projectRef.id });
+  entry.preCreatedProjectId = projectRef.id;
+  await logAuditEvent({
+    userId: supervisorId,
+    userRole: 'supervisor',
+    action: 'imported_project_created',
+    entityType: 'project',
+    entityId: projectRef.id,
+    newValue: { rosterEntryId: entry.id, studentName: entry.fullName, titleIsPlaceholder: !!ip.titleDefaulted, startDateMissing },
+    explanation: 'Project/thesis of an in-progress student on the uploaded roster created before the student signed up.',
+  });
+  return { projectId: projectRef.id, startDateMissing, created: true };
+}
+
+/** After a roster upload: create (or bring up to date) the project of every
+ *  in-progress row whose primary supervisor has an account. A row that no
+ *  longer says in-progress loses a project still awaiting its student. */
+export async function syncPreCreatedProjects(entryIds: string[]): Promise<{ created: number; failed: number }> {
+  let created = 0;
+  let failed = 0;
+  const perSupervisor = new Map<string, number>();
+  for (const id of entryIds) {
+    try {
+      const snap = await db.collection('approvedStudents').doc(id).get();
+      if (!snap.exists) continue;
+      const entry = { id, ...(snap.data() as Omit<RosterEntry, 'id'>) } as RosterEntry;
+      if (entry.used) continue; // signup already handled it
+      const existing = entry.preCreatedProjectId
+        ? await db.collection('projects').doc(entry.preCreatedProjectId).get()
+        : null;
+      const awaiting = !!existing?.exists && existing.data()?.awaitingRosterStudent === true
+        && !(existing.data()?.enrolledStudentIds ?? []).length;
+
+      if (!entry.inProgress) {
+        if (awaiting) await existing!.ref.delete();
+        if (entry.preCreatedProjectId) await snap.ref.update({ preCreatedProjectId: admin.firestore.FieldValue.delete() });
+        continue;
+      }
+      await resolvePendingSupervisors(entry);
+      const supervisorId = entry.inProgress.supervisorId;
+      if (!supervisorId) {
+        // Re-uploaded with a supervisor who has no account (yet): the old
+        // project would show on the wrong dashboard — it is recreated when
+        // that supervisor's account is created.
+        if (awaiting) {
+          await existing!.ref.delete();
+          await snap.ref.update({ preCreatedProjectId: admin.firestore.FieldValue.delete() });
+        }
+        continue;
+      }
+      if (awaiting) {
+        // Re-upload of a row whose project still has no student: follow the file.
+        const ip = entry.inProgress;
+        const { fields, pendingSecondaryEmail, startDateMissing } = await importedProjectFields(entry, supervisorId);
+        await existing!.ref.update({
+          ...fields,
+          rosterStudentName: entry.fullName,
+          secondarySupervisorId: ip.secondarySupervisorId ?? admin.firestore.FieldValue.delete(),
+          pendingSecondarySupervisorEmail: pendingSecondaryEmail ?? admin.firestore.FieldValue.delete(),
+          titleIsPlaceholder: ip.titleDefaulted ? true : admin.firestore.FieldValue.delete(),
+          startDateMissing: startDateMissing ? true : admin.firestore.FieldValue.delete(),
+          ...(ip.startDate ? {} : { projectStartDate: admin.firestore.FieldValue.delete() }),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        continue;
+      }
+      const result = await ensureImportedProject(entry, supervisorId);
+      if (result.created) {
+        created++;
+        perSupervisor.set(supervisorId, (perSupervisor.get(supervisorId) ?? 0) + 1);
+        const secondary = entry.inProgress.secondarySupervisorId;
+        if (secondary) perSupervisor.set(secondary, (perSupervisor.get(secondary) ?? 0) + 1);
+      }
+    } catch (error) {
+      failed++;
+      console.error(`syncPreCreatedProjects: roster entry ${id} failed:`, error);
+    }
+  }
+  for (const [recipientId, count] of perSupervisor) {
+    await notifyProjectsAdded(recipientId, count);
+  }
+  return { created, failed };
+}
+
+/** One heads-up per supervisor for the projects the roster put on their dashboard. */
+export async function notifyProjectsAdded(recipientId: string, count: number): Promise<void> {
+  await notifyUser({
+    recipientId,
+    type: 'general',
+    titleHe: 'פרויקטים/תזות נוספו ללוח שלך',
+    titleEn: 'Projects/theses added to your dashboard',
+    bodyHe: `${count} פרויקטים/תזות של סטודנטים מרשימת הסטודנטים שהועלתה נוספו ללוח הבקרה שלך. אבני הדרך של כל סטודנט/ית ייפתחו כשיירשם/תירשם למערכת.`,
+    bodyEn: `${count} project(s)/thesis(es) of students on the uploaded roster were added to your dashboard. Each student's milestones open when they sign up.`,
+    targetScreen: 'supervisor_projects',
+  }).catch((err) => console.error(`notifyProjectsAdded ${recipientId} failed:`, err));
+}
+
 export async function placeImportedStudent(
   uid: string,
   entry: RosterEntry,
@@ -130,66 +317,30 @@ export async function placeImportedStudent(
     const degreeType = entry.degreeType;
     const projectType = degreeType === 'bachelors' ? 'project' : ip.projectType;
     const facultyId = entry.facultyId;
-    const major = entry.major ?? null;
-    const pendingSecondaryEmail = !ip.secondarySupervisorId && ip.secondarySupervisorEmail ? ip.secondarySupervisorEmail : null;
 
-    // No approved template for this track → refs stay empty and enrollment
-    // falls back to the same faculty/default template the import counted
-    // milestones against (getActiveMilestonesFor).
-    const { refs: workflowTemplateRefs } = await resolveWorkflowTemplateRefs(facultyId, [degreeType], [projectType], major);
-
+    // The project created at upload / supervisor sign-up (or a new one).
+    const { projectId } = await ensureImportedProject(entry, supervisorId);
+    const projectRef = db.collection('projects').doc(projectId);
+    const projectData = (await projectRef.get()).data() ?? {};
+    // The supervisor may have entered the start date on the card meanwhile.
+    const projectStart: Date | null = projectData.projectStartDate?.toDate?.() ?? (ip.startDate ? new Date(ip.startDate) : null);
     // No start date at all (see RosterInProgress.startDate): enroll from the
     // signup date — it only dates the milestones already done — and flag it.
-    const startDateMissing = !ip.startDate;
-    const startDate = ip.startDate ? new Date(ip.startDate) : new Date();
+    const startDateMissing = !projectStart;
+    const startDate = projectStart ?? new Date();
+    const pendingSecondaryEmail: string | null = projectData.pendingSecondarySupervisorEmail ?? null;
 
-    const projectRef = db.collection('projects').doc();
-    const recordNumber = await assignProjectRecordNumber(facultyId);
-    await projectRef.set({
-      titleHe: ip.titleHe,
-      titleEn: ip.titleEn,
-      descriptionHe: '',
-      descriptionEn: '',
-      degreeType,
-      degreeTypes: [degreeType],
-      projectType,
-      projectTypes: [projectType],
-      workflowTemplateRefs,
-      projectFileUrl: null,
-      NumberOfStudents: 1,
-      requiredSkills: [],
-      prerequisites: [],
-      recordNumber,
-      minAverageGrade: null,
-      minCreditPoints: null,
-      facultyId,
-      ...(major ? { major } : {}),
-      supervisorId,
-      ...(ip.secondarySupervisorId ? { secondarySupervisorId: ip.secondarySupervisorId } : {}),
-      // Named on the roster but no account yet — pendingSupervisorLink.ts
-      // sets secondarySupervisorId when it is created.
-      ...(pendingSecondaryEmail ? { pendingSecondarySupervisorEmail: pendingSecondaryEmail } : {}),
-      projectId: projectRef.id,
-      enrolledStudentIds: [],
-      // Never 'active': this project is the student's own, not one offered
-      // to others — it must not appear in anyone's browse list, even for the
-      // moment before enrollment below runs (or if it fails).
-      status: 'in_progress',
-      importedFromRoster: true,
-      // The file had no title: a "תזה של …" placeholder that blocks the
-      // closing final approval until renamed (services/placeholderTitle.ts).
-      ...(ip.titleDefaulted ? { titleIsPlaceholder: true } : {}),
-      // The file had no start date and the academic calendar wasn't set —
-      // the supervisors enter it (updateSupervisorProject clears this).
-      ...(startDateMissing ? { startDateMissing: true } : {}),
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-
+    // Staff may have reassigned the project's supervisor before signup.
+    const projectSupervisorId: string = projectData.supervisorId ?? supervisorId;
     await enrollStudentInProject(
-      projectRef.id, uid, supervisorId, facultyId,
+      projectRef.id, uid, projectSupervisorId, facultyId,
       { degreeType, projectType },
       { startDate, completedMilestones: ip.completedMilestones },
     );
+    await projectRef.update({
+      awaitingRosterStudent: admin.firestore.FieldValue.delete(),
+      rosterStudentName: admin.firestore.FieldValue.delete(),
+    });
 
     // Their track is a fact, not a choice still to be made — lock it so a
     // masters student isn't sent to the choose-track screen.
@@ -219,13 +370,14 @@ export async function placeImportedStudent(
       ? (await db.collection('milestones').where('projectId', '==', projectRef.id).where('importedAsDone', '==', true).get())
           .docs.filter((d) => !d.data().importedApprovalOnly).length
       : 0;
-    const supervisorIds = [supervisorId, ip.secondarySupervisorId].filter((x): x is string => !!x);
+    const supervisorIds = [projectSupervisorId, projectData.secondarySupervisorId ?? ip.secondarySupervisorId].filter((x): x is string => !!x);
 
     // Details the file left out, for the supervisors to fill in.
-    if (ip.titleDefaulted || startDateMissing) {
+    const titleStillPlaceholder = projectData.titleIsPlaceholder === true;
+    if (titleStillPlaceholder || startDateMissing) {
       const linesHe: string[] = [];
       const linesEn: string[] = [];
-      if (ip.titleDefaulted) {
+      if (titleStillPlaceholder) {
         linesHe.push(`לפרויקט ניתן שם זמני ("${ip.titleHe}") — יש לעדכן את השם בכרטיס הפרויקט. אין מועד אחרון, אך האישור הסופי לא יתאפשר עד לעדכון.`);
         linesEn.push(`The project was given a temporary name ("${ip.titleEn}") — rename it on the project card. No deadline, but the final approval is blocked until it's renamed.`);
       }
@@ -276,7 +428,7 @@ export async function placeImportedStudent(
         titleIsPlaceholder: !!ip.titleDefaulted,
         completedMilestones: ip.completedMilestones, degreeType, projectType,
       },
-      explanation: 'Student imported part-way through their project: project created and milestones fast-forwarded at first signup.',
+      explanation: 'Student imported part-way through their project: enrolled in its project and milestones fast-forwarded at first signup.',
     });
     return projectRef.id;
   } catch (error: any) {

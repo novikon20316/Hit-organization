@@ -78,6 +78,10 @@ export interface MyProject {
   importedFromRoster?: boolean;
   titleIsPlaceholder?: boolean;
   startDateMissing?: boolean;
+  /** Created from the uploaded roster; the student hasn't signed up yet, so
+   *  no milestones exist. rosterStudentName is who it is for. */
+  awaitingRosterStudent?: boolean;
+  rosterStudentName?: string | null;
   enrolledStudentIds: string[];
   applicationIds: string[];
   NumberOfStudents: number;
