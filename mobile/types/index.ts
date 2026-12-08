@@ -1191,6 +1191,10 @@ export interface MyProject {
   descriptionHe: string; descriptionEn: string;
   NumberOfStudents:number;
   requiredSkills?: string[];
+  /** Eligibility requirements — editable in the Edit Project modal. */
+  prerequisites?: { subject: string; minGrade?: number }[];
+  minAverageGrade?: number | null;
+  minCreditPoints?: number | null;
   projectFileUrl?: string | null;
   /** Resolved enrolled-student display info — what the old standalone
    *  Deadlines tab used to show (name/degree/year), now folded directly

@@ -81,6 +81,11 @@ export interface MyProject {
   enrolledStudentIds: string[];
   applicationIds: string[];
   NumberOfStudents: number;
+  /** Eligibility requirements — editable in EditProjectModal. Absent on
+   *  older payloads. */
+  prerequisites?: { subject: string; minGrade?: number }[];
+  minAverageGrade?: number | null;
+  minCreditPoints?: number | null;
   /** Resolved enrolled-student display info — what the old standalone
    *  Deadlines tab used to show (name/degree/year), now folded directly
    *  into each project card instead. */

@@ -300,6 +300,9 @@ export default function SupervisorHome() {
   const [editDescHe,      setEditDescHe]      = useState('');
   const [editDescEn,      setEditDescEn]      = useState('');
   const [editSkills,      setEditSkills]      = useState('');
+  const [editPrereqs,     setEditPrereqs]     = useState<{ subject: string; minGrade?: number }[]>([]);
+  const [editMinAvg,      setEditMinAvg]      = useState<number | null>(null);
+  const [editMinCredits,  setEditMinCredits]  = useState<number | null>(null);
   // dd/mm/yyyy — only on a roster-imported project (the import may have
   // defaulted or left out its start date).
   const [editStartDate,   setEditStartDate]   = useState('');
@@ -912,6 +915,9 @@ export default function SupervisorHome() {
     // Previously never reset — editing project A then B without touching
     // this field silently carried A's skills/file over onto B's save.
     setEditSkills((project.requiredSkills ?? []).join(', '));
+    setEditPrereqs(project.prerequisites ?? []);
+    setEditMinAvg(project.minAverageGrade ?? null);
+    setEditMinCredits(project.minCreditPoints ?? null);
     setEditStartDate(project.projectStartDate && !project.startDateMissing
       ? (() => { const d = new Date(project.projectStartDate); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; })()
       : '');
@@ -950,6 +956,11 @@ export default function SupervisorHome() {
         degreeType:    editDegree,
         projectType:   editProjectType,
         requiredSkills: editSkills.split(',').map(s => s.trim()).filter(Boolean),
+        prerequisites: editPrereqs
+          .filter((p) => p.subject.trim())
+          .map((p) => ({ subject: p.subject.trim(), ...(p.minGrade != null && !Number.isNaN(p.minGrade) ? { minGrade: p.minGrade } : {}) })),
+        minAverageGrade: editMinAvg,
+        minCreditPoints: editMinCredits,
         ...(editProjectFile ? { projectFileUrl: editProjectFile } : {}),
         ...(projectStartDate ? { projectStartDate } : {}),
       });
@@ -2170,6 +2181,61 @@ export default function SupervisorHome() {
                 />
               </View>
             ))}
+            {/* ── Prerequisites — editable to fix a mistake made at creation ── */}
+            <Text style={[styles.fieldLabel, isRtl && styles.textRight]}>
+              {lang === 'he' ? 'קורסי דרישת קדם' : 'Prerequisites'}
+            </Text>
+            {editPrereqs.map((row, idx) => (
+              <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <TextInput accessibilityLabel={lang === 'he' ? 'שם הקורס' : 'Course name'}
+                  style={[styles.input, { flex: 7, textAlign: isRtl ? 'right' : 'left' }]}
+                  value={row.subject}
+                  onChangeText={(v) => setEditPrereqs(editPrereqs.map((r, i) => (i === idx ? { ...r, subject: v } : r)))}
+                  placeholder={lang === 'he' ? 'שם הקורס' : 'Course name'}
+                />
+                <TextInput accessibilityLabel={lang === 'he' ? 'ציון מינ׳' : 'Min grade'}
+                  style={[styles.input, { flex: 3, textAlign: isRtl ? 'right' : 'left' }]}
+                  value={row.minGrade != null ? String(row.minGrade) : ''}
+                  onChangeText={(v) => setEditPrereqs(editPrereqs.map((r, i) => (i === idx ? { ...r, minGrade: v === '' ? undefined : Number(v) } : r)))}
+                  keyboardType="numeric"
+                  placeholder={lang === 'he' ? 'ציון מינ׳' : 'Min grade'}
+                />
+                <Pressable
+                  onPress={() => setEditPrereqs(editPrereqs.filter((_, i) => i !== idx))}
+                  accessibilityRole="button"
+                  accessibilityLabel={lang === 'he' ? 'הסר קורס' : 'Remove course'}
+                >
+                  <Text style={{ fontSize: 16 }}>🗑️</Text>
+                </Pressable>
+              </View>
+            ))}
+            <Pressable
+              onPress={() => setEditPrereqs([...editPrereqs, { subject: '' }])}
+              style={{ alignSelf: isRtl ? 'flex-end' : 'flex-start', backgroundColor: ap.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 12 }}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: ap.onPrimary, fontSize: 12, fontWeight: '700' }}>＋ {lang === 'he' ? 'הוסף קורס' : 'Add course'}</Text>
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.fieldLabel, isRtl && styles.textRight]}>{lang === 'he' ? 'ממוצע מקדים' : 'Preliminary Average'}</Text>
+                <TextInput accessibilityLabel={lang === 'he' ? 'ממוצע מקדים' : 'Preliminary Average'}
+                  style={[styles.input, { textAlign: isRtl ? 'right' : 'left' }]}
+                  value={editMinAvg != null ? String(editMinAvg) : ''}
+                  onChangeText={(v) => setEditMinAvg(v === '' ? null : Number(v))}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.fieldLabel, isRtl && styles.textRight]}>{lang === 'he' ? 'מינימום נקודות זכות' : 'Minimum Credit Points'}</Text>
+                <TextInput accessibilityLabel={lang === 'he' ? 'מינימום נקודות זכות' : 'Minimum Credit Points'}
+                  style={[styles.input, { textAlign: isRtl ? 'right' : 'left' }]}
+                  value={editMinCredits != null ? String(editMinCredits) : ''}
+                  onChangeText={(v) => setEditMinCredits(v === '' ? null : Number(v))}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
             {editProject?.importedFromRoster && (
               <View>
                 <Text style={[styles.fieldLabel, isRtl && styles.textRight]}>

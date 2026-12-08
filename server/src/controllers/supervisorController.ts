@@ -237,6 +237,11 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
         enrolledStudentIds: data.enrolledStudentIds ?? [],
         NumberOfStudents:   data.maxStudents        ?? data.NumberOfStudents ?? 1,
         requiredSkills:     data.requiredSkills     ?? [],
+        // Lets the Edit Project form pre-fill these so a supervisor can fix a
+        // mistake made at creation time.
+        prerequisites:      normalizePrerequisites(data.prerequisites),
+        minAverageGrade:    normalizeMinAverageGrade(data.minAverageGrade),
+        minCreditPoints:    normalizeMinCreditPoints(data.minCreditPoints),
         projectFileUrl:     data.projectFileUrl     ?? null,
         enrolledStudents: (data.enrolledStudentIds ?? []).map((sid: string) => ({
           id: sid,
@@ -1164,6 +1169,12 @@ export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Re
   // NumberOfStudents`) — keeping both in sync here, rather than picking one,
   // avoids adding a THIRD divergent value instead of resolving the existing one.
   if (updateData.maxStudents !== undefined) updateData.NumberOfStudents = updateData.maxStudents;
+  // Eligibility requirements — editable after creation to fix a mistake.
+  // Same normalization as createSupervisorProject; null clears the
+  // project-wide minimums.
+  if (req.body?.prerequisites !== undefined) updateData.prerequisites = normalizePrerequisites(req.body.prerequisites);
+  if (req.body?.minAverageGrade !== undefined) updateData.minAverageGrade = normalizeMinAverageGrade(req.body.minAverageGrade);
+  if (req.body?.minCreditPoints !== undefined) updateData.minCreditPoints = normalizeMinCreditPoints(req.body.minCreditPoints);
 
   if (!requesterId) return res.status(401).json({ message: L(req, 'Unauthorized.', 'גישה לא מורשית.') });
   if (!projectId || typeof projectId !== 'string')

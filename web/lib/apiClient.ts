@@ -1923,6 +1923,10 @@ export const apiClient = {
       degreeType: string;
       projectType: string;
       requiredSkills: string[];
+      prerequisites?: { subject: string; minGrade?: number }[];
+      /** null clears the requirement. */
+      minAverageGrade?: number | null;
+      minCreditPoints?: number | null;
       /** Kept in sync with the legacy `NumberOfStudents` field server-side —
        *  see updateSupervisorProject's own comment. Also callable by a
        *  coordinator/faculty_admin/administrative_secretary/system_admin

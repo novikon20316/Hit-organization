@@ -11,9 +11,10 @@ import type { MyProject } from './types';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { newProjectFieldInfo, pickNewProjectSteps } from '@/components/newProjectFieldGuide';
+import { PrerequisitesEditor, type PrerequisiteSpec } from '@/components/PrerequisitesEditor';
 
 const EDIT_PROJECT_GUIDE_KEY = 'supervisor-edit-project';
-const EDIT_PROJECT_STEPS = pickNewProjectSteps(['title', 'description', 'degreeType', 'projectType', 'skills']);
+const EDIT_PROJECT_STEPS = pickNewProjectSteps(['title', 'description', 'degreeType', 'projectType', 'skills', 'prerequisites']);
 
 interface EditProjectModalProps {
   project: MyProject;
@@ -33,6 +34,9 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
   const [degreeType, setDegreeType] = useState(project.degreeType);
   const [projectType, setProjectType] = useState(project.projectType);
   const [skills, setSkills] = useState('');
+  const [prerequisites, setPrerequisites] = useState<PrerequisiteSpec[]>(project.prerequisites ?? []);
+  const [minAverageGrade, setMinAverageGrade] = useState<number | null>(project.minAverageGrade ?? null);
+  const [minCreditPoints, setMinCreditPoints] = useState<number | null>(project.minCreditPoints ?? null);
   // Start date: editable only on a roster-imported project (the import may
   // have defaulted it or left it missing).
   const initialStart = project.projectStartDate ? project.projectStartDate.slice(0, 10) : '';
@@ -66,6 +70,11 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        prerequisites: prerequisites
+          .filter((p) => p.subject.trim())
+          .map((p) => ({ subject: p.subject.trim(), ...(p.minGrade != null ? { minGrade: p.minGrade } : {}) })),
+        minAverageGrade,
+        minCreditPoints,
         ...(project.importedFromRoster && startDate && (startDate !== initialStart || project.startDateMissing)
           ? { projectStartDate: startDate } : {}),
       });
@@ -158,6 +167,17 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
             </span>
             <input value={skills} onChange={(e) => setSkills(e.target.value)} className={inputCls} placeholder="React, Python, ..." />
           </label>
+          <div data-field-guide-id="prerequisites">
+            <PrerequisitesEditor
+              lang={lang}
+              value={prerequisites}
+              onChange={setPrerequisites}
+              minAverageGrade={minAverageGrade}
+              onMinAverageGradeChange={setMinAverageGrade}
+              minCreditPoints={minCreditPoints}
+              onMinCreditPointsChange={setMinCreditPoints}
+            />
+          </div>
           {project.importedFromRoster && (
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-supervisor-on-surface">
