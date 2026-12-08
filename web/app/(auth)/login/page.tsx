@@ -51,13 +51,17 @@ const MAX_PASSWORD_LENGTH = 128; // generous cap — just blocks absurd/DoS-y pa
 // back to it after a long absence, before they click anything, and (2) on
 // the click itself, checks App Check first and bounds every step, reloading
 // once (email kept) if anything hangs. The page runs no timers while idle.
+// Google/Apple get the same treatment, with a shorter check: the browser
+// only lets the page open their popup for a few seconds after the click.
 const STALE_AFTER_MS = 30 * 60_000; // away this long → fresh page on return
 const PREFLIGHT_TIMEOUT_MS = 6_000; // a healthy App Check answers in well under a second
+const POPUP_PREFLIGHT_TIMEOUT_MS = 3_000; // must leave room inside the browser's ~5s popup allowance
 const STEP_TIMEOUT_MS = 20_000; // per sign-in step (Auth's own cap is 30s)
 const RECOVERY_KEY = 'hit.loginRecovery';
 const RECOVERY_WINDOW_MS = 2 * 60_000; // at most one automatic reload per this window
 
-type LoginRecovery = { email: string; at: number; silent: boolean };
+type LoginMethod = 'password' | 'google' | 'apple';
+type LoginRecovery = { email: string; at: number; silent: boolean; method?: LoginMethod };
 
 function readRecovery(): LoginRecovery | null {
   try {
@@ -71,9 +75,9 @@ function readRecovery(): LoginRecovery | null {
   }
 }
 
-function reloadForRecovery(email: string, silent: boolean) {
+function reloadForRecovery(email: string, silent: boolean, method: LoginMethod = 'password') {
   try {
-    const rec: LoginRecovery = { email, at: Date.now(), silent };
+    const rec: LoginRecovery = { email, at: Date.now(), silent, method };
     sessionStorage.setItem(RECOVERY_KEY, JSON.stringify(rec));
   } catch {
     // sessionStorage unavailable — reload anyway, the email just isn't kept.
@@ -139,12 +143,17 @@ export default function LoginPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (rec.email) setEmail(rec.email);
     if (!rec.silent) {
+      const provider = rec.method === 'google' ? 'Google' : rec.method === 'apple' ? 'Apple' : null;
       setNotice(
-        lang === 'he'
-          ? 'הדף היה פתוח זמן רב ורוענן כדי לחדש את החיבור. הזן/י את הסיסמה והתחבר/י שוב.'
-          : 'This page was open for a long time and was refreshed to renew the connection. Enter your password and sign in again.'
+        provider
+          ? lang === 'he'
+            ? `הדף היה פתוח זמן רב ורוענן כדי לחדש את החיבור. לחץ/י שוב על "המשך עם ${provider}".`
+            : `This page was open for a long time and was refreshed to renew the connection. Click "Continue with ${provider}" again.`
+          : lang === 'he'
+            ? 'הדף היה פתוח זמן רב ורוענן כדי לחדש את החיבור. הזן/י את הסיסמה והתחבר/י שוב.'
+            : 'This page was open for a long time and was refreshed to renew the connection. Enter your password and sign in again.'
       );
-      passwordInputRef.current?.focus();
+      if (!provider) passwordInputRef.current?.focus();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
@@ -231,6 +240,19 @@ export default function LoginPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redirectAfterAuth closes over router/checkMaintenance, which are stable for this component's lifetime; re-running only on the actual auth-state deps below is intentional
   }, [authLoading, firebaseUser, userData]);
 
+  // One automatic reload per window, and only while online — offline, a
+  // reload would land on the browser's own error page instead.
+  const canRecover = () => navigator.onLine && Date.now() - recoveredAtRef.current > RECOVERY_WINDOW_MS;
+  const connectionMessage = () =>
+    !navigator.onLine
+      ? lang === 'he'
+        ? 'אין חיבור לאינטרנט. בדוק/י את החיבור ונסה/י שוב.'
+        : 'No internet connection. Check your connection and try again.'
+      : lang === 'he'
+        ? 'השרת לא הגיב בזמן. נסה/י שוב בעוד רגע, ואם זה חוזר — רענן/י את הדף.'
+        : 'The server did not respond in time. Try again in a moment, and if it keeps happening, refresh the page.';
+  const isHang = (err: unknown) => isTimeoutError(err) || (err as AuthError)?.code === 'auth/network-request-failed';
+
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     if (!email || !password || submitting) return;
@@ -249,20 +271,8 @@ export default function LoginPage() {
     setError('');
     setNotice('');
 
-    // One automatic reload per window, and only while online — offline, a
-    // reload would land on the browser's own error page instead.
     let reloading = false;
-    const canRecover = () => navigator.onLine && Date.now() - recoveredAtRef.current > RECOVERY_WINDOW_MS;
-    const connectionError = () =>
-      setError(
-        !navigator.onLine
-          ? lang === 'he'
-            ? 'אין חיבור לאינטרנט. בדוק/י את החיבור ונסה/י שוב.'
-            : 'No internet connection. Check your connection and try again.'
-          : lang === 'he'
-            ? 'השרת לא הגיב בזמן. נסה/י שוב בעוד רגע, ואם זה חוזר — רענן/י את הדף.'
-            : 'The server did not respond in time. Try again in a moment, and if it keeps happening, refresh the page.'
-      );
+    const connectionError = () => setError(connectionMessage());
 
     try {
       if (!(await appCheckResponsive(PREFLIGHT_TIMEOUT_MS))) {
@@ -334,7 +344,7 @@ export default function LoginPage() {
       await redirectAfterAuth(data);
     } catch (err) {
       const code = (err as AuthError)?.code;
-      if (isTimeoutError(err) || code === 'auth/network-request-failed') {
+      if (isHang(err)) {
         // A hung step usually means stale SDK state after a long idle — a
         // fresh page fixes it. If sign-in itself got through, the reloaded
         // page's "already signed in" path carries on from there.
@@ -379,21 +389,44 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    if (googleSubmitting) return;
-    setGoogleSubmitting(true);
+  // Google and Apple share one flow; only the provider (and how a pending
+  // credential is pulled out of an account-exists error) differ.
+  const handlePopupSignIn = async (method: 'google' | 'apple') => {
+    const isGoogle = method === 'google';
+    const inFlight = isGoogle ? googleSubmitting : appleSubmitting;
+    const setInFlight = isGoogle ? setGoogleSubmitting : setAppleSubmitting;
+    if (inFlight) return;
+    setInFlight(true);
     setError('');
+    setNotice('');
+    let reloading = false;
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
+      // Check App Check BEFORE opening the popup: if it is wedged, the popup
+      // could never finish (its last step needs a token too), and the user
+      // would pick an account only to sit on a spinner. Short, because the
+      // browser allows a popup only for a few seconds after the click.
+      if (!(await appCheckResponsive(POPUP_PREFLIGHT_TIMEOUT_MS))) {
+        if (canRecover()) {
+          reloading = true;
+          reloadForRecovery(email.trim(), false, method);
+          return;
+        }
+        setError(connectionMessage());
+        return;
+      }
+
+      // No timeout on the popup itself — the user may take their time
+      // choosing an account. Firebase caps its own network step at 30s.
+      const cred = await signInWithPopup(auth, isGoogle ? googleProvider : appleProvider);
       apiClient.post('/api/users/log-login').catch(() => {});
 
-      const userSnap = await getDoc(doc(db, 'users', cred.user.uid));
+      const userSnap = await withTimeout(getDoc(doc(db, 'users', cred.user.uid)), STEP_TIMEOUT_MS, 'getDoc(users)');
       const data = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
 
       setSessionCookie();
       if (!data) {
-        // Brand-new Google identity, no matching Firestore doc — this is a
-        // genuinely new account, not an existing one. Route to the same
+        // Brand-new Google/Apple identity, no matching Firestore doc — this
+        // is a genuinely new account, not an existing one. Route to the same
         // academic-info completion form self-signup would otherwise collect,
         // rather than silently creating a bare account.
         router.push('/complete-profile');
@@ -402,71 +435,47 @@ export default function LoginPage() {
       await redirectAfterAuth(data);
     } catch (err) {
       const e = err as AuthError;
-      if (e.code === 'auth/account-exists-with-different-credential') {
+      if (isHang(err)) {
+        // Same as the password flow: stale state → one fresh page. If sign-in
+        // itself got through, the reloaded page carries on as signed in.
+        if (canRecover()) {
+          reloading = true;
+          reloadForRecovery(email.trim(), false, method);
+          return;
+        }
+        setError(connectionMessage());
+      } else if (e.code === 'auth/account-exists-with-different-credential') {
         // This email already has a password-based account under a different
-        // uid — link the Google credential onto THAT account instead of
-        // ending up with two identities for the same person (every project/
-        // milestone/grade in this app references a person by uid).
-        const pendingCredential = GoogleAuthProvider.credentialFromError(e);
-        const email = (e.customData as { email?: string } | undefined)?.email;
-        if (pendingCredential && email) {
-          setLinkingPrompt({ email, pendingCredential });
+        // uid — link this credential onto THAT account instead of ending up
+        // with two identities for the same person (every project/milestone/
+        // grade in this app references a person by uid).
+        const pendingCredential = isGoogle ? GoogleAuthProvider.credentialFromError(e) : OAuthProvider.credentialFromError(e);
+        const linkEmail = (e.customData as { email?: string } | undefined)?.email;
+        if (pendingCredential && linkEmail) {
+          setLinkingPrompt({ email: linkEmail, pendingCredential });
         } else {
           setError(t('loginError'));
         }
       } else if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') {
         // User closed the popup — not an error worth surfacing.
-      } else {
-        // Logged so the actual Firebase error code (e.g. auth/unauthorized-
-        // -domain, auth/operation-not-allowed, auth/popup-blocked) is visible
-        // in the console instead of only ever showing the generic message.
-        setError(t('loginError'));
-      }
-    } finally {
-      setGoogleSubmitting(false);
-    }
-  };
-
-  const handleAppleSignIn = async () => {
-    if (appleSubmitting) return;
-    setAppleSubmitting(true);
-    setError('');
-    try {
-      const cred = await signInWithPopup(auth, appleProvider);
-      apiClient.post('/api/users/log-login').catch(() => {});
-
-      const userSnap = await getDoc(doc(db, 'users', cred.user.uid));
-      const data = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
-
-      setSessionCookie();
-      if (!data) {
-        // Brand-new Apple identity, no matching Firestore doc — same
-        // "genuinely new account" path Google sign-in uses.
-        router.push('/complete-profile');
-        return;
-      }
-      await redirectAfterAuth(data);
-    } catch (err) {
-      const e = err as AuthError;
-      if (e.code === 'auth/account-exists-with-different-credential') {
-        // Same account-linking recipe as Google — link onto the existing
-        // password-based account instead of creating a second uid.
-        const pendingCredential = OAuthProvider.credentialFromError(e);
-        const email = (e.customData as { email?: string } | undefined)?.email;
-        if (pendingCredential && email) {
-          setLinkingPrompt({ email, pendingCredential });
-        } else {
-          setError(t('loginError'));
-        }
-      } else if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') {
-        // User closed the popup — not an error worth surfacing.
+      } else if (e.code === 'auth/popup-blocked') {
+        // Can happen when the check above took long enough for the browser
+        // to stop treating this as a direct click. A second click is fast
+        // (the token is cached by now), so it goes through.
+        setError(
+          lang === 'he'
+            ? 'הדפדפן חסם את חלון ההתחברות. לחץ/י שוב על הכפתור, או אפשר/י חלונות קופצים לאתר זה.'
+            : 'The browser blocked the sign-in window. Click the button again, or allow pop-ups for this site.'
+        );
       } else {
         setError(t('loginError'));
       }
     } finally {
-      setAppleSubmitting(false);
+      if (!reloading) setInFlight(false);
     }
   };
+  const handleGoogleSignIn = () => handlePopupSignIn('google');
+  const handleAppleSignIn = () => handlePopupSignIn('apple');
 
   const handleLinkSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -474,11 +483,17 @@ export default function LoginPage() {
     setLinkingSubmitting(true);
     setLinkingError('');
     try {
-      const cred = await signInWithEmailAndPassword(auth, linkingPrompt.email, linkingPassword);
-      await linkWithCredential(cred.user, linkingPrompt.pendingCredential);
+      // Bounded like the other flows, but never auto-reloaded: a reload would
+      // throw away the pending Google/Apple credential being linked.
+      const cred = await withTimeout(
+        signInWithEmailAndPassword(auth, linkingPrompt.email, linkingPassword),
+        STEP_TIMEOUT_MS,
+        'signInWithEmailAndPassword'
+      );
+      await withTimeout(linkWithCredential(cred.user, linkingPrompt.pendingCredential), STEP_TIMEOUT_MS, 'linkWithCredential');
       apiClient.post('/api/users/log-login').catch(() => {});
 
-      const userSnap = await getDoc(doc(db, 'users', cred.user.uid));
+      const userSnap = await withTimeout(getDoc(doc(db, 'users', cred.user.uid)), STEP_TIMEOUT_MS, 'getDoc(users)');
       const data = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
       if (!data) {
         // Shouldn't happen (this uid already had a password-based account by
@@ -491,7 +506,9 @@ export default function LoginPage() {
       await redirectAfterAuth(data);
     } catch (err) {
       const code = (err as AuthError)?.code;
-      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+      if (isHang(err)) {
+        setLinkingError(connectionMessage());
+      } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
         setLinkingError(lang === 'he' ? 'דוא"ל או סיסמה שגויים.' : 'Incorrect email or password.');
       } else {
         setLinkingError(t('loginError'));
