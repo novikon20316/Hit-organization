@@ -11,6 +11,13 @@ import { getClient } from './smsService.js';
 // message must use an approved WhatsApp template instead of freeform body
 // text, or Twilio will reject them.
 
+/** False until a WhatsApp sender is set up (TWILIO_WHATSAPP_FROM_NUMBER).
+ *  notify.ts then records WhatsApp as skipped for everyone instead of
+ *  trying and failing — the channel turns on by itself once the variable is set. */
+export function isWhatsappConfigured(): boolean {
+  return !!process.env.TWILIO_WHATSAPP_FROM_NUMBER;
+}
+
 export async function sendWhatsapp(toE164: string, body: string): Promise<void> {
   const from = process.env.TWILIO_WHATSAPP_FROM_NUMBER;
   if (!from) throw new Error('TWILIO_WHATSAPP_FROM_NUMBER is not configured.');

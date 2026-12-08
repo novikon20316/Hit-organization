@@ -4,7 +4,7 @@ import { db } from '../config/firebase.js';
 import { getPrivateContact, writePrivateContact } from './privateContact.js';
 import { sendNotificationEmail } from './emailService.js';
 import { toE164IL, sendSms } from './smsService.js';
-import { sendWhatsapp } from './whatsappService.js';
+import { sendWhatsapp, isWhatsappConfigured } from './whatsappService.js';
 import type { NotificationType } from './emailTemplates.js';
 import { targetScreenFor, type NotificationTaskKind } from './notificationTargets.js';
 import { resolveNotificationLinks } from './notificationLinks.js';
@@ -322,7 +322,9 @@ export async function notifyUser(params: NotifyParams): Promise<void> {
   // ─── WhatsApp (Twilio) ──────────────────────────────────────────────────
   if (optedOut('whatsapp')) {
     statuses.whatsappDelivery = 'opted_out';
-  } else if (!wantWhatsapp || !phoneRaw) {
+  } else if (!wantWhatsapp || !phoneRaw || !isWhatsappConfigured()) {
+    // No sender configured yet = channel inactive: skipped for everyone,
+    // not a per-user failure (see whatsappService.ts isWhatsappConfigured).
     statuses.whatsappDelivery = 'skipped';
   } else {
     const e164 = toE164IL(phoneRaw);
