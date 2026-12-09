@@ -5,14 +5,16 @@
 // Server rules (server/src/services/profileFields.ts): phone and (students)
 // gender the user may set/change; Hebrew/English name only while missing;
 // student ID/faculty/major/degree/year are admin-only and only listed here.
-// Saves through PUT /api/users/me/profile-fields (uid from the token).
+// Saves through PUT /api/users/me/profile-fields (uid from the token) —
+// except the phone: a new number is saved only after the user confirms it,
+// gets a 5-digit SMS code and types it (POST /api/users/me/phone/*).
 //
 // useMyProfileFields() keeps one shared copy per signed-in user (module
 // store), so every screen's TopBar can show the badge/banner without each
 // refetching.
 
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { Modal, View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { Modal, View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { apiClient } from '@/src/api/apiClient';
 import { auth } from '@/src/firebase/firebase';
 import { ap, palette } from '@/constants/theme';
@@ -109,9 +111,20 @@ export function MyDetailsModal({ visible, onClose, lang, isRtl, displayName }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  // Phone confirmation: once the user says "yes, that's my number", a code
+  // is sent and they type it here (phoneCodeFor = the number it was sent to).
+  const [phoneCodeFor, setPhoneCodeFor] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
+  const [phoneSaved, setPhoneSaved] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
+    setPhoneCodeFor(null);
+    setCode('');
+    setPhoneError('');
+    setPhoneSaved(false);
     let cancelled = false;
     setLoadError('');
     setError('');
@@ -148,21 +161,85 @@ export function MyDetailsModal({ visible, onClose, lang, isRtl, displayName }: {
     });
   }
   const hasChanges = Object.keys(changes).length > 0;
+  // The phone never goes through the plain save — it needs the SMS code.
+  const { phoneNumber: newPhone, ...otherChanges } = changes;
+
+  const publish = (data: MyProfileFieldsResponse) => {
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      current = { uid, data };
+      emit();
+    }
+  };
+
+  const sendCode = async (phone: string) => {
+    setPhoneBusy(true);
+    setPhoneError('');
+    try {
+      await apiClient.post('/api/users/me/phone/request-code', { phoneNumber: phone });
+      setCode('');
+      setPhoneCodeFor(phone);
+    } catch (err: any) {
+      setPhoneError(err?.response?.data?.message || (he ? 'שליחת הקוד נכשלה' : 'Failed to send the code'));
+    } finally {
+      setPhoneBusy(false);
+    }
+  };
+
+  /** "Are you sure your number is …?" — Yes sends the code. */
+  const askPhone = (phone: string) => {
+    setPhoneSaved(false);
+    setPhoneError('');
+    Alert.alert(
+      he ? 'אימות מספר טלפון' : 'Confirm your phone number',
+      he
+        ? `האם את/ה בטוח/ה שמספר הטלפון שלך הוא ${phone}?\nהמערכת תשלח אליך SMS עם קוד אימות בן 5 ספרות.`
+        : `Are you sure your phone number is ${phone}?\nThe system will send you an SMS with a 5-digit confirmation code.`,
+      [
+        { text: he ? 'לא, ביטול' : 'No, cancel', style: 'cancel', onPress: () => cancelPhone() },
+        { text: he ? 'כן, שלחו קוד' : 'Yes, send a code', onPress: () => { void sendCode(phone); } },
+      ],
+    );
+  };
+
+  const confirmCode = async () => {
+    if (!phoneCodeFor) return;
+    setPhoneBusy(true);
+    setPhoneError('');
+    try {
+      const res = await apiClient.post<MyProfileFieldsResponse>('/api/users/me/phone/verify', { phoneNumber: phoneCodeFor, code: code.trim() });
+      setState(res.data);
+      setForm((f) => ({ ...(f ?? { displayNameHe: '', displayNameEn: '', gender: '' as const }), ...res.data.values, gender: res.data.values.gender ?? '' }));
+      setPhoneCodeFor(null);
+      setPhoneSaved(true);
+      publish(res.data);
+    } catch (err: any) {
+      setPhoneError(err?.response?.data?.message || (he ? 'האימות נכשל' : 'Confirmation failed'));
+    } finally {
+      setPhoneBusy(false);
+    }
+  };
+
+  const cancelPhone = () => {
+    setPhoneCodeFor(null);
+    setPhoneError('');
+    // The unconfirmed number is not kept in the field.
+    setForm((f) => (f && state ? { ...f, phoneNumber: state.values.phoneNumber ?? '' } : f));
+  };
 
   const save = async () => {
     setSaving(true);
     setError('');
     setSaved(false);
     try {
-      const res = await apiClient.put<MyProfileFieldsResponse>('/api/users/me/profile-fields', changes);
-      setState(res.data);
-      setForm({ ...res.data.values, gender: res.data.values.gender ?? '' });
-      setSaved(true);
-      const uid = auth.currentUser?.uid;
-      if (uid) {
-        current = { uid, data: res.data };
-        emit();
+      if (Object.keys(otherChanges).length > 0) {
+        const res = await apiClient.put<MyProfileFieldsResponse>('/api/users/me/profile-fields', otherChanges);
+        setState(res.data);
+        setForm({ ...res.data.values, gender: res.data.values.gender ?? '', phoneNumber: newPhone ?? res.data.values.phoneNumber });
+        setSaved(true);
+        publish(res.data);
       }
+      if (newPhone) askPhone(newPhone);
     } catch (err: any) {
       setError(err?.response?.data?.message || (he ? 'השמירה נכשלה' : 'Failed to save'));
     } finally {
@@ -220,8 +297,49 @@ export function MyDetailsModal({ visible, onClose, lang, isRtl, displayName }: {
                 )}
                 <View>
                   {label('phoneNumber')}
-                  <TextInput accessibilityLabel={profileFieldLabel('phoneNumber', lang)} value={form.phoneNumber} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" placeholder="050-1234567" onChangeText={(v) => setForm({ ...form, phoneNumber: v })} style={inputStyle('phoneNumber', true, 'ltr')} />
+                  <TextInput accessibilityLabel={profileFieldLabel('phoneNumber', lang)} value={form.phoneNumber} editable={!phoneCodeFor} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" placeholder="050-1234567" onChangeText={(v) => setForm({ ...form, phoneNumber: v })} style={inputStyle('phoneNumber', !phoneCodeFor, 'ltr')} />
+                  <Text style={{ marginTop: 4, fontSize: 12, color: ap.onSurfaceVariant, textAlign: align }}>{he ? 'מספר חדש נשמר רק לאחר אישור קוד שיישלח אליו ב-SMS.' : 'A new number is saved only after confirming a code sent to it by SMS.'}</Text>
                 </View>
+                {state.values.phoneVerified === false && !!state.values.phoneNumber && !phoneCodeFor && (
+                  <View style={{ marginTop: -6, padding: 10, borderRadius: 8, backgroundColor: palette.warningBg, gap: 6 }}>
+                    <Text style={{ fontSize: 12, color: '#92400E', textAlign: align }}>{he ? 'מספר הטלפון הוזן על ידי מנהל המערכת ועדיין לא אומת.' : 'Your phone number was entered by the system administrator and is not confirmed yet.'}</Text>
+                    <Pressable accessibilityRole="button" onPress={() => askPhone(state.values.phoneNumber)} disabled={phoneBusy} style={{ alignSelf: isRtl ? 'flex-end' : 'flex-start', borderWidth: 1, borderColor: '#92400E', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400E' }}>{he ? 'אימות ב-SMS' : 'Confirm by SMS'}</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {!!phoneCodeFor && (
+                  <View accessibilityLabel={he ? 'אימות מספר טלפון' : 'Phone confirmation'} style={{ marginTop: -6, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: ap.primary, gap: 8 }}>
+                    <Text style={{ fontSize: 14, color: ap.onSurface, textAlign: align }}>
+                      {he ? `שלחנו קוד בן 5 ספרות ל-${phoneCodeFor}. יש להקליד אותו כאן:` : `We sent a 5-digit code to ${phoneCodeFor}. Type it here:`}
+                    </Text>
+                    <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 8, alignItems: 'center' }}>
+                      <TextInput
+                        accessibilityLabel={he ? 'קוד אימות' : 'Confirmation code'}
+                        value={code}
+                        onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 5))}
+                        keyboardType="number-pad"
+                        textContentType="oneTimeCode"
+                        autoComplete="sms-otp"
+                        maxLength={5}
+                        style={{ width: 110, borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingVertical: 8, fontSize: 18, letterSpacing: 4, textAlign: 'center', color: ap.onSurface, backgroundColor: '#fff' }}
+                      />
+                      <Pressable accessibilityRole="button" onPress={confirmCode} disabled={phoneBusy || code.length !== 5} style={{ backgroundColor: ap.primary, borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10, opacity: phoneBusy || code.length !== 5 ? 0.5 : 1 }}>
+                        <Text style={{ color: ap.onPrimary, fontWeight: '700' }}>{phoneBusy ? (he ? 'בודק…' : 'Checking…') : he ? 'אישור' : 'Confirm'}</Text>
+                      </Pressable>
+                    </View>
+                    <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 16 }}>
+                      <Pressable accessibilityRole="button" onPress={() => sendCode(phoneCodeFor)} disabled={phoneBusy}>
+                        <Text style={{ fontSize: 12, color: ap.primary, textDecorationLine: 'underline' }}>{he ? 'שליחת קוד חדש' : 'Send a new code'}</Text>
+                      </Pressable>
+                      <Pressable accessibilityRole="button" onPress={cancelPhone} disabled={phoneBusy}>
+                        <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, textDecorationLine: 'underline' }}>{he ? 'ביטול' : 'Cancel'}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+                {!!phoneError && <Text accessibilityRole="alert" style={{ color: ap.error, textAlign: align }}>{phoneError}</Text>}
+                {phoneSaved && <Text style={{ color: palette.success ?? '#15803D', textAlign: align }}>{he ? 'מספר הטלפון אומת ונשמר' : 'Your phone number was confirmed and saved'}</Text>}
                 {editable.has('gender') && (
                   <View>
                     {label('gender')}
@@ -254,7 +372,7 @@ export function MyDetailsModal({ visible, onClose, lang, isRtl, displayName }: {
             {visible && <EmailsSection lang={lang} isRtl={isRtl} />}
 
             <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 10, marginTop: 6 }}>
-              <Pressable accessibilityRole="button" onPress={save} disabled={!hasChanges || saving} style={{ flex: 1, backgroundColor: ap.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', opacity: !hasChanges || saving ? 0.5 : 1 }}>
+              <Pressable accessibilityRole="button" onPress={save} disabled={!hasChanges || saving || !!phoneCodeFor} style={{ flex: 1, backgroundColor: ap.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', opacity: !hasChanges || saving || !!phoneCodeFor ? 0.5 : 1 }}>
                 <Text style={{ color: ap.onPrimary, fontWeight: '700' }}>{saving ? (he ? 'שומר…' : 'Saving…') : he ? 'שמירה' : 'Save'}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={onClose} style={{ flex: 1, borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 10, paddingVertical: 12, alignItems: 'center' }}>

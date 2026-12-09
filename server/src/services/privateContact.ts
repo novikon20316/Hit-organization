@@ -19,6 +19,10 @@ import { db } from '../config/firebase.js';
 export interface PrivateContact {
   phoneNumber: string | null;
   expoPushToken: string | null;
+  /** true = confirmed by SMS code (services/phoneVerification.ts); false =
+   *  set by system_admin, not confirmed yet. Absent on numbers saved before
+   *  confirmation existed — treated as confirmed. */
+  phoneVerified?: boolean | null;
 }
 
 function contactRef(uid: string) {
@@ -29,6 +33,7 @@ function pick(privateData: FirebaseFirestore.DocumentData | undefined, legacy: F
   return {
     phoneNumber: privateData?.phoneNumber ?? legacy?.phoneNumber ?? null,
     expoPushToken: privateData?.expoPushToken ?? legacy?.expoPushToken ?? null,
+    phoneVerified: typeof privateData?.phoneVerified === 'boolean' ? privateData.phoneVerified : null,
   };
 }
 

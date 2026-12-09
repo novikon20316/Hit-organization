@@ -11,6 +11,9 @@ export interface ProfileFieldValues {
   displayNameEn: string;
   phoneNumber: string;
   gender: 'male' | 'female' | null;
+  /** false only for a number system_admin set that the user hasn't
+   *  confirmed by SMS yet. Absent on older payloads = confirmed. */
+  phoneVerified?: boolean;
 }
 
 export interface MyProfileFieldsResponse {

@@ -23,7 +23,7 @@ import {
 } from '../controllers/userController.js'
 import { verifyFileSignatures } from '../services/fileSignature.js';
 console.log("🔥 Loading user routes...");
-import { getMyProfileFields, updateMyProfileFields } from '../controllers/profileFieldsController.js';
+import { getMyProfileFields, updateMyProfileFields, requestMyPhoneCode, verifyMyPhoneCode } from '../controllers/profileFieldsController.js';
 import { getMyEmails, requestMyEmailCode, verifyMyEmailCode, removeMyEmail, setMyNotificationEmail } from '../controllers/userEmailsController.js';
 import { totpLimiter } from '../middleware/rateLimit.js';
 import { getMyNotificationPrefs, updateMyNotificationPrefs } from '../controllers/notificationPrefsController.js';
@@ -57,6 +57,9 @@ router.post('/me/gender', verifyToken, setMyGender)
 // The caller's own missing details (name, phone, gender) — uid from the token only.
 router.get('/me/profile-fields', verifyToken, getMyProfileFields)
 router.put('/me/profile-fields', verifyToken, updateMyProfileFields)
+// The user's own phone is saved only after the SMS code is confirmed.
+router.post('/me/phone/request-code', verifyToken, totpLimiter, requestMyPhoneCode)
+router.post('/me/phone/verify', verifyToken, totpLimiter, verifyMyPhoneCode)
 // The caller's extra emails + notification email (services/userEmails.ts).
 // Adding one needs a code emailed to that address; rate-limited like 2FA.
 router.get('/me/emails', verifyToken, getMyEmails)

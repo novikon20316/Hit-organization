@@ -2171,6 +2171,17 @@ export const apiClient = {
   async updateMyProfileFields(fields: Partial<ProfileFieldValues>) {
     return request<MyProfileFieldsResponse & { success: boolean }>('/api/users/me/profile-fields', { method: 'PUT', body: fields });
   },
+
+  /** The user's own phone is saved only after the SMS code is confirmed:
+   *  step 1 sends a 5-digit code to the number. */
+  async requestMyPhoneCode(phoneNumber: string) {
+    return request<{ success: boolean; phoneNumber: string }>('/api/users/me/phone/request-code', { method: 'POST', body: { phoneNumber } });
+  },
+
+  /** Step 2: the code is checked; the phone is saved only if it matches. */
+  async verifyMyPhoneCode(phoneNumber: string, code: string) {
+    return request<MyProfileFieldsResponse & { success: boolean }>('/api/users/me/phone/verify', { method: 'POST', body: { phoneNumber, code } });
+  },
   /** system_admin: every user's missing fields, keyed by uid (users with none are omitted). */
   async getAllMissingProfileFieldsAdmin() {
     return request<{ missing: Record<string, ProfileField[]> }>('/api/admin/users/missing-fields');

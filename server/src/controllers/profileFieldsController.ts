@@ -8,7 +8,12 @@
 //   GET  /api/admin/users/missing-fields       system_admin: { uid: missing[] } for everyone
 //   GET  /api/admin/users/:id/profile-fields   system_admin: one user's details (phone included)
 //   PUT  /api/admin/users/:id/profile-fields   system_admin: set them (audit-logged)
+//   POST /api/users/me/phone/request-code      send a 5-digit SMS code to a new phone
+//   POST /api/users/me/phone/verify            check it; the phone is saved only then
 //
+// A user's own phone is never saved by the PUT: it goes through the SMS
+// confirmation (services/phoneVerification.ts). system_admin's PUT saves it
+// directly, marked unconfirmed (phoneVerified: false).
 // The self endpoints act only on the uid from the verified ID token — no
 // uid is ever taken from the request. Phone is read and written only via
 // services/privateContact.ts (server-only users/{uid}/private/contact).
@@ -19,7 +24,8 @@ import { db } from '../config/firebase.js';
 import { L } from '../utils/localize.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { logAuditEvent } from '../services/auditLog.js';
-import { getPrivateContact, getPrivateContacts, writePrivateContact } from '../services/privateContact.js';
+import { getPrivateContact, getPrivateContacts, writePrivateContact, type PrivateContact } from '../services/privateContact.js';
+import { requestPhoneCode, verifyPhoneCode, PhoneVerifyError } from '../services/phoneVerification.js';
 import {
   missingProfileFields, isStudentUser, isPlaceholderName, effectiveName,
   validateName, validatePhone, validateGender, validateStudentId,
@@ -49,8 +55,11 @@ function selfEditableNow(data: FirebaseFirestore.DocumentData): SelfEditableFiel
   });
 }
 
-function profileValues(data: FirebaseFirestore.DocumentData, phoneNumber: string | null) {
+function profileValues(data: FirebaseFirestore.DocumentData, contact: PrivateContact) {
+  const phoneNumber = contact.phoneNumber;
   return {
+    // Only an admin-set number still waiting for the user's SMS confirmation is false.
+    phoneVerified: !phoneNumber || contact.phoneVerified !== false,
     displayNameHe: effectiveName(data, 'he'),
     displayNameEn: effectiveName(data, 'en'),
     phoneNumber: phoneNumber ?? '',
@@ -71,7 +80,7 @@ async function buildUpdates(
   before: FirebaseFirestore.DocumentData,
   allowed: Set<ProfileField>,
   uid: string,
-  opts: { allowClearPhone: boolean },
+  opts: { allowClearPhone: boolean; phoneNeedsSmsCode?: boolean },
 ): Promise<{ ok: true; updates: Updates } | { ok: false; status: number; en: string; he: string }> {
   const updates: Updates = { profile: {}, changed: [] };
   const known = new Set<string>([...SELF_EDITABLE_FIELDS, ...ADMIN_ONLY_FIELDS]);
@@ -129,6 +138,12 @@ async function buildUpdates(
     }
   }
 
+  if (body.phoneNumber !== undefined && opts.phoneNeedsSmsCode) {
+    return fail(400, {
+      en: 'A phone number is saved only after confirming the SMS code.',
+      he: 'מספר טלפון נשמר רק לאחר אישור הקוד שנשלח ב-SMS.',
+    });
+  }
   if (body.phoneNumber !== undefined) {
     if ((body.phoneNumber === null || body.phoneNumber === '') && opts.allowClearPhone) {
       updates.phone = null;
@@ -150,7 +165,8 @@ async function applyUpdates(uid: string, updates: Updates): Promise<void> {
     writes.push(db.collection('users').doc(uid).update({ ...updates.profile, updatedAt: new Date().toISOString() }));
   }
   if (updates.phone !== undefined) {
-    writes.push(Promise.resolve(writePrivateContact(uid, { phoneNumber: updates.phone })));
+    // Only system_admin gets here with a phone: saved, not confirmed by the user.
+    writes.push(Promise.resolve(writePrivateContact(uid, { phoneNumber: updates.phone, phoneVerified: updates.phone ? false : null })));
   }
   await Promise.all(writes);
 }
@@ -167,7 +183,7 @@ export const getMyProfileFields = async (req: AuthenticatedRequest, res: Respons
     const contact = await getPrivateContact(uid, data);
     const missing = missingProfileFields(data, !!contact.phoneNumber);
     return res.status(200).json({
-      values: profileValues(data, contact.phoneNumber),
+      values: profileValues(data, contact),
       missing,
       editable: selfEditableNow(data),
       isStudent: isStudentUser(data),
@@ -187,7 +203,7 @@ export const updateMyProfileFields = async (req: AuthenticatedRequest, res: Resp
     const snap = await db.collection('users').doc(uid).get();
     const before = snap.data();
     if (!before) return res.status(404).json({ message: L(req, 'User not found.', 'המשתמש לא נמצא.') });
-    const result = await buildUpdates(body, before, new Set(selfEditableNow(before)), uid, { allowClearPhone: false });
+    const result = await buildUpdates(body, before, new Set(selfEditableNow(before)), uid, { allowClearPhone: false, phoneNeedsSmsCode: true });
     if (!result.ok) return res.status(result.status).json({ message: L(req, result.en, result.he) });
     await applyUpdates(uid, result.updates);
     if (result.updates.changed.length > 0) {
@@ -205,7 +221,7 @@ export const updateMyProfileFields = async (req: AuthenticatedRequest, res: Resp
     const contact = await getPrivateContact(uid, afterSnap.data());
     return res.status(200).json({
       success: true,
-      values: profileValues(afterSnap.data() ?? {}, contact.phoneNumber),
+      values: profileValues(afterSnap.data() ?? {}, contact),
       missing: missingProfileFields(afterSnap.data(), !!contact.phoneNumber),
       editable: selfEditableNow(afterSnap.data() ?? {}),
     });
@@ -213,6 +229,48 @@ export const updateMyProfileFields = async (req: AuthenticatedRequest, res: Resp
     console.error('updateMyProfileFields error:', error);
     return res.status(500).json({ message: L(req, 'Failed to save your details.', 'שמירת הפרטים נכשלה.') });
   }
+};
+
+// ─── Phone confirmation by SMS (self) ───────────────────────────────────────
+
+function phoneFail(req: AuthenticatedRequest, res: Response, e: unknown, where: string) {
+  if (e instanceof PhoneVerifyError) return res.status(e.status).json({ message: L(req, e.en, e.he) });
+  console.error(`${where} error:`, e);
+  return res.status(500).json({ message: L(req, 'Something went wrong. Try again.', 'משהו השתבש. יש לנסות שוב.') });
+}
+
+export const requestMyPhoneCode = async (req: AuthenticatedRequest, res: Response) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ message: L(req, 'Unauthorized.', 'אין הרשאה.') });
+  try {
+    const { phone } = await requestPhoneCode(uid, req.body?.phoneNumber);
+    return res.status(200).json({ success: true, phoneNumber: phone });
+  } catch (e) { return phoneFail(req, res, e, 'requestMyPhoneCode'); }
+};
+
+export const verifyMyPhoneCode = async (req: AuthenticatedRequest, res: Response) => {
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ message: L(req, 'Unauthorized.', 'אין הרשאה.') });
+  try {
+    await verifyPhoneCode(uid, req.body?.phoneNumber, req.body?.code);
+    await logAuditEvent({
+      userId: uid,
+      userRole: req.user!.role,
+      action: 'profile_details_updated',
+      entityType: 'user',
+      entityId: uid,
+      newValue: { fields: ['phoneNumber'], by: 'self', confirmedBySms: true },
+      userDisplayName: req.user?.displayName,
+    });
+    const afterSnap = await db.collection('users').doc(uid).get();
+    const contact = await getPrivateContact(uid, afterSnap.data());
+    return res.status(200).json({
+      success: true,
+      values: profileValues(afterSnap.data() ?? {}, contact),
+      missing: missingProfileFields(afterSnap.data(), !!contact.phoneNumber),
+      editable: selfEditableNow(afterSnap.data() ?? {}),
+    });
+  } catch (e) { return phoneFail(req, res, e, 'verifyMyPhoneCode'); }
 };
 
 // ─── system_admin ───────────────────────────────────────────────────────────
@@ -246,7 +304,7 @@ export const getUserProfileFieldsAdmin = async (req: AuthenticatedRequest, res: 
     if (!data) return res.status(404).json({ message: L(req, 'User not found.', 'המשתמש לא נמצא.') });
     const contact = await getPrivateContact(id, data);
     return res.status(200).json({
-      values: { ...profileValues(data, contact.phoneNumber), studentId: typeof data.studentId === 'string' ? data.studentId : '' },
+      values: { ...profileValues(data, contact), studentId: typeof data.studentId === 'string' ? data.studentId : '' },
       missing: missingProfileFields(data, !!contact.phoneNumber),
       isStudent: isStudentUser(data),
     });
