@@ -356,14 +356,23 @@ function validateFinalGradeComponents(input: any): { ok: true; value?: WorkflowM
   return { ok: true, value };
 }
 
-function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
-  if (!Array.isArray(input) || input.length === 0) return null;
+/** Why validateMilestones refused, in both languages — filled when the
+ *  caller passes one, so the editor can name the milestone and field. */
+type MilestoneProblem = { he: string; en: string };
+
+function validateMilestones(input: any, why?: MilestoneProblem): WorkflowMilestoneSpec[] | null {
+  const bad = (he: string, en: string): null => {
+    if (why) { why.he = he; why.en = en; }
+    return null;
+  };
+  if (!Array.isArray(input) || input.length === 0) return bad(`התבנית חייבת לכלול לפחות אבן דרך אחת`, `The template needs at least one milestone`);
   const cleaned: WorkflowMilestoneSpec[] = [];
-  for (const m of input) {
-    if (!m || typeof m.type !== 'string' || !m.type.trim()) return null;
-    if (typeof m.nameHe !== 'string' || typeof m.nameEn !== 'string') return null;
+  for (const [i, m] of (input as any[]).entries()) {
+    const n = `"${(m && (m.nameHe || m.nameEn)) || `#${i + 1}`}"`;
+    if (!m || typeof m.type !== 'string' || !m.type.trim()) return bad(`באבן דרך מספר ${i + 1} חסר מזהה סוג (type)`, `Milestone #${i + 1} has no type`);
+    if (typeof m.nameHe !== 'string' || typeof m.nameEn !== 'string') return bad(`באבן הדרך ${n} חסר שם בעברית או באנגלית`, `Milestone ${n} is missing its Hebrew or English name`);
     const order = Number(m.order);
-    if (!Number.isFinite(order)) return null;
+    if (!Number.isFinite(order)) return bad(`לאבן הדרך ${n} אין מספר סידורי תקין`, `Milestone ${n} has no valid order number`);
 
     // 'fixed' means the milestone uses one absolute calendar date for every
     // student under this template instead of an offset from enrollment —
@@ -372,11 +381,11 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
     let dueDaysFromStart = 0;
     let fixedDate = '';
     if (dateMode === 'fixed') {
-      if (typeof m.fixedDate !== 'string' || isNaN(new Date(m.fixedDate).getTime())) return null;
+      if (typeof m.fixedDate !== 'string' || isNaN(new Date(m.fixedDate).getTime())) return bad(`באבן הדרך ${n} נבחר "תאריך קבוע" אבל לא נבחר תאריך תקין`, `Milestone ${n} uses a fixed date but no valid date was chosen`);
       fixedDate = m.fixedDate;
     } else {
       dueDaysFromStart = Number(m.dueDaysFromStart);
-      if (!Number.isFinite(dueDaysFromStart) || dueDaysFromStart < 0) return null;
+      if (!Number.isFinite(dueDaysFromStart) || dueDaysFromStart < 0) return bad(`באבן הדרך ${n} מספר הימים מתחילת הפרויקט ריק או שלילי`, `Milestone ${n} has an empty or negative number of days from start`);
     }
 
     // Ties this milestone's due date to another milestone in the same
@@ -386,22 +395,22 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
     const syncDueDateWith = typeof m.syncDueDateWith === 'string' && m.syncDueDateWith.trim() ? m.syncDueDateWith.trim() : undefined;
 
     const gradingComponents = validateGradingComponents(m.gradingComponents);
-    if (gradingComponents === null) return null;
+    if (gradingComponents === null) return bad(`באבן הדרך ${n} יש קריטריון ציון לא תקין — לכל קריטריון צריך שם בעברית ובאנגלית, ציון מקסימלי גדול מ-0 ומשקל 0 ומעלה`, `Milestone ${n} has an invalid grading criterion — each needs Hebrew and English labels, a max score above 0 and a weight of 0 or more`);
 
     const routing = validateOptionalRouting(m.routing);
-    if (!routing.ok) return null;
+    if (!routing.ok) return bad(`שרשרת האישורים של אבן הדרך ${n} לא תקינה — לכל שלב צריך תפקיד ופעולה, ו"החזרה אל" חייבת להצביע על הסטודנט או על שלב קיים`, `Milestone ${n} has an invalid approval chain — every stage needs a role and action, and its reject target must be the student or an existing stage`);
 
     // Meaningful for any milestone type — 'none' (or omitted) keeps today's
     // student-submission-only behavior.
     const staffRecordMode: 'none' | 'upload_or_form' = m.staffRecordMode === 'upload_or_form' ? 'upload_or_form' : 'none';
     const staffFormFields = validateFormFields(m.staffFormFields);
-    if (staffFormFields === null) return null;
+    if (staffFormFields === null) return bad(`בטופס הצוות של אבן הדרך ${n} יש שדה לא תקין — לכל שדה צריך מזהה ותוויות, ושדה טבלה צריך לפחות עמודה אחת`, `Milestone ${n} has an invalid staff form field — each needs a key and labels, and a table needs at least one column`);
 
     // Non-scored examiner Q&A form (see workflowTemplates.ts's
     // examinerFormFields) — same validator as staffFormFields, just a
     // different slot on the spec. Only meaningful alongside requiresExaminers.
     const examinerFormFields = validateFormFields(m.examinerFormFields);
-    if (examinerFormFields === null) return null;
+    if (examinerFormFields === null) return bad(`בטופס הבוחנים של אבן הדרך ${n} יש שדה לא תקין — לכל שדה צריך מזהה ותוויות, ושדה טבלה צריך לפחות עמודה אחת`, `Milestone ${n} has an invalid examiner form field — each needs a key and labels, and a table needs at least one column`);
 
     // How many examiner slots this milestone needs, and whether it has no
     // supervisor stage at all — both previously dropped by this function
@@ -412,14 +421,14 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
     let examinerCount: number | undefined;
     if (m.examinerCount !== undefined) {
       examinerCount = Number(m.examinerCount);
-      if (!Number.isFinite(examinerCount) || examinerCount < 1) return null;
+      if (!Number.isFinite(examinerCount) || examinerCount < 1) return bad(`באבן הדרך ${n} מספר הבוחנים חייב להיות 1 ומעלה`, `Milestone ${n} needs at least 1 examiner`);
     }
     const examinerOnlyGrading = !!m.examinerOnlyGrading;
 
     // Only meaningful for the 'defense' milestone type — omitted keeps
     // today's single shared gradingComponents/hardcoded-criteria rubric.
     const finalGradeComponents = validateFinalGradeComponents(m.finalGradeComponents);
-    if (!finalGradeComponents.ok) return null;
+    if (!finalGradeComponents.ok) return bad(`מחוון הציון הסופי של אבן הדרך ${n} לא תקין — משקלי שלושת החלקים חייבים להסתכם ב-100, ולכל קריטריון צריך שם, ציון מקסימלי ומשקל`, `Milestone ${n} has an invalid final-grade rubric — the three parts must weigh 100 in total, and every criterion needs labels, a max score and a weight`);
 
     // How much this milestone counts toward the project's OVERALL final
     // grade — validated per-milestone here (range only); the sum-to-100
@@ -428,7 +437,7 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
     let percentOfFinalGrade: number | undefined;
     if (m.percentOfFinalGrade !== undefined) {
       percentOfFinalGrade = Number(m.percentOfFinalGrade);
-      if (!Number.isFinite(percentOfFinalGrade) || percentOfFinalGrade < 0 || percentOfFinalGrade > 100) return null;
+      if (!Number.isFinite(percentOfFinalGrade) || percentOfFinalGrade < 0 || percentOfFinalGrade > 100) return bad(`באבן הדרך ${n} האחוז מהציון הסופי חייב להיות בין 0 ל-100`, `Milestone ${n} must count for 0–100% of the final grade`);
     }
 
     // What the student must attach to submit this milestone — defaults to
@@ -481,9 +490,9 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
     const opinionForm = m.examinerOpinionForm;
     if (opinionForm && typeof opinionForm === 'object' && Array.isArray(opinionForm.conclusions) && Array.isArray(opinionForm.confidentialityOptions)) {
       const headerFields = validateFormFields(opinionForm.headerFields);
-      if (headerFields === null) return null;
+      if (headerFields === null) return bad(`בטופס חוות הדעת של אבן הדרך ${n} יש שדה כותרת לא תקין`, `Milestone ${n} has an invalid opinion-form header field`);
       const formSignoffRoles = validateFormSignoffRoles(opinionForm.formSignoffRoles);
-      if (formSignoffRoles === null) return null;
+      if (formSignoffRoles === null) return bad(`בטופס חוות הדעת של אבן הדרך ${n} יש תפקיד חותם לא תקין או כפול`, `Milestone ${n} has an invalid or repeated opinion-form signer`);
       spec.examinerOpinionForm = {
         titleHe: String(opinionForm.titleHe ?? ''),
         titleEn: String(opinionForm.titleEn ?? ''),
@@ -510,7 +519,7 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
   // ProposeVersionModal.tsx's handleSubmit), but the API must not trust the
   // client alone. Epsilon tolerance since percentages may be non-integer.
   const totalPercent = cleaned.reduce((sum, m) => sum + (m.percentOfFinalGrade ?? 0), 0);
-  if (Math.abs(totalPercent - 100) > 0.01) return null;
+  if (Math.abs(totalPercent - 100) > 0.01) return bad(`סכום האחוזים מהציון הסופי של כל אבני הדרך הוא ${Math.round(totalPercent * 100) / 100} — הוא חייב להיות 100`, `The milestones' shares of the final grade add up to ${Math.round(totalPercent * 100) / 100} — they must add up to 100`);
 
   // syncDueDateWith must reference another milestone actually present in
   // this same template — never itself. (A reference that later becomes
@@ -519,7 +528,10 @@ function validateMilestones(input: any): WorkflowMilestoneSpec[] | null {
   // a proposal must never be SAVED with a reference that's already invalid.)
   const typesInTemplate = new Set(cleaned.map((m) => m.type));
   for (const m of cleaned) {
-    if (m.syncDueDateWith && (m.syncDueDateWith === m.type || !typesInTemplate.has(m.syncDueDateWith))) return null;
+    if (m.syncDueDateWith && (m.syncDueDateWith === m.type || !typesInTemplate.has(m.syncDueDateWith))) {
+      const n = `"${m.nameHe || m.nameEn || m.type}"`;
+      return bad(`אבן הדרך ${n} מסונכרנת לתאריך של אבן דרך שלא קיימת בתבנית (או לעצמה) — בחר/י אבן דרך אחרת או בטל/י את הסנכרון`, `Milestone ${n} syncs its date with a milestone that is not in the template (or with itself) — pick another or remove the sync`);
+    }
   }
 
   return cleaned;
@@ -623,9 +635,10 @@ export const createWorkflowTemplateProposal = async (req: AuthenticatedRequest, 
     return res.status(400).json({ message: L(req, 'applyMode must be "now" or "from_now_on".', 'applyMode חייב להיות "now" או "from_now_on".') });
   }
 
-  const milestones = validateMilestones(req.body.milestones);
+  const milestoneProblem: MilestoneProblem = { he: 'שגיאה לא ידועה', en: 'unknown problem' };
+  const milestones = validateMilestones(req.body.milestones, milestoneProblem);
   if (!milestones) {
-    return res.status(400).json({ message: L(req, 'Invalid milestones — each needs type, nameHe, nameEn, order, and either dueDaysFromStart or (dateMode "fixed" + a valid fixedDate).', 'אבני דרך לא תקינות — לכל אבן דרך צריך type, nameHe, nameEn, order, וגם dueDaysFromStart או (dateMode "fixed" + fixedDate תקין).') });
+    return res.status(400).json({ message: L(req, `Invalid milestones — ${milestoneProblem.en}`, `אבני דרך לא תקינות — ${milestoneProblem.he}`) });
   }
 
   const defaultRouting = validateOptionalRouting(req.body.defaultRouting);
@@ -728,9 +741,10 @@ export const updateWorkflowTemplateProposalController = async (req: Authenticate
       return res.status(400).json({ message: L(req, 'applyMode must be "now" or "from_now_on".', 'applyMode חייב להיות "now" או "from_now_on".') });
     }
 
-    const milestones = validateMilestones(req.body.milestones);
+    const milestoneProblem: MilestoneProblem = { he: 'שגיאה לא ידועה', en: 'unknown problem' };
+    const milestones = validateMilestones(req.body.milestones, milestoneProblem);
     if (!milestones) {
-      return res.status(400).json({ message: L(req, 'Invalid milestones — each needs type, nameHe, nameEn, order, and either dueDaysFromStart or (dateMode "fixed" + a valid fixedDate).', 'אבני דרך לא תקינות — לכל אבן דרך צריך type, nameHe, nameEn, order, וגם dueDaysFromStart או (dateMode "fixed" + fixedDate תקין).') });
+      return res.status(400).json({ message: L(req, `Invalid milestones — ${milestoneProblem.en}`, `אבני דרך לא תקינות — ${milestoneProblem.he}`) });
     }
 
     const defaultRouting = validateOptionalRouting(req.body.defaultRouting);
