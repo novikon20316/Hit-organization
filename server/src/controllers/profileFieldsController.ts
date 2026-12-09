@@ -21,7 +21,7 @@ import { isValidDocId } from '../services/idValidation.js';
 import { logAuditEvent } from '../services/auditLog.js';
 import { getPrivateContact, getPrivateContacts, writePrivateContact } from '../services/privateContact.js';
 import {
-  missingProfileFields, isStudentUser, isPlaceholderName,
+  missingProfileFields, isStudentUser, isPlaceholderName, effectiveName,
   validateName, validatePhone, validateGender, validateStudentId,
   SELF_EDITABLE_FIELDS, ADMIN_ONLY_FIELDS,
   type FieldResult, type ProfileField, type SelfEditableField,
@@ -40,7 +40,10 @@ function maskPhone(phone: string | null): string | null {
  *  fill-only for the user themself; gender is a student field. */
 function selfEditableNow(data: FirebaseFirestore.DocumentData): SelfEditableField[] {
   return SELF_EDITABLE_FIELDS.filter((f) => {
-    if (f === 'displayNameHe' || f === 'displayNameEn') return isPlaceholderName(data[f]);
+    // Fill-only: a name the user already has — saved, or the sign-up name in
+    // that language — is changed only by system_admin.
+    if (f === 'displayNameHe') return !effectiveName(data, 'he');
+    if (f === 'displayNameEn') return !effectiveName(data, 'en');
     if (f === 'gender') return isStudentUser(data);
     return true;
   });
@@ -48,8 +51,8 @@ function selfEditableNow(data: FirebaseFirestore.DocumentData): SelfEditableFiel
 
 function profileValues(data: FirebaseFirestore.DocumentData, phoneNumber: string | null) {
   return {
-    displayNameHe: isPlaceholderName(data.displayNameHe) ? '' : data.displayNameHe,
-    displayNameEn: isPlaceholderName(data.displayNameEn) ? '' : data.displayNameEn,
+    displayNameHe: effectiveName(data, 'he'),
+    displayNameEn: effectiveName(data, 'en'),
     phoneNumber: phoneNumber ?? '',
     gender: data.gender === 'male' || data.gender === 'female' ? data.gender : null,
   };

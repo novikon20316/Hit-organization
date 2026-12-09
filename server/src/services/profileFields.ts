@@ -35,6 +35,26 @@ export function isPlaceholderName(v: unknown): boolean {
   return typeof v !== 'string' || PLACEHOLDER_NAMES.has(v.trim().toLowerCase());
 }
 
+const HEBREW_CHAR = /[\u0590-\u05FF]/;
+const LATIN_CHAR = /[A-Za-z]/;
+
+/** The user's name in one language: the saved Hebrew/English name, else the
+ *  name they signed up with (displayName) when it is written in that language
+ *  only — a student who signed up as "אהובה אורן" has a Hebrew name, one who
+ *  signed up as "Ahuva Oren" has an English name. '' when there is none. */
+export function effectiveName(data: FirebaseFirestore.DocumentData | undefined, lang: 'he' | 'en'): string {
+  const saved = lang === 'he' ? data?.displayNameHe : data?.displayNameEn;
+  if (!isPlaceholderName(saved)) return String(saved).trim();
+  const signup = data?.displayName;
+  if (isPlaceholderName(signup)) return '';
+  const name = String(signup).replace(/\s+/g, ' ').trim();
+  if (name.length < 2) return '';
+  const he = HEBREW_CHAR.test(name);
+  const en = LATIN_CHAR.test(name);
+  if (lang === 'he') return he && !en ? name : '';
+  return en && !he ? name : '';
+}
+
 // Roles that work across every faculty and so have facultyId 'all' (or none).
 const CROSS_FACULTY_ROLES = new Set(['system_admin', 'administrative_secretary']);
 
@@ -56,8 +76,9 @@ export function missingProfileFields(data: FirebaseFirestore.DocumentData | unde
   const student = roles.includes('student');
   const crossFaculty = roles.some((r) => CROSS_FACULTY_ROLES.has(r));
   const missing: ProfileField[] = [];
-  if (isPlaceholderName(data.displayNameHe)) missing.push('displayNameHe');
-  if (isPlaceholderName(data.displayNameEn)) missing.push('displayNameEn');
+  // The sign-up name counts for its own language (effectiveName).
+  if (!effectiveName(data, 'he')) missing.push('displayNameHe');
+  if (!effectiveName(data, 'en')) missing.push('displayNameEn');
   if (!hasPhone) missing.push('phoneNumber');
   if (student && data.gender !== 'male' && data.gender !== 'female') missing.push('gender');
   if (student && !(typeof data.studentId === 'string' && data.studentId.trim())) missing.push('studentId');
