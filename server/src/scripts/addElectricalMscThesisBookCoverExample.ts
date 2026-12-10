@@ -21,6 +21,7 @@
 // Usage (from server/):
 //   npx tsx src/scripts/addElectricalMscThesisBookCoverExample.ts          # dry run
 //   npx tsx src/scripts/addElectricalMscThesisBookCoverExample.ts --apply  # writes
+//   add --file <path> to read the example from another place
 
 import 'dotenv/config'; // for CLOUDINARY_* (config/firebase.ts doesn't load .env)
 import fs from 'fs';
@@ -45,7 +46,12 @@ const MAJOR = 'electrical_engineering';
 const PROCESS_TYPE = 'msc_thesis';
 
 const MILESTONE_NAME_HE = 'ספר תזה';
-const LOCAL_PATH = 'C:\\Users\\dorno\\Downloads\\דוגמא לדף פתיחה לספר התזה.docx';
+// --file <path> reads the example from somewhere else (the file is still
+// published under FILE_NAME).
+const FILE_ARG = process.argv.indexOf('--file');
+const LOCAL_PATH = FILE_ARG > 0 && process.argv[FILE_ARG + 1]
+  ? process.argv[FILE_ARG + 1]!
+  : 'C:\\Users\\dorno\\Downloads\\דוגמא לדף פתיחה לספר התזה.docx';
 const FILE_NAME = 'דוגמא לדף פתיחה לספר התזה.docx';
 const PUBLIC_ID = 'electrical-msc-thesis-book-cover-page-example.docx';
 
@@ -93,7 +99,8 @@ async function main() {
   if (target.studentFormTemplate && target.studentFormTemplate.mode !== 'cover_page') {
     throw new Error(`"${target.nameHe}" already has a fill-in form (${target.studentFormTemplate.fileName}) — not replacing it.`);
   }
-  if (!fs.existsSync(LOCAL_PATH)) throw new Error(`File not found: ${LOCAL_PATH}`);
+  if (!fs.existsSync(LOCAL_PATH)) throw new Error(`File not found: ${LOCAL_PATH} (pass --file <path> to read it from elsewhere)`);
+  console.log(`Example file: ${LOCAL_PATH}`);
   // Self-check: every label is on the example itself, and the example alone
   // (one page, placeholders still in) is refused.
   const buffer = fs.readFileSync(LOCAL_PATH);
