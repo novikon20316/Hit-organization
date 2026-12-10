@@ -21,6 +21,7 @@ import { FieldGuideOverlay } from '../guidance/FieldGuideOverlay';
 import { FieldGuideTarget } from '../guidance/FieldGuideTarget';
 import { SUBMIT_MILESTONE_FIELD_GUIDE, SUBMIT_MILESTONE_GUIDE_KEY } from '../../constants/studentFieldGuide';
 import { milestoneDisplayName } from '@/utils/milestoneLabel';
+import MilestoneFormDownload from '../MilestoneFormDownload';
 
 function submitGuideEntry(key: string) {
   return SUBMIT_MILESTONE_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -226,6 +227,8 @@ export default function SubmitMilestoneModal({
             <Text style={styles.modalClose}>✕</Text>
           </Pressable>
         </View>
+
+        {milestone.studentFormTemplate && <MilestoneFormDownload form={milestone.studentFormTemplate} lang={lang} />}
 
         {/* Files */}
         {showFileField && (

@@ -1074,6 +1074,9 @@ export interface Milestone {
    *  'file'/'both' — see server/src/services/workflowTemplates.ts's
    *  MilestoneFileType. Absent means unrestricted. */
   allowedFileTypes?: ('pdf' | 'word' | 'powerpoint' | 'image' | 'zip')[];
+  /** A blank form to download, fill in and submit here — see
+   *  server/src/services/workflowTemplates.ts's studentFormTemplate. */
+  studentFormTemplate?: { fileUrl: string; fileName: string; instructionsHe?: string; instructionsEn?: string };
   /** The student's own online form for this milestone (currently only
    *  data_science's research_proposal — see
    *  server/src/scripts/addResearchProposalStudentForm.ts). Absent means this

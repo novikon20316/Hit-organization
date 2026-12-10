@@ -8,6 +8,7 @@ import { useModalA11y } from '@/hooks/useModalA11y';
 import { MILESTONE_LABEL, type Milestone } from './types';
 import { milestoneDisplayName } from '@/lib/milestoneLabel';
 import { InfoTooltip } from '@/components/InfoTooltip';
+import { MilestoneFormDownload } from '@/components/MilestoneFormDownload';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { SUBMIT_MILESTONE_FIELD_GUIDE, SUBMIT_MILESTONE_GUIDE_KEY } from './fieldGuide';
 
@@ -219,6 +220,8 @@ export function SubmitMilestoneModal({ milestone, projectId, onClose, onSubmitte
             ✕
           </button>
         </div>
+
+        {milestone.studentFormTemplate && <MilestoneFormDownload form={milestone.studentFormTemplate} lang={lang} />}
 
         {showFile && (
           <div data-field-guide-id="files" className="mt-4">

@@ -360,7 +360,7 @@ function validateFinalGradeComponents(input: any): { ok: true; value?: WorkflowM
  *  caller passes one, so the editor can name the milestone and field. */
 type MilestoneProblem = { he: string; en: string };
 
-function validateMilestones(input: any, why?: MilestoneProblem): WorkflowMilestoneSpec[] | null {
+export function validateMilestones(input: any, why?: MilestoneProblem): WorkflowMilestoneSpec[] | null {
   const bad = (he: string, en: string): null => {
     if (why) { why.he = he; why.en = en; }
     return null;
@@ -490,6 +490,29 @@ function validateMilestones(input: any, why?: MilestoneProblem): WorkflowMilesto
     if (m.thesisExamFlow === true && spec.requiresExaminers) spec.thesisExamFlow = true;
     // Script-authored too (defenseScheduling.ts's coordinator-picks mode).
     if (m.coordinatorPicksDefenseDate === true && spec.type === 'defense') spec.coordinatorPicksDefenseDate = true;
+    // Script-authored too (addElectricalMscThesisForms.ts) — the blank form a
+    // student downloads, fills and submits. Only kept on a milestone that
+    // asks for a file, since the check reads the uploaded files.
+    const formTemplate = m.studentFormTemplate;
+    if (
+      requiresFile && formTemplate && typeof formTemplate === 'object'
+      && typeof formTemplate.fileUrl === 'string' && /^https:\/\//.test(formTemplate.fileUrl)
+      && typeof formTemplate.fileName === 'string' && formTemplate.fileName.trim()
+      && Array.isArray(formTemplate.requiredMarkers) && formTemplate.requiredMarkers.length > 0
+      && formTemplate.requiredMarkers.every((s: unknown) => typeof s === 'string' && s.trim())
+      && typeof formTemplate.skeletonText === 'string'
+    ) {
+      const minAddedWords = Number(formTemplate.minAddedWords);
+      spec.studentFormTemplate = {
+        fileUrl: formTemplate.fileUrl,
+        fileName: formTemplate.fileName.trim(),
+        instructionsHe: String(formTemplate.instructionsHe ?? ''),
+        instructionsEn: String(formTemplate.instructionsEn ?? ''),
+        requiredMarkers: formTemplate.requiredMarkers.map((s: string) => s.trim()),
+        skeletonText: formTemplate.skeletonText,
+        minAddedWords: Number.isFinite(minAddedWords) && minAddedWords > 0 ? Math.round(minAddedWords) : 1,
+      };
+    }
     // Script-authored (not editable in the template editor) — carried
     // through a save unchanged so re-saving doesn't drop the thesis
     // examiner form. Only the shape is checked.

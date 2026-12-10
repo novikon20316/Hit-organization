@@ -258,6 +258,9 @@ export interface Milestone {
    *  'file'/'both' — see server/src/services/workflowTemplates.ts's
    *  MilestoneFileType. Absent means unrestricted. */
   allowedFileTypes?: ('pdf' | 'word' | 'powerpoint' | 'image' | 'zip')[];
+  /** A blank form to download, fill in and submit here — see
+   *  server/src/services/workflowTemplates.ts's studentFormTemplate. */
+  studentFormTemplate?: { fileUrl: string; fileName: string; instructionsHe?: string; instructionsEn?: string };
   /** Permanent record of every committee stage this milestone ever passed
    *  through (see server/src/controllers/committeeReviewController.ts) —
    *  every member's vote+comment plus the chairman's final decision, one

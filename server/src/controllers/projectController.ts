@@ -1630,6 +1630,14 @@ export const submitStudentMilestone = async (req: AuthenticatedRequest, res: Res
       // than raw file buffers, so there's no real MIME type to check; the
       // URL's own extension (fileMatchesAllowedTypes' fallback) is all
       // that's available here.
+      // A milestone with a blank form to fill (see studentFormCheck.ts) is
+      // checked by reading the uploaded file itself, which only the
+      // multipart route (milestoneController.ts's submitMilestone) has.
+      if (hasFile && milestoneData.studentFormTemplate) {
+        const messageHe = 'את הטופס של אבן דרך זו יש להגיש דרך כפתור "הגשת אבן דרך".';
+        const messageEn = 'Submit this milestone\'s form through the "Submit milestone" button.';
+        return res.status(400).json({ message: L(req, messageEn, messageHe), messageHe, messageEn });
+      }
       if (hasFile) {
         const allowedFileTypes: MilestoneFileType[] | undefined = milestoneData.allowedFileTypes;
         const rejectedUrl = (fileUrls as string[]).find((url) => !fileMatchesAllowedTypes(allowedFileTypes, '', url.split('?')[0] ?? url));

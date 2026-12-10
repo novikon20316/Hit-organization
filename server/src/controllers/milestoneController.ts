@@ -20,6 +20,7 @@ import { onEnterCommitteeStage } from './committeeReviewController.js';
 import { onMilestoneNeedsParallelSignoffs } from '../services/parallelSignoffs.js';
 import { notifyUser } from '../services/notify.js';
 import { fixMulterFilenameEncoding } from '../utils/fileNameEncoding.js';
+import { checkStudentFormSubmission } from '../services/studentFormCheck.js';
 import { logProjectRecordEntry } from '../services/projectRecords.js';
 import { getUserRoles, matchedRole } from '../middleware/auth.js';
 import { L } from '../utils/localize.js';
@@ -210,6 +211,19 @@ export const submitMilestone = async (req: AuthenticatedRequest, res: Response) 
         messageHe,
         messageEn,
       });
+    }
+
+    // A milestone with a blank form to fill (see studentFormCheck.ts) only
+    // accepts that form, filled in — checked before touching Cloudinary,
+    // same reasoning as the file-type check above.
+    if (!isStructuredFormMilestone && milestoneData.studentFormTemplate) {
+      const refusal = await checkStudentFormSubmission(
+        milestoneData.studentFormTemplate,
+        files.map((f) => ({ buffer: f.buffer, mimetype: f.mimetype, originalname: fixMulterFilenameEncoding(f.originalname) })),
+      );
+      if (refusal) {
+        return res.status(400).json({ message: L(req, refusal.messageEn, refusal.messageHe), ...refusal });
+      }
     }
 
     // Sorted by the milestone's OWN order (from the template it was created

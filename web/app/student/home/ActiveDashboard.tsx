@@ -8,6 +8,7 @@ import { defenseModeIcon, defenseModeLabel, resolveDefenseMode, showsDefenseLink
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, downloadAuthenticatedFile } from '@/lib/apiClient';
 import { SubmitMilestoneModal } from './SubmitMilestoneModal';
+import { MilestoneFormDownload } from '@/components/MilestoneFormDownload';
 import { ResearchProposalFormModal } from './ResearchProposalFormModal';
 import { ProgressReportFormModal } from './ProgressReportFormModal';
 import { SeminarDetails } from './SeminarDetails';
@@ -302,6 +303,10 @@ export function ActiveDashboard({ project, milestones, progress, onChanged, tab 
                     <p className="mt-1 whitespace-pre-wrap rounded-student bg-danger-bg p-2 text-danger">{actionableNextMilestone.rejectionReason}</p>
                   )}
                 </div>
+              )}
+
+              {!isWaitingApproval && actionableNextMilestone?.studentFormTemplate && (
+                <MilestoneFormDownload form={actionableNextMilestone.studentFormTemplate} lang={lang} />
               )}
 
               {actionableNextMilestone?.type === 'defense' && (

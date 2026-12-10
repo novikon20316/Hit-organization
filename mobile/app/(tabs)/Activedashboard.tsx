@@ -16,6 +16,7 @@ import {
 } from '@/constants';
 import { apiClient } from '../../src/api/apiClient';
 import SubmitMilestoneModal from '../../components/modals/SubmitMilestoneModal';
+import MilestoneFormDownload from '../../components/MilestoneFormDownload';
 import ResearchProposalFormModal from '../../components/modals/ResearchProposalFormModal';
 import ProgressReportFormModal from '../../components/modals/ProgressReportFormModal';
 import { TabBadge } from '../../components/TabBadge';
@@ -481,6 +482,10 @@ export default function ActiveDashboard({
                 </View>
               </View>
               </FieldGuideTarget>
+            )}
+
+            {actionableNextMilestone?.studentFormTemplate && (
+              <MilestoneFormDownload form={actionableNextMilestone.studentFormTemplate} lang={lang} />
             )}
 
             {/* Quick Actions */}

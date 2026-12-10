@@ -617,6 +617,31 @@ export interface WorkflowMilestoneSpec {
    *  matching. Only meaningful on a 'defense' milestone. Omitted keeps the
    *  normal examiner date matching. */
   coordinatorPicksDefenseDate?: boolean;
+  /** A blank Word form the student downloads, fills in and submits on this
+   *  milestone (e.g. Electrical M.Sc. thesis "טופס הצעת מחקר"). Students see
+   *  the instructions and a download link on the milestone; the server
+   *  refuses a submission unless one of its files is this form, filled in —
+   *  see studentFormCheck.ts. Script-authored (addElectricalMscThesisForms.ts),
+   *  carried through an editor save by validateMilestones. Omitted: a
+   *  normal milestone. */
+  studentFormTemplate?: StudentFormTemplateSpec;
+}
+
+export interface StudentFormTemplateSpec {
+  /** Cloudinary URL of the blank form. */
+  fileUrl: string;
+  /** The name the download is saved under. */
+  fileName: string;
+  /** Shown to the student above the download link. */
+  instructionsHe: string;
+  instructionsEn: string;
+  /** The form's fixed headings/labels — a submission must contain most of
+   *  them (see MARKER_SHARE in studentFormCheck.ts) to count as this form. */
+  requiredMarkers: string[];
+  /** The blank form's own text, so words the student added can be counted. */
+  skeletonText: string;
+  /** How many words beyond the blank form count as "filled in". */
+  minAddedWords: number;
 }
 
 export interface ExaminerOpinionFormSpec {

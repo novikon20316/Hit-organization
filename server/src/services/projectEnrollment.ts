@@ -356,6 +356,9 @@ export async function enrollStudentInProject(
         // fileMatchesAllowedTypes. Omitted (like submissionRequirement above)
         // means unrestricted, same reasoning.
         ...(t.allowedFileTypes?.length ? { allowedFileTypes: t.allowedFileTypes } : {}),
+        // The blank form the student must fill and submit (see
+        // studentFormCheck.ts) — snapshotted like allowedFileTypes.
+        ...(t.studentFormTemplate ? { studentFormTemplate: t.studentFormTemplate } : {}),
         // Three-rubric final-grade config (defense milestones only) —
         // independent of the examiner/routing branch below, same reasoning
         // as gradingComponents. Omitted keeps today's single-rubric behavior.
