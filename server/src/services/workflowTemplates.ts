@@ -628,6 +628,17 @@ export interface WorkflowMilestoneSpec {
 }
 
 export interface StudentFormTemplateSpec {
+  /** 'filled_form' (default): the submission must BE this form, filled in —
+   *  checked by studentFormCheck.ts. 'example': a sample the submission must
+   *  follow (e.g. the thesis book's cover page) — shown with a download
+   *  link only, never checked; requiredMarkers/skeletonText are unused.
+   *  'cover_page': a sample FIRST PAGE of a longer submission (the thesis
+   *  book) — the book's first page must carry most requiredMarkers, none of
+   *  forbiddenText, and minAddedWords words must follow it. */
+  mode?: 'filled_form' | 'example' | 'cover_page';
+  /** 'cover_page' only: the example's placeholder details that must not be
+   *  left on the submitted cover (a run of 3+ X's is matched as "XXX..."). */
+  forbiddenText?: string[];
   /** Cloudinary URL of the blank form. */
   fileUrl: string;
   /** The name the download is saved under. */

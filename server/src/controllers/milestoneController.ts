@@ -216,7 +216,7 @@ export const submitMilestone = async (req: AuthenticatedRequest, res: Response) 
     // A milestone with a blank form to fill (see studentFormCheck.ts) only
     // accepts that form, filled in — checked before touching Cloudinary,
     // same reasoning as the file-type check above.
-    if (!isStructuredFormMilestone && milestoneData.studentFormTemplate) {
+    if (!isStructuredFormMilestone && milestoneData.studentFormTemplate && milestoneData.studentFormTemplate.mode !== 'example') {
       const refusal = await checkStudentFormSubmission(
         milestoneData.studentFormTemplate,
         files.map((f) => ({ buffer: f.buffer, mimetype: f.mimetype, originalname: fixMulterFilenameEncoding(f.originalname) })),

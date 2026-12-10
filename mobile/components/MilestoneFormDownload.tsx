@@ -9,6 +9,7 @@ import React from 'react';
 import { View, Text, Pressable, Linking } from 'react-native';
 
 export interface MilestoneFormTemplate {
+  mode?: 'filled_form' | 'example' | 'cover_page';
   fileUrl: string;
   fileName: string;
   instructionsHe?: string;
@@ -28,11 +29,11 @@ export default function MilestoneFormDownload({ form, lang }: { form: MilestoneF
       <Pressable
         onPress={() => { void Linking.openURL(form.fileUrl); }}
         accessibilityRole="link"
-        accessibilityLabel={lang === 'he' ? `הורדת הטופס ${form.fileName}` : `Download the form ${form.fileName}`}
+        accessibilityLabel={`${form.mode === 'example' || form.mode === 'cover_page' ? (lang === 'he' ? 'הורדת הדוגמה' : 'Download the example') : (lang === 'he' ? 'הורדת הטופס' : 'Download the form')} ${form.fileName}`}
         style={{ marginTop: 8 }}
       >
         <Text style={{ fontSize: 13, fontWeight: '600', color: '#1D4ED8', textDecorationLine: 'underline', textAlign: isRtl ? 'right' : 'left' }}>
-          ⬇️ {lang === 'he' ? 'הורדת הטופס' : 'Download the form'}: {form.fileName}
+          ⬇️ {form.mode === 'example' || form.mode === 'cover_page' ? (lang === 'he' ? 'הורדת הדוגמה' : 'Download the example') : (lang === 'he' ? 'הורדת הטופס' : 'Download the form')}: {form.fileName}
         </Text>
       </Pressable>
     </View>

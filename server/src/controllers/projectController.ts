@@ -1633,7 +1633,7 @@ export const submitStudentMilestone = async (req: AuthenticatedRequest, res: Res
       // A milestone with a blank form to fill (see studentFormCheck.ts) is
       // checked by reading the uploaded file itself, which only the
       // multipart route (milestoneController.ts's submitMilestone) has.
-      if (hasFile && milestoneData.studentFormTemplate) {
+      if (hasFile && milestoneData.studentFormTemplate && milestoneData.studentFormTemplate.mode !== 'example') {
         const messageHe = 'את הטופס של אבן דרך זו יש להגיש דרך כפתור "הגשת אבן דרך".';
         const messageEn = 'Submit this milestone\'s form through the "Submit milestone" button.';
         return res.status(400).json({ message: L(req, messageEn, messageHe), messageHe, messageEn });

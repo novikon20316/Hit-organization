@@ -8,6 +8,7 @@
 // server/src/services/studentFormCheck.ts.
 
 export interface MilestoneFormTemplate {
+  mode?: 'filled_form' | 'example' | 'cover_page';
   fileUrl: string;
   fileName: string;
   instructionsHe?: string;
@@ -26,7 +27,7 @@ export function MilestoneFormDownload({ form, lang }: { form: MilestoneFormTempl
         rel="noopener noreferrer"
         className="mt-2 inline-flex items-center gap-1 font-semibold text-student-primary underline"
       >
-        ⬇️ {lang === 'he' ? 'הורדת הטופס' : 'Download the form'}: {form.fileName}
+        ⬇️ {form.mode === 'example' || form.mode === 'cover_page' ? (lang === 'he' ? 'הורדת הדוגמה' : 'Download the example') : (lang === 'he' ? 'הורדת הטופס' : 'Download the form')}: {form.fileName}
       </a>
     </div>
   );

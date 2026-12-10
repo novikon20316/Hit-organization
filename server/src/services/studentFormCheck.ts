@@ -109,6 +109,8 @@ export async function checkStudentFormSubmission(
   spec: StudentFormTemplateSpec,
   files: UploadedFile[],
 ): Promise<FormCheckRefusal | null> {
+  if (spec.mode === 'example') return null;
+  if (spec.mode === 'cover_page') return checkCoverPageSubmission(spec, files);
   const formName = spec.fileName.replace(/\.[^.]+$/, '');
   if (files.length === 0) {
     return {
@@ -137,5 +139,104 @@ export async function checkStudentFormSubmission(
   return {
     messageHe: `הקובץ שהועלה אינו "${formName}". יש להוריד את הטופס מתיאור אבן הדרך, למלא אותו ולהגיש אותו כאן.`,
     messageEn: `The uploaded file is not "${formName}". Download the form from the milestone's description, fill it in and submit it here.`,
+  };
+}
+
+// ── Thesis book with a required cover page (mode 'cover_page') ─────────────
+// The submission is the whole book, not the example: its FIRST PAGE must
+// carry most of the example's fixed labels (requiredMarkers), none of the
+// example's placeholder details (forbiddenText) may be left on it, and the
+// book must go on past the cover (minAddedWords words after the first page).
+
+/** How much of a Word file's text counts as "the first page" — Word text
+ *  carries no page breaks, and the example cover is ~620 characters. */
+const WORD_FIRST_PAGE_CHARS = 1500;
+
+type CoverVerdict = 'ok' | 'placeholders' | 'cover_only' | 'no_cover' | 'unreadable';
+
+async function readPdfPages(buffer: Buffer): Promise<{ firstPage: string; rest: string; pages: number } | null> {
+  try {
+    const firstOnly = await pdfParse(buffer, { max: 1 });
+    const all = await pdfParse(buffer);
+    const firstPage = String(firstOnly.text ?? '');
+    const allText = String(all.text ?? '');
+    // pdf-parse's page 1 text is the start of its full text.
+    const rest = allText.slice(firstPage.length);
+    return { firstPage, rest, pages: Number(all.numpages) || 0 };
+  } catch (err) {
+    console.warn('studentFormCheck: could not read PDF', err);
+    return null;
+  }
+}
+
+function placeholdersLeft(text: string, forbidden: string[]): string[] {
+  const n = ` ${normalizeFormText(text)} `;
+  return forbidden.filter((p) => {
+    if (/^X{3,}$/i.test(p)) return /X{3,}/.test(text); // placeholder run like "XXXXX"
+    const np = normalizeFormText(p);
+    return np && n.includes(` ${np} `);
+  });
+}
+
+async function checkCoverOne(f: UploadedFile, spec: StudentFormTemplateSpec): Promise<{ verdict: CoverVerdict; left?: string[] }> {
+  let firstPage: string;
+  let restWords: number;
+  let pages: number | null = null;
+  if (isPdf(f)) {
+    const read = await readPdfPages(f.buffer);
+    if (!read || normalizeFormText(read.firstPage + read.rest).length < 20) return { verdict: 'unreadable' };
+    const reversed = read.firstPage.split('\n').map((line) => [...line].reverse().join('')).join('\n');
+    firstPage = `${read.firstPage}\n${reversed}`; // Hebrew may be stored reversed; English isn't
+    restWords = words(read.rest).length;
+    pages = read.pages;
+  } else if (isWord(f)) {
+    const raw = await readText(f);
+    if (raw === null || normalizeFormText(raw).length < 20) return { verdict: 'unreadable' };
+    firstPage = raw.slice(0, WORD_FIRST_PAGE_CHARS);
+    restWords = words(raw.slice(WORD_FIRST_PAGE_CHARS)).length;
+  } else {
+    return { verdict: 'unreadable' };
+  }
+  const needed = Math.max(1, Math.ceil(spec.requiredMarkers.length * MARKER_SHARE));
+  if (markersFound(firstPage, spec.requiredMarkers) < needed) return { verdict: 'no_cover' };
+  if ((pages !== null && pages < 2) || restWords < spec.minAddedWords) return { verdict: 'cover_only' };
+  const left = placeholdersLeft(firstPage, spec.forbiddenText ?? []);
+  if (left.length > 0) return { verdict: 'placeholders', left };
+  return { verdict: 'ok' };
+}
+
+async function checkCoverPageSubmission(spec: StudentFormTemplateSpec, files: UploadedFile[]): Promise<FormCheckRefusal | null> {
+  if (files.length === 0) {
+    return { messageHe: 'יש לצרף את ספר התזה המלא.', messageEn: 'Attach the full thesis book.' };
+  }
+  const results: Array<{ verdict: CoverVerdict; left?: string[] }> = [];
+  for (const f of files) {
+    const r = await checkCoverOne(f, spec);
+    if (r.verdict === 'ok') return null;
+    results.push(r);
+  }
+  const placeholders = results.find((r) => r.verdict === 'placeholders');
+  if (placeholders) {
+    const list = (placeholders.left ?? []).join(', ');
+    return {
+      messageHe: `בדף הפתיחה של ספר התזה נשארו פרטי הדוגמה (${list}). יש להחליף אותם בפרטים שלך ולהגיש שוב.`,
+      messageEn: `The thesis book's cover page still has the example's details (${list}). Replace them with your own and submit again.`,
+    };
+  }
+  if (results.some((r) => r.verdict === 'cover_only')) {
+    return {
+      messageHe: 'הקובץ שהועלה מכיל רק את דף הפתיחה. יש להגיש את ספר התזה המלא, שהעמוד הראשון שלו הוא דף הפתיחה לפי הדוגמה.',
+      messageEn: 'The uploaded file is only the cover page. Submit the full thesis book, with the cover page as its first page.',
+    };
+  }
+  if (results.some((r) => r.verdict === 'no_cover')) {
+    return {
+      messageHe: 'העמוד הראשון של ספר התזה חייב להיות דף פתיחה לפי הדוגמה שבתיאור אבן הדרך. יש להוסיף את דף הפתיחה כעמוד הראשון ולהגיש שוב.',
+      messageEn: "The thesis book's first page must be a cover page that follows the example in the milestone's description. Add it as the first page and submit again.",
+    };
+  }
+  return {
+    messageHe: 'לא ניתן לקרוא את תוכן הקובץ (למשל PDF סרוק). יש להגיש את ספר התזה כקובץ Word, או כ-PDF שנשמר ישירות מ-Word.',
+    messageEn: "The file's text could not be read (e.g. a scanned PDF). Submit the thesis book as a Word file, or as a PDF saved directly from Word.",
   };
 }

@@ -260,7 +260,7 @@ export interface Milestone {
   allowedFileTypes?: ('pdf' | 'word' | 'powerpoint' | 'image' | 'zip')[];
   /** A blank form to download, fill in and submit here — see
    *  server/src/services/workflowTemplates.ts's studentFormTemplate. */
-  studentFormTemplate?: { fileUrl: string; fileName: string; instructionsHe?: string; instructionsEn?: string };
+  studentFormTemplate?: { mode?: 'filled_form' | 'example' | 'cover_page'; fileUrl: string; fileName: string; instructionsHe?: string; instructionsEn?: string };
   /** Permanent record of every committee stage this milestone ever passed
    *  through (see server/src/controllers/committeeReviewController.ts) —
    *  every member's vote+comment plus the chairman's final decision, one
