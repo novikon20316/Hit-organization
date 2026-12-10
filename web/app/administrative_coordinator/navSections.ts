@@ -88,6 +88,20 @@ export const ADMINISTRATIVE_COORDINATOR_NAV_SECTIONS: SidebarSection[] = [
         visible: (userData) => withinCoordinatorScope(userData, CS_MASTERS_SCOPE),
       },
       {
+        key: 'thesisClosingForms',
+        icon: '📄',
+        href: '/thesis-closing-form',
+        label: { he: 'טפסי מעקב בסיום תזה', en: 'Thesis Closing Forms' },
+        description: {
+          he: 'טפסי הסיכום שמנחי התזה בהנדסת חשמל מילאו וחתמו לאחר האישור הסופי של הציון.',
+          en: 'The closing forms Electrical Engineering thesis supervisors filled in and signed after the final grade approval.',
+        },
+        isActive: (pathname) => pathname === '/thesis-closing-form',
+        badgeTargetScreens: ['thesis_closing_form'],
+        // Only the Electrical M.Sc. thesis has this form.
+        visible: (userData) => withinCoordinatorScope(userData, { facultyId: 'electrical', major: 'electrical_engineering', degreeLevel: 'masters', processType: 'thesis' }),
+      },
+      {
         key: 'committeeConflicts',
         icon: '🔁',
         href: '/administrative_coordinator/dashboard?tab=committeeConflicts',

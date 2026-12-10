@@ -84,6 +84,37 @@ export function getApiBaseUrl(): string {
 }
 
 
+export type ThesisClosingPublicationOutcome = 'published' | 'accepted' | 'under_review' | 'other_output' | 'none';
+export interface ThesisClosingAnswers {
+  workSteps: string[];
+  publicationOutcomes: ThesisClosingPublicationOutcome[];
+  articleTitle: string;
+  journalOrConference: string;
+  publicationStatus: string;
+  otherOutputs: string;
+  generalImpression: string;
+  confirmed: boolean;
+}
+export interface ThesisClosingFormView {
+  projectId: string;
+  viewer: 'supervisor' | 'staff';
+  projectTitle: string;
+  status: 'not_available' | 'open' | 'submitted';
+  canSubmit: boolean;
+  autoFill?: {
+    studentNames: string[];
+    supervisorNames: string[];
+    thesisTitle: string;
+    completionDate: string | null;
+    examiners: Array<{ name: string; institution: string }>;
+    finalGrade: number | null;
+  };
+  answers?: ThesisClosingAnswers;
+  signature?: { signerName: string; positionHe: string; positionEn: string; facultyNameHe: string; facultyNameEn: string; signedAt: string; code: string };
+  signatureValid?: boolean;
+  submittedAt?: string | null;
+}
+
 class ApiClient {
   private api: AxiosInstance;
 
@@ -699,6 +730,22 @@ class ApiClient {
   // chairman (CS-enabled only, for now) can route a terminal decision to
   // someone other than the student; that person is responsible for passing
   // the outcome on, tracked here until they mark it done ──────────────────
+  // Electrical M.Sc. thesis closing form (server: services/thesisClosingForm.ts).
+  async getThesisClosingForm(projectId: string) {
+    const response = await this.api.get(`/api/thesis-closing-forms/${encodeURIComponent(projectId)}`);
+    return response.data as ThesisClosingFormView;
+  }
+
+  async submitThesisClosingForm(projectId: string, answers: ThesisClosingAnswers) {
+    const response = await this.api.post(`/api/thesis-closing-forms/${encodeURIComponent(projectId)}`, answers);
+    return response.data as { success: boolean };
+  }
+
+  async listThesisClosingForms() {
+    const response = await this.api.get('/api/thesis-closing-forms');
+    return response.data as { forms: Array<{ projectId: string; studentNames: string[]; supervisorNames: string[]; thesisTitle: string; finalGrade: number | null; submittedAt: string | null }> };
+  }
+
   async getMyRelayTasks() {
     const response = await this.api.get('/api/relay-tasks/mine');
     return response.data as { tasks: Array<{

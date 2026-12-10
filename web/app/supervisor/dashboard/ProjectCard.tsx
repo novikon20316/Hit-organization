@@ -200,6 +200,16 @@ export function ProjectCard({ project: p, onEdit, onChanged, pendingGrades, onGr
         </p>
       )}
 
+      {p.thesisClosingForm && (
+        <a
+          href={`/thesis-closing-form?projectId=${encodeURIComponent(p.id)}`}
+          className={`mt-2 flex items-center justify-between gap-2 rounded-supervisor border px-3 py-2 text-xs font-semibold ${p.thesisClosingForm.status === 'open' ? 'border-supervisor-primary bg-supervisor-surface-container text-supervisor-primary' : 'border-supervisor-outline-variant text-supervisor-secondary'}`}
+        >
+          <span>📄 {lang === 'he' ? 'טופס מעקב בסיום תזה' : 'Thesis closing form'}</span>
+          <span>{p.thesisClosingForm.status === 'open' ? (lang === 'he' ? 'למילוי וחתימה ←' : 'Fill in and sign →') : (lang === 'he' ? '✓ הוגש — לצפייה' : '✓ Submitted — view')}</span>
+        </a>
+      )}
+
       {(p.applicationIds?.length ?? 0) > 0 && (
         <p className="mt-1.5 text-xs font-medium text-accent">
           📨 {p.applicationIds.length} {lang === 'he' ? 'מועמדויות' : 'applications'}

@@ -504,7 +504,11 @@ export default function SupervisorHome() {
       // urgency border and the Quick Tasks deadline rows.
       setMyProjects((prev) => {
         const prevById = new Map(prev.map((p) => [p.id, p]));
-        return merged.map((p) => ({ ...p, currentMilestone: p.currentMilestone ?? prevById.get(p.id)?.currentMilestone ?? null }));
+        return merged.map((p) => ({
+          ...p,
+          currentMilestone: p.currentMilestone ?? prevById.get(p.id)?.currentMilestone ?? null,
+          thesisClosingForm: p.thesisClosingForm ?? prevById.get(p.id)?.thesisClosingForm ?? null,
+        }));
       });
     };
 
@@ -1386,6 +1390,22 @@ export default function SupervisorHome() {
                                 : `${p.currentMilestone.daysLeft}d left`)
                           }`}
                       </Text>
+                    )}
+
+                    {p.thesisClosingForm && (
+                      <Pressable
+                        onPress={() => router.push(`/thesis-closing-form?projectId=${encodeURIComponent(p.id)}&lang=${lang}` as any)}
+                        accessibilityRole="button"
+                        style={{ marginTop: 8, borderWidth: 1, borderColor: p.thesisClosingForm.status === 'open' ? '#2E86FF' : '#D0D7E5', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 10 }}
+                      >
+                        <Text style={[styles.cardMeta, isRtl && styles.textRight, { fontWeight: '700', color: p.thesisClosingForm.status === 'open' ? '#2E86FF' : '#555' }]}>
+                          📄 {lang === 'he' ? 'טופס מעקב בסיום תזה' : 'Thesis closing form'}
+                          {' — '}
+                          {p.thesisClosingForm.status === 'open'
+                            ? (lang === 'he' ? 'למילוי וחתימה' : 'fill in and sign')
+                            : (lang === 'he' ? '✓ הוגש — לצפייה' : '✓ submitted — view')}
+                        </Text>
+                      </Pressable>
                     )}
 
                     {(p.applicationIds?.length ?? 0) > 0 && (

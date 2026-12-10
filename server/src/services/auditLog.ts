@@ -105,6 +105,7 @@ export type AuditAction =
   // Staff revoked a student's final report link(s) and sent a fresh one
   // (services/finalReport.ts's revokeAndReissueFinalReportLinks).
   | 'final_report_link_revoked'
+  | 'thesis_closing_form_submitted'
   // Project records downloaded as Excel (projectRecordsController.ts).
   | 'project_records_exported'
   | 'student_thesis_eligibility_set'

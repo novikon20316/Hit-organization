@@ -1207,6 +1207,9 @@ export interface MyProject {
    *  once every milestone is done (or none exist yet, e.g. no student
    *  enrolled). Drives the project card's due-date border color. */
   currentMilestone?: MyProjectMilestoneInfo | null;
+  /** Electrical M.Sc. thesis whose final grade got its final approval —
+   *  the card offers the thesis closing form (app/thesis-closing-form.tsx). */
+  thesisClosingForm?: { status: 'open' | 'submitted' } | null;
 }
 
 export interface Application {

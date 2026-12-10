@@ -27,6 +27,7 @@ import {
 import { WEBSITE_URL } from '../config/links.js';
 import { nextFormSignoffRole, notifyFormSignoffDue } from '../services/formSignoffs.js';
 import { L } from '../utils/localize.js';
+import { THESIS_CLOSING_COLLECTION, isElectricalThesisProject } from '../services/thesisClosingForm.js';
 
 const db = admin.firestore();
 
@@ -167,6 +168,17 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
 
     const now = Date.now();
 
+    // Electrical M.Sc. theses whose final grade got its final approval —
+    // their card offers the thesis closing form (services/thesisClosingForm.ts).
+    const closingEligibleIds = projectDocs
+      .filter((doc) => isElectricalThesisProject(doc.data())
+        && (milestonesByProjectId[doc.id] ?? []).some((m) => m.type === 'defense' && m.gradeApproved === true))
+      .map((doc) => doc.id);
+    const closingSubmitted = new Set(closingEligibleIds.length
+      ? (await db.getAll(...closingEligibleIds.map((id) => db.collection(THESIS_CLOSING_COLLECTION).doc(id))))
+        .filter((snap) => snap.exists).map((snap) => snap.id)
+      : []);
+
     const myProjects = projectDocs.map(doc => {
       const data = doc.data();
       const projectMilestones = (milestonesByProjectId[doc.id] ?? [])
@@ -255,6 +267,9 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
           studentIdNumber: studentInfoById[sid]?.studentIdNumber ?? null,
         })),
         currentMilestone,
+        thesisClosingForm: closingEligibleIds.includes(doc.id)
+          ? { status: closingSubmitted.has(doc.id) ? 'submitted' as const : 'open' as const }
+          : null,
       };
     });
 

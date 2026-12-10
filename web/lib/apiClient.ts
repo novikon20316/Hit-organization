@@ -378,6 +378,58 @@ interface SupervisorDashboardResponse {
 
 let supervisorDashboardInFlight: Promise<SupervisorDashboardResponse> | null = null;
 
+// ── Electrical M.Sc. thesis closing form ("טופס מעקב בסיום תזה") ──────────
+export type ThesisClosingPublicationOutcome = 'published' | 'accepted' | 'under_review' | 'other_output' | 'none';
+export interface ThesisClosingAutoFill {
+  studentNames: string[];
+  supervisorNames: string[];
+  thesisTitle: string;
+  completionDate: string | null;
+  examiners: Array<{ name: string; institution: string }>;
+  finalGrade: number | null;
+}
+export interface ThesisClosingAnswers {
+  workSteps: string[];
+  publicationOutcomes: ThesisClosingPublicationOutcome[];
+  articleTitle: string;
+  journalOrConference: string;
+  publicationStatus: string;
+  otherOutputs: string;
+  generalImpression: string;
+  confirmed: boolean;
+}
+export interface ThesisClosingSignature {
+  signerName: string;
+  positionHe: string;
+  positionEn: string;
+  facultyNameHe: string;
+  facultyNameEn: string;
+  signedAt: string;
+  code: string;
+}
+export interface ThesisClosingFormView {
+  projectId: string;
+  viewer: 'supervisor' | 'staff';
+  projectTitle: string;
+  /** not_available: the final grade hasn't had its final approval yet. */
+  status: 'not_available' | 'open' | 'submitted';
+  canSubmit: boolean;
+  autoFill?: ThesisClosingAutoFill;
+  answers?: ThesisClosingAnswers;
+  signature?: ThesisClosingSignature;
+  signatureValid?: boolean;
+  submittedAt?: string | null;
+}
+export interface ThesisClosingFormListItem {
+  projectId: string;
+  studentNames: string[];
+  supervisorNames: string[];
+  thesisTitle: string;
+  finalGrade: number | null;
+  submittedAt: string | null;
+  submittedByName: string | null;
+}
+
 export const apiClient = {
   get:    <T = unknown>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: 'GET' }),
   post:   <T = unknown>(path: string, body?: unknown, options?: RequestOptions) => request<T>(path, { ...options, method: 'POST', body }),
@@ -3617,6 +3669,16 @@ export const apiClient = {
   },
 
   // ── CS M.Sc. thesis exam (server's services/thesisExam.ts) ──────────────
+  // Electrical M.Sc. thesis closing form (server: services/thesisClosingForm.ts).
+  async getThesisClosingForm(projectId: string) {
+    return request<ThesisClosingFormView>(`/api/thesis-closing-forms/${encodeURIComponent(projectId)}`, { method: 'GET' });
+  },
+  async submitThesisClosingForm(projectId: string, answers: ThesisClosingAnswers) {
+    return request<{ success: boolean; signature: ThesisClosingSignature }>(`/api/thesis-closing-forms/${encodeURIComponent(projectId)}`, { method: 'POST', body: answers });
+  },
+  async listThesisClosingForms() {
+    return request<{ forms: ThesisClosingFormListItem[] }>('/api/thesis-closing-forms', { method: 'GET' });
+  },
   async getMyThesisExams() {
     return request<{ exams: ThesisExamCard[] }>('/api/thesis-exam/mine', { method: 'GET' });
   },

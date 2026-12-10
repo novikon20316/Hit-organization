@@ -131,6 +131,7 @@ const TARGET_SCREEN_ROUTE: Record<string, string> = {
   admin_panel_feedback: '/admin/panel?tab=feedback',
   relay_tasks: '/relay-tasks',
   thesis_exam: '/thesis-exam',
+  thesis_closing_form: '/thesis-closing-form',
   committees: '/committees',
   stuck_milestones: '/stuck-milestones',
   login_security: '/login-security',
