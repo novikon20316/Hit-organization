@@ -397,7 +397,13 @@ function validateMilestones(input: any, why?: MilestoneProblem): WorkflowMilesto
     const gradingComponents = validateGradingComponents(m.gradingComponents);
     if (gradingComponents === null) return bad(`באבן הדרך ${n} יש קריטריון ציון לא תקין — לכל קריטריון צריך שם בעברית ובאנגלית, ציון מקסימלי גדול מ-0 ומשקל 0 ומעלה`, `Milestone ${n} has an invalid grading criterion — each needs Hebrew and English labels, a max score above 0 and a weight of 0 or more`);
 
-    const routing = validateOptionalRouting(m.routing);
+    // An empty per-milestone chain is a real setting: "not chain-driven"
+    // (milestoneRouting.ts's isChainDriven) — e.g. the Electrical M.Sc.
+    // defenses with no pre-check, written by updateElectricalMscThesisChains.ts.
+    // The editor can't author one but carries it through a save, so it must
+    // validate, or that whole template could never be re-saved.
+    const routing: { ok: true; value?: MilestoneRoutingSpec } | { ok: false } =
+      Array.isArray(m.routing) && m.routing.length === 0 ? { ok: true, value: [] } : validateOptionalRouting(m.routing);
     if (!routing.ok) return bad(`שרשרת האישורים של אבן הדרך ${n} לא תקינה — לכל שלב צריך תפקיד ופעולה, ו"החזרה אל" חייבת להצביע על הסטודנט או על שלב קיים`, `Milestone ${n} has an invalid approval chain — every stage needs a role and action, and its reject target must be the student or an existing stage`);
 
     // Meaningful for any milestone type — 'none' (or omitted) keeps today's
