@@ -396,33 +396,7 @@ export default function PanelScreen() {
         lang={lang}
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
-        extraMenuItems={[
-          {
-            key: 'milestone-templates', icon: '🧬',
-            label: lang === 'he' ? 'ניהול תבניות אבני דרך' : 'Manage Milestone Templates',
-            onPress: () => router.push('/WorkflowTemplateManager' as any),
-          },
-          {
-            key: 'project-templates', icon: '📋',
-            label: lang === 'he' ? 'ניהול תבניות פרויקט' : 'Manage Project Templates',
-            onPress: () => router.push('/Facultytemplatemanager' as any),
-          },
-          {
-            key: 'reports', icon: '📊',
-            label: lang === 'he' ? 'דוחות' : 'Reports',
-            onPress: () => router.push('/Reports' as any),
-          },
-          {
-            key: 'bulk-permissions', icon: '🛡️',
-            label: lang === 'he' ? 'הרשאות מרוכזות לפי תפקיד' : 'Bulk Permissions by Role',
-            onPress: () => router.push('/BulkPermissionsManager' as any),
-          },
-          {
-            key: 'project-records', icon: '📜',
-            label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records',
-            onPress: () => router.push({ pathname: '/faculty_admin/records', params: { lang } } as any),
-          },
-        ]}
+        isHome
       />
       {/* Manage Milestone Templates / Reports / Bulk Permissions by Role
           moved into the TopBar's ☰ menu (extraMenuItems above) — same

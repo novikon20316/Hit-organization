@@ -79,6 +79,7 @@ export default function StudentHome() {
     return (
       <SafeAreaView style={[styles.root, isRtl && styles.rtl]}>
         <TopBar
+          isHome
           name={studentName}
           role="student"
           lang={lang}
@@ -97,6 +98,7 @@ export default function StudentHome() {
     <SafeAreaView style={[styles.root, isRtl && styles.rtl]}>
 
       <TopBar
+        isHome
         name={studentName}
         role="student"
         lang={lang}

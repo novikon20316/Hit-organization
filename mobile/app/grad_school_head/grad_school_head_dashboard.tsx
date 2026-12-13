@@ -515,36 +515,12 @@ export default function GradSchoolHeadDashboard() {
         lang={lang}
         isRtl={lang === 'he'}
         onToggleLang={() => setLang(l => l === 'he' ? 'en' : 'he')}
+        isHome
         extraMenuItems={[
-          {
-            key: 'stuck-milestones', icon: '⏳',
-            label: lang === 'he' ? 'אבני דרך תקועות' : 'Stuck Milestones',
-            onPress: () => router.push({ pathname: '/stuck-milestones', params: { lang } } as any),
-          },
           {
             key: 'new-project', icon: '📁',
             label: lang === 'he' ? 'פרסום פרויקט חדש' : 'Post New Project',
             onPress: () => setShowNewProject(true),
-          },
-          {
-            key: 'milestone-templates', icon: '🧬',
-            label: lang === 'he' ? 'ניהול תבניות אבני דרך' : 'Manage Milestone Templates',
-            onPress: () => router.push('/WorkflowTemplateManager' as any),
-          },
-          {
-            key: 'reports', icon: '📊',
-            label: lang === 'he' ? 'דוחות' : 'Reports',
-            onPress: () => router.push('/Reports' as any),
-          },
-          {
-            key: 'bulk-permissions', icon: '🛡️',
-            label: lang === 'he' ? 'הרשאות מרוכזות לפי תפקיד' : 'Bulk Permissions by Role',
-            onPress: () => router.push('/BulkPermissionsManager' as any),
-          },
-          {
-            key: 'project-records', icon: '📜',
-            label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records',
-            onPress: () => router.push({ pathname: '/grad_school_head/records', params: { lang } } as any),
           },
         ]}
       />

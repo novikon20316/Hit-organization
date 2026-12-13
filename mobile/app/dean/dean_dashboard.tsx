@@ -24,13 +24,7 @@ export default function DeanDashboard() {
         isRtl={lang === 'he'}
         onToggleLang={() => setLang((l) => (l === 'he' ? 'en' : 'he'))}
         showBack={false}
-        extraMenuItems={[
-          {
-            key: 'project-records', icon: '📜',
-            label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records',
-            onPress: () => router.push({ pathname: '/dean/records', params: { lang } } as any),
-          },
-        ]}
+        isHome
       />
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.subtitle}>

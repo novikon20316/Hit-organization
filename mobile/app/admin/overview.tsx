@@ -40,11 +40,8 @@ import { TopBar, StatCard } from '@/components/shared';
 import { MaintenanceModal } from '@/components/modals';
 import { BackgroundHealthCard } from '@/components/BackgroundHealthCard';
 import { RecoveryStatusCard } from '@/components/RecoveryStatusCard';
-import type { HeaderMenuItem } from '@/components/HeaderMenu';
 import type { Lang } from '@/components/i18n';
 import { ap } from '@/constants/theme';
-import { ADMIN_NAVIGATION_ITEMS, ADMIN_DIRECTORY_ITEMS } from '@/constants/adminMenu';
-import { useNotifications } from '@/src/context/NotificationsContext';
 
 // Same "online" definition as web/app/admin/live-transportation/page.tsx —
 // comfortably exceeds usePresenceHeartbeat's send interval so a session
@@ -104,32 +101,6 @@ export default function AdminOverviewScreen() {
   const [deactivatingMaintenance, setDeactivatingMaintenance] = useState(false);
   const [savingMaintenance, setSavingMaintenance] = useState(false);
 
-  // Feeds TopBar's fullScreenMenu — the single "☰" entry point to every
-  // admin destination (nav + directories), replacing the old separate
-  // "Open Admin Panel" button below. See constants/adminMenu.ts.
-  const { unreadByTargetScreen, markTabSeen } = useNotifications();
-  const badgeCountFor = (targetScreens?: string[]) =>
-    (targetScreens ?? []).reduce((sum, ts) => sum + (unreadByTargetScreen[ts] ?? 0), 0);
-  const adminMenuItems: HeaderMenuItem[] = [
-    ...ADMIN_NAVIGATION_ITEMS.map((item, i) => ({
-      key: item.key,
-      icon: item.icon,
-      label: item.label[lang],
-      badge: badgeCountFor(item.badgeTargetScreens),
-      sectionTitle: i === 0 ? (lang === 'he' ? 'ניווט' : 'Navigation') : undefined,
-      onPress: () => {
-        if (item.badgeTargetScreens?.length) markTabSeen(item.badgeTargetScreens);
-        router.push(item.href as any);
-      },
-    })),
-    ...ADMIN_DIRECTORY_ITEMS.map((item, i) => ({
-      key: item.key,
-      icon: item.icon,
-      label: item.label[lang],
-      sectionTitle: i === 0 ? (lang === 'he' ? 'תוכן וניהול' : 'Directories & Config') : undefined,
-      onPress: () => router.push(item.href as any),
-    })),
-  ];
 
   const fetchProfileAndSummary = useCallback(async () => {
     try {
@@ -292,7 +263,7 @@ export default function AdminOverviewScreen() {
         isRtl={isRtl}
         showBack={false}
         fullScreenMenu
-        extraMenuItems={adminMenuItems}
+        isHome
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
         onMaintenance={() => { setMaintenanceModal(true); fetchMaintenanceStatus(); }}
       />

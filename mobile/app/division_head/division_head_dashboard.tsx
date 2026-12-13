@@ -22,6 +22,7 @@ export default function DivisionHeadDashboard() {
   return (
     <SafeAreaView style={s.root}>
       <TopBar
+        isHome
         name={auth.currentUser?.displayName ?? ''}
         role="division_head"
         lang={lang}

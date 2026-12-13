@@ -1135,18 +1135,7 @@ export default function SupervisorHome() {
         lang={lang}
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
-        extraMenuItems={[
-          {
-            key: 'project-records', icon: '📜',
-            label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records',
-            onPress: () => router.push({ pathname: '/supervisor/records', params: { lang } } as any),
-          },
-          {
-            key: 'relay-tasks', icon: '📨',
-            label: lang === 'he' ? 'החלטות להעברה' : 'Decisions to Relay',
-            onPress: () => router.push('/relay-tasks' as any),
-          },
-        ]}
+        isHome
       />
 
       {/* Stats row — each card is a quick jump to the tab that actually

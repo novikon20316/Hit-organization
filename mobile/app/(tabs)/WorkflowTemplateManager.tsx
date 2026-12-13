@@ -703,7 +703,7 @@ export default function WorkflowTemplateManager() {
 
       {/* Faculty selector — system_admin/grad_school_head only (no single "home" faculty) */}
       {isFreeChoiceCrossFaculty && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, paddingHorizontal: 16, paddingTop: 12 }} contentContainerStyle={{ alignItems: 'center' }}>
           {SELECTABLE_FACULTY_IDS.map((id) => (
             <Pressable
               key={id}
@@ -734,7 +734,7 @@ export default function WorkflowTemplateManager() {
         </View>
       )}
       {isCoordinator && coordinatorScopes.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, paddingHorizontal: 16, paddingTop: 12 }} contentContainerStyle={{ alignItems: 'center' }}>
           {coordinatorScopes.map((s, i) => (
             <Pressable
               key={i}
@@ -755,7 +755,7 @@ export default function WorkflowTemplateManager() {
       )}
 
       {/* Process type selector */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, paddingHorizontal: 16, paddingTop: 12 }} contentContainerStyle={{ alignItems: 'center' }}>
         {PROCESS_TYPES.map((pt) => (
           <Pressable
             key={pt.key}
@@ -781,7 +781,7 @@ export default function WorkflowTemplateManager() {
         const options = majorOptionsFor(facultyId, activeProcessType, lang);
         const locked = options.length === 1;
         return (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, paddingHorizontal: 16, paddingTop: 12 }} contentContainerStyle={{ alignItems: 'center' }}>
             {!locked && (
               <Pressable
                 style={{
@@ -825,7 +825,8 @@ export default function WorkflowTemplateManager() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ flexDirection: 'row', marginTop: 14, paddingHorizontal: 16, gap: 8 }}
+        style={{ flexGrow: 0, flexShrink: 0 }}
+        contentContainerStyle={{ flexDirection: 'row', marginTop: 10, paddingHorizontal: 16, gap: 8 }}
       >
         {([
           { key: 'current' as const, he: 'תבנית נוכחית', en: 'Current Template' },

@@ -294,13 +294,7 @@ export default function SchoolHeadDashboard() {
         lang={lang}
         isRtl={lang === 'he'}
         onToggleLang={() => setLang(l => l === 'he' ? 'en' : 'he')}
-        extraMenuItems={[
-          {
-            key: 'project-records', icon: '📜',
-            label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records',
-            onPress: () => router.push({ pathname: '/school_head/records', params: { lang } } as any),
-          },
-        ]}
+        isHome
       />
 
       {data?.noScopeAssigned && (

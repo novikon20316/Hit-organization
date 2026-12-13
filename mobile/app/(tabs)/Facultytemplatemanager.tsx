@@ -313,7 +313,7 @@ export default function FacultyTemplateManager() {
       />
 
       {/* ── Main tabs ── */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabBar}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={s.tabBar}>
         {([
           { key: 'templates', he: 'תבניות פרויקט',  en: 'Project Templates', badge: 0 },
           { key: 'pending',   he: 'הצעות ממתינות',   en: 'Pending Proposals', badge: pendingProps.length },

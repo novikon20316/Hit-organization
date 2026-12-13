@@ -1037,6 +1037,7 @@ export default function ProjectCoordinatorDashboard() {
   return (
     <SafeAreaView style={s.root}>
       <TopBar
+        isHome
         name={data?.coordinatorName ?? ''}
         role="administrative_secretary"
         lang={lang}

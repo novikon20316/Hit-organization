@@ -661,6 +661,7 @@ export default function ExaminerHome() {
   return (
     <SafeAreaView style={styles.root}>
       <TopBar
+        isHome
         name={examinerName}
         role="examiner"
         lang={lang}

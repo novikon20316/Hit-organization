@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import type { Lang } from './i18n';
 import { apiClient } from '../src/api/apiClient';
 import HeaderMenu, { type HeaderMenuItem } from './HeaderMenu';
+import { roleMenuItems } from './roleMenu';
 import { ThesisExamAlert } from './ThesisExamAlert';
 import { MyDetailsModal, MissingDetailsBanner, useMyProfileFields, fillableMissing } from './MyDetailsModal';
 import { useNotifications } from '../src/context/NotificationsContext';
@@ -587,11 +588,16 @@ interface TopBarProps {
    *  menu items (nav + account actions) are too long for a dropdown.
    *  Defaults to false, i.e. every other role's existing dropdown. */
   fullScreenMenu?: boolean;
+  /** The role's own home/dashboard screen. Only there does the
+   *  "your profile is missing details" banner show — it used to follow the
+   *  user onto every screen. The ☰ menu's "My details" row (with its badge)
+   *  still reaches the same form from anywhere. */
+  isHome?: boolean;
 }
 
 export function TopBar({
   name, role, lang, isRtl, onToggleLang, onMaintenance, onBeforeSignOut, extraMenuItems,
-  showBack = true, fullScreenMenu = false,
+  showBack = true, fullScreenMenu = false, isHome = false,
 }: TopBarProps) {
   const router = useRouter();
   const accent = ROLE_ACCENT[role];
@@ -622,6 +628,19 @@ export function TopBar({
     } catch {}
   };
 
+  // The role's navigation entries come from one registry (roleMenu.ts) so
+  // the menu is identical on every screen, not only on the home dashboard.
+  // system_admin's list is long, so it always opens as the full-screen sheet.
+  const navItems = roleMenuItems(role, {
+    lang,
+    push: (href) => router.push(href),
+    unreadByTargetScreen,
+    markTabSeen,
+  });
+  const navKeys = new Set(navItems.map((i) => i.key));
+  const screenItems = (extraMenuItems ?? []).filter((i) => !navKeys.has(i.key));
+  const useFullScreenMenu = fullScreenMenu || role === 'system_admin';
+
   const handleSignOut = async () => {
     await clearPushTokenOnLogout();
     await onBeforeSignOut?.();
@@ -635,14 +654,15 @@ export function TopBar({
       label: lang === 'he' ? 'הפרטים שלי' : 'My details',
       badge: myMissingCount,
       onPress: () => setMyDetailsModal(true),
-      sectionTitle: fullScreenMenu ? (lang === 'he' ? 'הגדרות' : 'Settings') : undefined,
+      sectionTitle: useFullScreenMenu ? (lang === 'he' ? 'הגדרות' : 'Settings') : undefined,
     },
     {
       key: 'security', icon: '🔐',
       label: lang === 'he' ? 'אבטחה ואימות דו-שלבי' : 'Security & 2FA',
       onPress: () => setSecurityModal(true),
     },
-    ...(role === 'system_admin' ? [{
+    // Only where the screen wires a handler — elsewhere it was a dead row.
+    ...(role === 'system_admin' && onMaintenance ? [{
       key: 'maintenance', icon: '🛠️',
       label: lang === 'he' ? 'מצב תחזוקה' : 'Maintenance mode',
       onPress: () => onMaintenance?.(),
@@ -661,7 +681,8 @@ export function TopBar({
         badge: unreadByTargetScreen.thesis_exam ?? 0,
         onPress: () => { markTabSeen(['thesis_exam']); router.push('/thesis-exam' as any); },
       }] : []),
-      ...(extraMenuItems ?? []),
+      ...navItems,
+      ...screenItems,
     ].map((item, i) => ({ ...item, dividerBefore: i === 0 })),
     {
       key: 'sign-out', icon: '🚪', danger: true, dividerBefore: true,
@@ -730,7 +751,7 @@ export function TopBar({
             items={menuItems}
             isRtl={isRtl}
             triggerBadge={myMissingCount}
-            fullScreen={fullScreenMenu}
+            fullScreen={useFullScreenMenu}
             title={lang === 'he' ? 'תפריט' : 'Menu'}
           />
         </View>
@@ -739,8 +760,8 @@ export function TopBar({
       {/* Thesis exam step waiting on this user — every screen with a TopBar. */}
       <ThesisExamAlert lang={lang} isRtl={isRtl} />
 
-      {/* Own missing details (phone, names, gender) — every screen with a TopBar. */}
-      <MissingDetailsBanner lang={lang} isRtl={isRtl} onOpen={() => setMyDetailsModal(true)} />
+      {/* Own missing details (phone, names, gender) — home screen only. */}
+      {isHome && <MissingDetailsBanner lang={lang} isRtl={isRtl} onOpen={() => setMyDetailsModal(true)} />}
       <MyDetailsModal visible={myDetailsModal} onClose={() => setMyDetailsModal(false)} lang={lang} isRtl={isRtl} displayName={name} />
 
       {/* 2FA Modal — rendered outside the bar so it overlays the whole screen */}
