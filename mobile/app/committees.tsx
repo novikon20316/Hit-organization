@@ -5,8 +5,9 @@
 // nested under one role's folder. Reached from TopBar's "Committees" menu
 // entry (coordinator-and-above, or a substituted supervisor — see TopBar)
 // and from committee notification taps (notifications.tsx's
-// TARGET_SCREEN_ROUTE). Committee setup/editing (system_admin) stays
-// web-only.
+// TARGET_SCREEN_ROUTE). A system_admin also gets the "All Committees"
+// section with New Committee / Edit (EditCommitteeModal below, mirroring
+// web's EditCommitteeModal); a chairman can edit their own committee.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -23,7 +24,8 @@ import { auth } from '@/src/firebase/firebase';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
-import { majorsForFaculty, DEGREE_LEVELS } from '@/constants/permissions';
+import { majorsForFaculty, degreeLevelsForMajor, DEGREE_LEVELS, type DegreeLevel } from '@/constants/permissions';
+import { VALID_FACULTY_IDS } from '@/firebase/roles';
 
 const C = {
   bg: '#F7F8FA', card: '#fff', line: '#E5E7EB', ink: '#1A1F36', muted: '#6B7280', faint: '#8899BB',
@@ -42,7 +44,8 @@ const errMsg = (e: any, fallback: string) => e?.response?.data?.message || fallb
 
 export default function CommitteesScreen() {
   const router = useRouter();
-  const { language } = useActiveRole();
+  const { language, roles } = useActiveRole();
+  const isSystemAdmin = roles.includes('system_admin');
   const [lang, setLang] = useState<Lang>(language === 'en' ? 'en' : 'he');
   const isRtl = lang === 'he';
   const L = (he: string, en: string) => (lang === 'he' ? he : en);
@@ -58,6 +61,9 @@ export default function CommitteesScreen() {
   const [loadError, setLoadError] = useState('');
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<ChairDecisionPendingReview | null>(null);
+  const [allCommittees, setAllCommittees] = useState<CommitteeRecord[]>([]);
+  const [creatingCommittee, setCreatingCommittee] = useState(false);
+  const [editingCommittee, setEditingCommittee] = useState<CommitteeRecord | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -69,6 +75,10 @@ export default function CommitteesScreen() {
       setMyCommittees(mine.committees);
       setPendingReviews(reviews.reviews);
       setChairDecisions(chair.reviews);
+      if (isSystemAdmin) {
+        const all = await apiClient.listCommittees();
+        setAllCommittees(all.committees);
+      }
       setLoadError('');
     } catch (e) {
       setLoadError(errMsg(e, lang === 'he' ? 'הטעינה נכשלה' : 'Failed to load'));
@@ -76,7 +86,7 @@ export default function CommitteesScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [lang]);
+  }, [lang, isSystemAdmin]);
 
   useEffect(() => { load(); }, [load]);
   useLiveRefresh(load);
@@ -141,6 +151,48 @@ export default function CommitteesScreen() {
         >
           {!!loadError && (
             <Text accessibilityRole="alert" style={{ marginTop: 12, backgroundColor: C.dangerBg, color: C.danger, padding: 10, borderRadius: 8, ...align }}>{loadError}</Text>
+          )}
+
+          {isSystemAdmin && (
+            <>
+              <View style={{ flexDirection: row, alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 8 }}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink }}>{L('כל הוועדות (מנהל מערכת)', 'All Committees (system admin)')}</Text>
+                <Pressable
+                  onPress={() => setCreatingCommittee(true)}
+                  accessibilityRole="button"
+                  style={{ backgroundColor: C.primary, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7 }}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>＋ {L('ועדה חדשה', 'New Committee')}</Text>
+                </Pressable>
+              </View>
+              {allCommittees.length === 0 ? (
+                <Text style={empty}>{L('אין ועדות עדיין', 'No committees yet')}</Text>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {allCommittees.map((c) => (
+                    <View key={c.id} style={card}>
+                      <View style={{ flexDirection: row, justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '600', color: C.ink, flexShrink: 1, ...align }}>{committeeLabel(c)}</Text>
+                        <Pressable onPress={() => setEditingCommittee(c)} accessibilityRole="button" hitSlop={8}>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: C.primary }}>✏️ {L('עריכה', 'Edit')}</Text>
+                        </Pressable>
+                      </View>
+                      {(c.members ?? []).length === 0 ? (
+                        <Text style={{ fontSize: 12, color: C.muted, marginTop: 4, ...align }}>{L('אין חברים', 'No members')}</Text>
+                      ) : (
+                        (c.members ?? []).map((m) => (
+                          <Text key={m.id} style={{ fontSize: 12, color: C.muted, marginTop: 2, ...align }}>
+                            {m.displayName || m.email || m.id}
+                            {m.id === c.chairmanId ? L(' (יו"ר)', ' (Chairman)') : ''}
+                          </Text>
+                        ))
+                      )}
+                      {!c.chairmanId && <Text style={{ fontSize: 12, color: C.muted, marginTop: 2, ...align }}>{L('אין יו"ר', 'No chairman set')}</Text>}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </>
           )}
 
           <Text style={sectionTitle}>{L('בדיקות ממתינות', 'Pending Reviews')}</Text>
@@ -226,7 +278,14 @@ export default function CommitteesScreen() {
             <View style={{ gap: 10 }}>
               {myCommittees.map((c) => (
                 <View key={c.id} style={card}>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: C.ink, ...align }}>{committeeLabel(c)}</Text>
+                  <View style={{ flexDirection: row, justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: C.ink, flexShrink: 1, ...align }}>{committeeLabel(c)}</Text>
+                    {c.chairmanId === uid && (
+                      <Pressable onPress={() => setEditingCommittee(c)} accessibilityRole="button" hitSlop={8}>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: C.primary }}>✏️ {L('עריכה', 'Edit')}</Text>
+                      </Pressable>
+                    )}
+                  </View>
                   <Text style={{ fontSize: 12, color: C.muted, marginTop: 2, ...align }}>
                     {c.chairmanId === uid ? L('את/ה היו"ר', "You're the chairman") : L('חבר/ת ועדה', 'Committee member')}
                     {' · '}
@@ -244,6 +303,12 @@ export default function CommitteesScreen() {
       )}
       {deciding && (
         <ChairDecisionModal review={deciding} lang={lang} onClose={() => setDeciding(null)} onActed={load} />
+      )}
+      {creatingCommittee && (
+        <EditCommitteeModal lang={lang} existingCommittees={allCommittees} onClose={() => setCreatingCommittee(false)} onSaved={load} />
+      )}
+      {editingCommittee && (
+        <EditCommitteeModal lang={lang} committee={editingCommittee} onClose={() => setEditingCommittee(null)} onSaved={load} />
       )}
     </SafeAreaView>
   );
@@ -546,6 +611,242 @@ function ChairDecisionModal({ review, lang, onClose, onActed }: {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ─── Create (system_admin) / edit members+chairman ────────────────────────
+// Mirrors web's app/committees/EditCommitteeModal.tsx. Create mode picks
+// faculty/major/degree/type (fixed once created — they form the doc id);
+// edit mode only changes memberIds/chairmanId.
+const FACULTY_OPTIONS = VALID_FACULTY_IDS.filter((id) => id !== 'all');
+
+function EditCommitteeModal({ committee, existingCommittees = [], lang, onClose, onSaved }: {
+  committee?: CommitteeRecord; existingCommittees?: CommitteeRecord[]; lang: Lang; onClose: () => void; onSaved: () => void;
+}) {
+  const isRtl = lang === 'he';
+  const L = (he: string, en: string) => (lang === 'he' ? he : en);
+  const align = { textAlign: isRtl ? 'right' : 'left' } as const;
+  const row = isRtl ? 'row-reverse' : 'row';
+  const isCreate = !committee;
+
+  const [facultyId, setFacultyId] = useState<string>(committee?.facultyId ?? FACULTY_OPTIONS[0] ?? '');
+  const [major, setMajor] = useState(committee?.major ?? '');
+  const [degreeLevel, setDegreeLevel] = useState<DegreeLevel>(committee?.degreeLevel ?? 'masters');
+  const [type, setType] = useState<'thesis' | 'final_project'>(committee?.type ?? 'thesis');
+  const [memberIds, setMemberIds] = useState<string[]>(committee?.memberIds ?? []);
+  const [chairmanId, setChairmanId] = useState<string | null>(committee?.chairmanId ?? null);
+  const [candidates, setCandidates] = useState<{ id: string; displayName: string; email: string }[]>([]);
+  const [loadingCandidates, setLoadingCandidates] = useState(true);
+  const [search, setSearch] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const majorOptions = majorsForFaculty(facultyId);
+  const degreeOptions = degreeLevelsForMajor(facultyId, major);
+  const conflicting = isCreate
+    ? existingCommittees.find((c) => c.facultyId === facultyId && c.major === major && c.degreeLevel === degreeLevel && c.type === type)
+    : undefined;
+
+  // Snap major → degree → type to valid options as the faculty/major change.
+  useEffect(() => {
+    if (isCreate && majorOptions.length > 0 && !majorOptions.some((m) => m.slug === major)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- snap to a valid option
+      setMajor(majorOptions[0]!.slug);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the faculty changes
+  }, [facultyId]);
+  useEffect(() => {
+    if (isCreate && degreeOptions.length > 0 && !degreeOptions.includes(degreeLevel)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- snap to a valid option
+      setDegreeLevel(degreeOptions[0]!);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the major changes
+  }, [major]);
+  useEffect(() => {
+    // Bachelor's has no thesis track — always final_project.
+    if (isCreate && degreeLevel === 'bachelors' && type !== 'final_project') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- snap to a valid option
+      setType('final_project');
+    }
+  }, [isCreate, degreeLevel, type]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag for the fetch below
+    setLoadingCandidates(true);
+    apiClient.listEligibleCommitteeMembers(facultyId || undefined)
+      .then((res) => { if (!cancelled) setCandidates(res.members); })
+      .catch(() => { if (!cancelled) setCandidates([]); })
+      .finally(() => { if (!cancelled) setLoadingCandidates(false); });
+    return () => { cancelled = true; };
+  }, [facultyId]);
+
+  const toggleMember = (id: string) => {
+    setMemberIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id];
+      if (!next.includes(chairmanId ?? '')) setChairmanId(next.length ? next[0]! : null);
+      return next;
+    });
+  };
+
+  const handleSave = async () => {
+    if (!facultyId || !major) { setError(L('יש לבחור פקולטה ומגמה', 'Faculty and major are required')); return; }
+    if (memberIds.length === 0) { setError(L('יש להוסיף לפחות חבר ועדה אחד', 'At least one committee member is required')); return; }
+    setSaving(true);
+    setError('');
+    try {
+      if (isCreate) {
+        await apiClient.createCommittee({ facultyId, major, degreeLevel, type, chairmanId: chairmanId ?? undefined, memberIds });
+      } else {
+        await apiClient.updateCommittee(committee!.id, { memberIds, chairmanId });
+      }
+      onSaved();
+      onClose();
+    } catch (e) {
+      setError(errMsg(e, L('השמירה נכשלה', 'Save failed')));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const nameOf = (id: string) => {
+    const c = candidates.find((x) => x.id === id);
+    return c?.displayName || c?.email || committee?.members?.find((m) => m.id === id)?.displayName || id;
+  };
+
+  const chip = (key: string, label: string, active: boolean, onPress: () => void) => (
+    <Pressable
+      key={key}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: active }}
+      style={{ borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6, borderColor: active ? C.primary : C.line, backgroundColor: active ? C.primaryBg : C.card }}
+    >
+      <Text style={{ fontSize: 13, fontWeight: active ? '700' : '500', color: active ? C.primary : C.ink }}>{label}</Text>
+    </Pressable>
+  );
+  const fieldLabel = (text: string) => <Text style={{ fontWeight: '600', color: C.ink, marginBottom: 6, ...align }}>{text}</Text>;
+  const chips = { flexDirection: row, flexWrap: 'wrap', gap: 6 } as const;
+
+  const q = search.trim().toLowerCase();
+  const shown = q ? candidates.filter((c) => c.displayName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)) : candidates;
+
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={{ flexDirection: row, justifyContent: 'space-between', alignItems: 'center', padding: 16 }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: C.ink }}>
+              {isCreate ? L('הקמת ועדה', 'Create Committee') : L('עריכת חברי ועדה', 'Edit Committee Members')}
+            </Text>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={L('סגור', 'Close')} hitSlop={10}>
+              <Text style={{ fontSize: 18, color: C.muted }}>✕</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 14 }} keyboardShouldPersistTaps="handled">
+            {isCreate ? (
+              <>
+                <View>
+                  {fieldLabel(L('פקולטה', 'Faculty'))}
+                  <View style={chips}>{FACULTY_OPTIONS.map((f) => chip(f, facultyLabel(f, lang), facultyId === f, () => setFacultyId(f)))}</View>
+                </View>
+                <View>
+                  {fieldLabel(L('מגמה', 'Major'))}
+                  <View style={chips}>{majorOptions.map((m) => chip(m.slug, m.label[lang], major === m.slug, () => setMajor(m.slug)))}</View>
+                </View>
+                <View>
+                  {fieldLabel(L('תואר', 'Degree'))}
+                  <View style={chips}>
+                    {DEGREE_LEVELS.filter((d) => degreeOptions.includes(d.key)).map((d) => chip(d.key, d.label[lang], degreeLevel === d.key, () => setDegreeLevel(d.key)))}
+                  </View>
+                </View>
+                <View>
+                  {fieldLabel(L('סוג ועדה', 'Committee Type'))}
+                  <View style={chips}>
+                    {degreeLevel === 'masters' && chip('thesis', L('תזה', 'Thesis'), type === 'thesis', () => setType('thesis'))}
+                    {chip('final_project', L('פרויקט גמר', 'Final Project'), type === 'final_project', () => setType('final_project'))}
+                  </View>
+                </View>
+              </>
+            ) : (
+              <Text style={{ fontSize: 13, color: C.muted, ...align }}>
+                {facultyLabel(committee!.facultyId as FacultyId, lang)} · {majorsForFaculty(committee!.facultyId).find((m) => m.slug === committee!.major)?.label[lang] ?? committee!.major} ·{' '}
+                {DEGREE_LEVELS.find((d) => d.key === committee!.degreeLevel)?.label[lang] ?? committee!.degreeLevel} ·{' '}
+                {committee!.type === 'thesis' ? L('תזה', 'Thesis') : L('פרויקט גמר', 'Final Project')}
+              </Text>
+            )}
+
+            {!!conflicting && (
+              <Text accessibilityRole="alert" style={{ backgroundColor: C.dangerBg, color: C.danger, padding: 10, borderRadius: 8, fontSize: 12, ...align }}>
+                ⚠️ {L('ועדה כבר קיימת עבור שילוב זה — שמירה תחליף את חבריה הקיימים.', 'A committee already exists for this combination — saving will replace its existing members.')}
+              </Text>
+            )}
+
+            <View>
+              {fieldLabel(L(`חברי ועדה (${memberIds.length})`, `Committee Members (${memberIds.length})`))}
+              <TextInput
+                accessibilityLabel={L('חיפוש לפי שם או אימייל', 'Search by name or email')}
+                value={search}
+                onChangeText={setSearch}
+                placeholder={L('חיפוש לפי שם או אימייל', 'Search by name or email')}
+                placeholderTextColor={C.faint}
+                autoCapitalize="none"
+                style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 8, color: C.ink, marginBottom: 6, ...align }}
+              />
+              {loadingCandidates ? (
+                <ActivityIndicator color={C.primary} />
+              ) : (
+                <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.line }}>
+                  {shown.length === 0 && <Text style={{ fontSize: 12, color: C.muted, padding: 10, ...align }}>{L('לא נמצאו מועמדים', 'No candidates found')}</Text>}
+                  {shown.map((c) => {
+                    const checked = memberIds.includes(c.id);
+                    return (
+                      <Pressable
+                        key={c.id}
+                        onPress={() => toggleMember(c.id)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked }}
+                        style={{ flexDirection: row, alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.bg }}
+                      >
+                        <Text style={{ fontSize: 16, color: checked ? C.primary : C.faint }}>{checked ? '☑' : '☐'}</Text>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: C.ink, fontSize: 14, ...align }} numberOfLines={1}>{c.displayName || c.email}</Text>
+                          {!!c.email && <Text style={{ color: C.muted, fontSize: 11, ...align }} numberOfLines={1}>{c.email}</Text>}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+
+            {memberIds.length > 0 && (
+              <View>
+                {fieldLabel(L('יו"ר הוועדה', 'Chairman'))}
+                <View style={chips}>
+                  {chip('__none', L('לא נבחר', 'Not set'), !chairmanId, () => setChairmanId(null))}
+                  {memberIds.map((id) => chip(id, nameOf(id), chairmanId === id, () => setChairmanId(id)))}
+                </View>
+              </View>
+            )}
+
+            {!!error && (
+              <Text accessibilityRole="alert" style={{ backgroundColor: C.dangerBg, color: C.danger, padding: 10, borderRadius: 8, ...align }}>{error}</Text>
+            )}
+
+            <View style={{ flexDirection: row, gap: 8, marginBottom: 24 }}>
+              <Pressable onPress={onClose} accessibilityRole="button" style={{ flex: 1, borderRadius: 10, borderWidth: 1, borderColor: C.line, paddingVertical: 11, alignItems: 'center', backgroundColor: C.card }}>
+                <Text style={{ color: C.ink, fontWeight: '600' }}>{L('ביטול', 'Cancel')}</Text>
+              </Pressable>
+              <Pressable onPress={handleSave} disabled={saving} accessibilityRole="button" style={{ flex: 1, borderRadius: 10, backgroundColor: C.primary, paddingVertical: 11, alignItems: 'center', opacity: saving ? 0.6 : 1 }}>
+                {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={{ color: '#fff', fontWeight: '700' }}>{L('שמירה', 'Save')}</Text>}
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </Modal>
   );
 }

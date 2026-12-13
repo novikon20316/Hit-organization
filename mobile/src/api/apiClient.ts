@@ -591,6 +591,29 @@ class ApiClient {
 
   // ─── COMMITTEES — see server's committeeReviewController.ts /
   // parallelSignoffController.ts. Same endpoints web's /committees uses ────
+  /** system_admin: every committee (with member names). */
+  async listCommittees() {
+    const response = await this.api.get('/api/committees');
+    return response.data as { committees: CommitteeRecord[] };
+  }
+
+  async listEligibleCommitteeMembers(facultyId?: string) {
+    const response = await this.api.get('/api/committees/eligible-members', { params: facultyId ? { facultyId } : undefined });
+    return response.data as { members: { id: string; displayName: string; email: string; role: string; facultyId: string }[] };
+  }
+
+  /** system_admin only — upserts the one committee for this combination. */
+  async createCommittee(payload: { facultyId: string; major: string; degreeLevel: 'bachelors' | 'masters'; type: 'thesis' | 'final_project'; chairmanId?: string; memberIds: string[] }) {
+    const response = await this.api.post('/api/committees', payload);
+    return response.data as { success: boolean; id: string };
+  }
+
+  /** system_admin, or the committee's own chairman. */
+  async updateCommittee(id: string, payload: { memberIds: string[]; chairmanId: string | null }) {
+    const response = await this.api.put(`/api/committees/${id}`, payload);
+    return response.data as { success: boolean };
+  }
+
   async getMyCommittees() {
     const response = await this.api.get('/api/committees/mine');
     return response.data as { committees: CommitteeRecord[] };
@@ -776,6 +799,8 @@ export interface CommitteeRecord {
   type: 'thesis' | 'final_project';
   chairmanId: string | null;
   memberIds: string[];
+  /** Only on GET /api/committees (system_admin list) — names resolved live. */
+  members?: { id: string; displayName: string; email: string }[];
 }
 
 export interface CommitteePendingReview {
