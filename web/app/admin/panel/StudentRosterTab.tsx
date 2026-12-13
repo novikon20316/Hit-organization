@@ -18,6 +18,15 @@ import { InfoTooltip } from '@/components/InfoTooltip';
 import { AddRosterEntryModal } from './AddRosterEntryModal';
 import { rosterLinkStatus, ROSTER_STATE_LABEL, type RosterEntry, type RosterLinkStatus, type RosterState } from './types';
 
+// Roster cards are titled by name, not by ID number: an ID number pins down
+// exactly one real person, so it isn't put on screen in full — only its last
+// 3 digits, enough to tell two same-named students apart. The full number is
+// still searchable and shown in the edit form.
+function maskIdNumber(id: string): string {
+  const digits = String(id ?? '');
+  return digits.length <= 3 ? '•••' : '••••••' + digits.slice(-3);
+}
+
 const selectCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
 const inputCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
 
@@ -325,10 +334,10 @@ export function StudentRosterTab() {
             <div key={entry.id} className="rounded-[var(--radius)] border border-line bg-surface p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-ink" dir="ltr">
-                    {entry.studentId}
+                  <p className="truncate text-sm font-semibold text-ink">{entry.fullName || '—'}</p>
+                  <p className="text-xs text-muted">
+                    {lang === 'he' ? 'ת.ז.' : 'ID'} <span dir="ltr">{maskIdNumber(entry.studentId)}</span>
                   </p>
-                  <p className="truncate text-xs text-muted">{entry.fullName || '—'}</p>
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${ROSTER_STATE_LABEL[entry.rosterState ?? 'uploaded'].cls}`}>
                   {ROSTER_STATE_LABEL[entry.rosterState ?? 'uploaded'][lang]}

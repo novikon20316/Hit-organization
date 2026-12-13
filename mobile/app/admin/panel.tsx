@@ -105,6 +105,15 @@ const FEEDBACK_CATEGORY_LABEL = {
   other:           { he: 'אחר',        en: 'Other' },
 } as const;
 
+// Roster cards are titled by name, not by ID number: an ID number pins down
+// exactly one real person, so it isn't put on screen in full — only its last
+// 3 digits, enough to tell two same-named students apart. The full number is
+// still searchable and shown in the edit form.
+function maskIdNumber(id: string): string {
+  const digits = String(id ?? '');
+  return digits.length <= 3 ? '•••' : '••••••' + digits.slice(-3);
+}
+
 export default function PanelScreen() {
   const router = useRouter();
   const [projectFile, setProjectFile] = useState<string | null>(null);
@@ -2331,8 +2340,8 @@ export default function PanelScreen() {
                 <View key={entry.id} style={[styles.projectMilestoneCard, { borderRadius: 14, borderWidth: 1, borderColor: ap.outlineVariant, shadowOpacity: 0, elevation: 0 }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.projectTitle}>{entry.studentId}</Text>
-                      <Text style={styles.projectMeta}>{entry.fullName || '—'}</Text>
+                      <Text style={styles.projectTitle}>{entry.fullName || '—'}</Text>
+                      <Text style={styles.projectMeta}>{lang === 'he' ? 'ת.ז.' : 'ID'} {maskIdNumber(entry.studentId)}</Text>
                     </View>
                     <View
                       style={{
