@@ -24,43 +24,43 @@ interface Ctx {
 }
 
 const records = (role: string, { lang, push }: Ctx): HeaderMenuItem => ({
-  key: 'project-records', icon: '📜',
+  key: 'project-records', icon: '📜', href: `/${role}/records`,
   label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records',
   onPress: () => push({ pathname: `/${role}/records`, params: { lang } }),
 });
 
 const relayTasks = ({ lang, push }: Ctx): HeaderMenuItem => ({
-  key: 'relay-tasks', icon: '📨',
+  key: 'relay-tasks', icon: '📨', href: '/relay-tasks',
   label: lang === 'he' ? 'החלטות להעברה' : 'Decisions to Relay',
   onPress: () => push('/relay-tasks'),
 });
 
 const stuckMilestones = ({ lang, push }: Ctx): HeaderMenuItem => ({
-  key: 'stuck-milestones', icon: '⏳',
+  key: 'stuck-milestones', icon: '⏳', href: '/stuck-milestones',
   label: lang === 'he' ? 'אבני דרך תקועות' : 'Stuck Milestones',
   onPress: () => push({ pathname: '/stuck-milestones', params: { lang } }),
 });
 
 const milestoneTemplates = ({ lang, push }: Ctx): HeaderMenuItem => ({
-  key: 'milestone-templates', icon: '🧬',
+  key: 'milestone-templates', icon: '🧬', href: '/WorkflowTemplateManager',
   label: lang === 'he' ? 'ניהול תבניות אבני דרך' : 'Manage Milestone Templates',
   onPress: () => push('/WorkflowTemplateManager'),
 });
 
 const projectTemplates = ({ lang, push }: Ctx): HeaderMenuItem => ({
-  key: 'project-templates', icon: '📋',
+  key: 'project-templates', icon: '📋', href: '/Facultytemplatemanager',
   label: lang === 'he' ? 'ניהול תבניות פרויקט' : 'Manage Project Templates',
   onPress: () => push('/Facultytemplatemanager'),
 });
 
 const reports = ({ lang, push }: Ctx): HeaderMenuItem => ({
-  key: 'reports', icon: '📊',
+  key: 'reports', icon: '📊', href: '/Reports',
   label: lang === 'he' ? 'דוחות' : 'Reports',
   onPress: () => push('/Reports'),
 });
 
 const bulkPermissions = ({ lang, push }: Ctx): HeaderMenuItem => ({
-  key: 'bulk-permissions', icon: '🛡️',
+  key: 'bulk-permissions', icon: '🛡️', href: '/BulkPermissionsManager',
   label: lang === 'he' ? 'הרשאות מרוכזות לפי תפקיד' : 'Bulk Permissions by Role',
   onPress: () => push('/BulkPermissionsManager'),
 });
@@ -72,6 +72,7 @@ function adminItems({ lang, push, unreadByTargetScreen, markTabSeen }: Ctx): Hea
     ...ADMIN_NAVIGATION_ITEMS.map((item, i) => ({
       key: item.key,
       icon: item.icon,
+      href: item.href,
       label: item.label[lang],
       badge: badgeFor(item.badgeTargetScreens),
       sectionTitle: i === 0 ? (lang === 'he' ? 'ניווט' : 'Navigation') : undefined,
@@ -83,6 +84,7 @@ function adminItems({ lang, push, unreadByTargetScreen, markTabSeen }: Ctx): Hea
     ...ADMIN_DIRECTORY_ITEMS.map((item, i) => ({
       key: item.key,
       icon: item.icon,
+      href: item.href,
       label: item.label[lang],
       sectionTitle: i === 0 ? (lang === 'he' ? 'תוכן וניהול' : 'Directories & Config') : undefined,
       onPress: () => push(item.href),

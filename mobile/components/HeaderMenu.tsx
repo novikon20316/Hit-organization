@@ -30,6 +30,12 @@ export interface HeaderMenuItem {
    *  item list into named sections instead of one flat list. Ignored in the
    *  default dropdown mode, which stays short enough not to need it. */
   sectionTitle?: string;
+  /** The screen this item opens (e.g. '/committees', '/admin/panel?tab=users').
+   *  TopBar compares it with the current route to set `active`. */
+  href?: string;
+  /** The user is already on this item's screen: the row is highlighted and
+   *  can't be tapped. */
+  active?: boolean;
 }
 
 interface Props {
@@ -56,17 +62,20 @@ export default function HeaderMenu({ items, isRtl, triggerBadge, fullScreen, tit
         <Text style={[s.sectionTitle, isRtl && { textAlign: 'right' }]}>{item.sectionTitle}</Text>
       )}
       <Pressable
-        style={[s.row, isRtl && s.rowReverse]}
+        style={[s.row, isRtl && s.rowReverse, item.active && activeRow]}
         onPress={() => { setOpen(false); item.onPress(); }}
+        disabled={item.active}
         accessibilityRole="button"
+        accessibilityState={{ selected: !!item.active, disabled: !!item.active }}
       >
         <Text style={s.rowIcon}>{item.icon}</Text>
         <Text
-          style={[s.rowLabel, item.danger && s.rowLabelDanger, isRtl && { textAlign: 'right' }]}
+          style={[s.rowLabel, item.danger && s.rowLabelDanger, item.active && activeLabel, isRtl && { textAlign: 'right' }]}
           numberOfLines={1}
         >
           {item.label}
         </Text>
+        {item.active && <Text style={activeLabel}>✓</Text>}
         {!!item.badge && item.badge > 0 && (
           <View style={s.badge}>
             <Text style={s.badgeText}>{item.badge > 9 ? '9+' : item.badge}</Text>
@@ -125,3 +134,5 @@ export default function HeaderMenu({ items, isRtl, triggerBadge, fullScreen, tit
 }
 
 const s = HeaderMenuStyles;
+const activeRow = { backgroundColor: '#EDE9FE', borderRadius: 8 } as const;
+const activeLabel = { color: '#6D28D9', fontWeight: '700' } as const;

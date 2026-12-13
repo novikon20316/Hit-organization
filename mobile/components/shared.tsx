@@ -9,7 +9,7 @@ import {
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../src/firebase/firebase';
 import { doc, getDoc, Timestamp } from 'firebase/firestore';
-import { useRouter } from 'expo-router';
+import { useRouter, usePathname, useGlobalSearchParams } from 'expo-router';
 import type { Lang } from './i18n';
 import { apiClient } from '../src/api/apiClient';
 import HeaderMenu, { type HeaderMenuItem } from './HeaderMenu';
@@ -600,6 +600,8 @@ export function TopBar({
   showBack = true, fullScreenMenu = false, isHome = false,
 }: TopBarProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const { tab: currentTab } = useGlobalSearchParams<{ tab?: string }>();
   const accent = ROLE_ACCENT[role];
   const [securityModal, setSecurityModal] = useState(false);
   const [myDetailsModal, setMyDetailsModal] = useState(false);
@@ -669,14 +671,14 @@ export function TopBar({
     }] : []),
     ...[
       ...(showCommittees ? [{
-        key: 'committees', icon: '🧑‍⚖️',
+        key: 'committees', icon: '🧑‍⚖️', href: '/committees',
         label: lang === 'he' ? 'ועדות' : 'Committees',
         badge: unreadByTargetScreen.committees ?? 0,
         onPress: () => { markTabSeen(['committees']); router.push('/committees' as any); },
       }] : []),
       // CS thesis exam (app/thesis-exam.tsx) — any role, only while taking part.
       ...(hasThesisExams ? [{
-        key: 'thesis-exam', icon: '🎓',
+        key: 'thesis-exam', icon: '🎓', href: '/thesis-exam',
         label: lang === 'he' ? 'בחינת תזה' : 'Thesis Exam',
         badge: unreadByTargetScreen.thesis_exam ?? 0,
         onPress: () => { markTabSeen(['thesis_exam']); router.push('/thesis-exam' as any); },
@@ -690,6 +692,20 @@ export function TopBar({
       onPress: handleSignOut,
     },
   ];
+
+  // The item for the screen the user is on is highlighted and not tappable.
+  // An href's ?tab= must match too (admin/panel shows one section per tab);
+  // panel opened with no ?tab= (its Overview) matches no panel item.
+  const isCurrentScreen = (href?: string) => {
+    if (!href) return false;
+    const [path, query] = href.split('?');
+    if (path.toLowerCase() !== pathname.toLowerCase()) return false;
+    const wantTab = new URLSearchParams(query ?? '').get('tab');
+    return !wantTab || wantTab === (currentTab ?? '');
+  };
+  const menuItemsWithActive = menuItems.map((item) => (
+    isCurrentScreen(item.href) ? { ...item, active: true } : item
+  ));
 
   return (
     <>
@@ -748,7 +764,7 @@ export function TopBar({
             <Text style={tb.langText}>{lang === 'he' ? 'EN' : 'עב'}</Text>
           </Pressable>
           <HeaderMenu
-            items={menuItems}
+            items={menuItemsWithActive}
             isRtl={isRtl}
             triggerBadge={myMissingCount}
             fullScreen={useFullScreenMenu}
