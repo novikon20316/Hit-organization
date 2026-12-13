@@ -47,6 +47,14 @@ const FAILURE_THRESHOLD = 3;
 //      real account.
 const MIN_MS_BETWEEN_COUNTED_ATTEMPTS = 5000;
 
+// SECURITY (audit H3): anonymous failed-login reports could lock the same
+// account again right after the owner answered "it was me" — anyone who
+// knows an email could keep a coordinator or admin locked out indefinitely.
+// Reports from this unauthenticated path now lock an account at most once
+// per window; later bursts inside it are logged but don't disable it again
+// (the sign-in itself still fails on the wrong password).
+const ANON_LOCKOUT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 // Deliberately NOT reusing examinerAccess.ts's generateUniqueCode — its
 // charset includes `%`, `@`, `$` etc., which are safe in a query string
 // (?token=...) but break when used as a raw URL PATH segment (confirmed live:
@@ -264,6 +272,11 @@ export async function reportFailedLogin(
 
   const uid = userRecord.uid;
 
+  // An account with no password sign-in (Google/Apple only) has no password
+  // to guess: Google answers "invalid credentials" for any password, which
+  // used to count as a strike and let anyone lock such an account.
+  if (!userRecord.providerData.some((p) => p.providerId === 'password')) return { locked: false };
+
   // Feeds the "Live Transportation" admin table with a visible comment for
   // every confirmed-wrong-password attempt, not just the 3rd-strike lockout
   // below — uses the Admin-Auth record's own displayName so this doesn't add
@@ -303,12 +316,15 @@ export async function reportFailedLogin(
 
     const newCount = (data.failedLoginCount ?? 0) + 1;
     if (newCount >= FAILURE_THRESHOLD) {
+      const lastAnonLockoutAt = (data.lastAnonLockoutAt?.toMillis?.() as number | undefined) ?? 0;
+      const lockedRecently = lastAnonLockoutAt > 0 && Date.now() - lastAnonLockoutAt < ANON_LOCKOUT_WINDOW_MS;
       transaction.set(securityRef, {
         failedLoginCount: 0,
         lastFailedPasswordHash: passwordHash,
         lastFailedLoginAt: FieldValue.serverTimestamp(),
+        ...(lockedRecently ? {} : { lastAnonLockoutAt: FieldValue.serverTimestamp() }),
       }, { merge: true });
-      return true;
+      return !lockedRecently;
     }
 
     transaction.set(securityRef, {

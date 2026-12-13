@@ -16,7 +16,8 @@ import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import { AuthenticatedRequest, matchedRole } from '../middleware/auth.js';
 import { VALID_ROLES } from '../services/userImportExport.js';
-import { validateScopeDescriptor, VIEW_TYPES, ACTION_TYPES, DELEGATE_RESTRICTED_ACTIONS, type ViewType, type ActionType, type ScopeRule } from '../config/permissionScopes.js';
+import { validateScopeDescriptor, VIEW_TYPES, ACTION_TYPES, DELEGATE_RESTRICTED_ACTIONS, ADMIN_TIER_ROLES, type ViewType, type ActionType, type ScopeRule } from '../config/permissionScopes.js';
+import { effectiveFacultyIds } from '../services/scopeAuthorization.js';
 import { logAuditEvent } from '../services/auditLog.js';
 import { L } from '../utils/localize.js';
 
@@ -104,10 +105,30 @@ export const applyPermissionsToRole = async (req: AuthenticatedRequest, res: Res
     return res.status(403).json({ message: L(req, 'Only system_admin may grant delete_users or all_actions.', 'רק מנהל מערכת יכול להעניק את ההרשאות delete_users או all_actions.') });
   }
 
+  // SECURITY: a delegate can never bulk-grant to an admin-tier role — that
+  // includes their own role, so a grad_school_head could otherwise give
+  // every grad_school_head (themselves too) edit_users/add_users at once.
+  if (callerRole !== 'system_admin' && ADMIN_TIER_ROLES.includes(targetRole)) {
+    return res.status(403).json({ message: L(req, 'Only system_admin may grant permissions to an admin-tier role.', 'רק מנהל מערכת יכול להעניק הרשאות לתפקיד בדרגת ניהול.') });
+  }
+
   // A faculty_admin's bulk grant can never escape their own faculty, no
   // matter what the request body claims — this is the whole point of §5.
   if (callerRole === 'faculty_admin') {
     facultyId = req.user!.facultyId;
+  }
+  // SECURITY: a grad_school_head is confined to the faculties their role
+  // covers (facultyId + gradSchoolHeadFacultyIds). A missing facultyId used
+  // to fall through to 'all' below — an institution-wide grant from a head
+  // who may cover one faculty. Only a head whose own scope is 'all' may
+  // grant 'all'.
+  if (callerRole === 'grad_school_head') {
+    const allowed = effectiveFacultyIds(req.user as any, 'gradSchoolHeadFacultyIds');
+    if (allowed !== 'all') {
+      if (!facultyId || !allowed.includes(facultyId)) {
+        return res.status(403).json({ message: L(req, 'Choose a faculty within your own scope.', 'יש לבחור פקולטה בתחום הסמכות שלך.') });
+      }
+    }
   }
   facultyId = facultyId || 'all';
 

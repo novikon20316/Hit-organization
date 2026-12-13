@@ -56,6 +56,28 @@ service cloud.firestore {
     function facultyId(u) {
       return u.get('facultyId', '');
     }
+    // A deactivated account (isActive:false, set only through the API) gets
+    // no staff-level reach here. Deactivation also disables sign-in now
+    // (server/src/services/accountSignIn.ts); this covers the up-to-an-hour
+    // an already-issued ID token stays valid.
+    function isActiveAccount(u) {
+      return u.get('isActive', true) != false;
+    }
+    // Whole-collection users queries. The only client one is
+    // UngradedCsMastersTab.tsx (web), shown to administrative coordinators
+    // and grad school heads; everything else goes through the API. This used
+    // to be every staff role, so any supervisor or examiner could pull every
+    // user's national ID, email and grades with one query.
+    function canListUsers(u) {
+      return isActiveAccount(u) && (
+        hasRole(u, 'system_admin') ||
+        hasRole(u, 'administrative_secretary') ||
+        hasRole(u, 'grad_school_head')
+      );
+    }
+    function isActiveStaff(u) {
+      return isActiveAccount(u) && isStaffRole(u);
+    }
     // Two users on the same active project. Enrollment writes both
     // activeProjectId (latest) and activeProjectIds (all — see
     // server/src/services/projectEnrollment.ts), and trackChange.ts rewrites
@@ -168,10 +190,10 @@ service cloud.firestore {
       allow get:   if isVerifiedSignedIn() && (
         request.auth.uid == userId ||
         isStaffRole(resource.data) ||
-        isStaffRole(userDoc()) ||
+        isActiveStaff(userDoc()) ||
         sharesActiveProject(userDoc(), resource.data)
       );
-      allow list:  if isVerifiedSignedIn() && isStaffRole(userDoc());
+      allow list:  if isVerifiedSignedIn() && canListUsers(userDoc());
 
       // CRITICAL FIX: this used to be a single unrestricted `allow write`
       // covering create+update+delete, granted to (a) the doc's own owner
@@ -221,10 +243,9 @@ service cloud.firestore {
       // also goes through toggle-status) needs a direct-write fallback here,
       // so this branch is narrowed to system_admin only rather than removed
       // entirely.
-      allow update: if isSignedIn() && userId != request.auth.uid && role(userDoc()) == 'system_admin' &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'isActive'
-        ]);
+      // Removed (audit H4): every client now uses the toggle-status /
+      // toggle-active endpoints, which also disable sign-in and write the
+      // audit log; a direct write here did neither.
 
       // TOTP secret/recovery-hash — server (Admin SDK) only. Admin SDK bypasses
       // rules entirely, so this doesn't break 2FA; it just stops the parent
@@ -668,7 +689,9 @@ service cloud.firestore {
       // create lockdown above. No client code updates notifications
       // directly (mark-read goes through the server), so denied outright.
       allow update: if false;
-      allow delete: if isSignedIn() && role(userDoc()) == 'system_admin';
+      // No client deletes notifications (the server archives them); a
+      // password-only admin session could otherwise wipe anyone's inbox.
+      allow delete: if false;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -712,12 +735,17 @@ service cloud.firestore {
       // signed-in student.
       allow read:  if isSignedIn() &&
         docId in ['usersChangeSignal', 'defenseScheduleChangeSignal'];
-      allow write: if isSignedIn() && role(userDoc()) == 'system_admin';
+      // Server (Admin SDK) only — no client writes config/*. A password-only
+      // admin session could otherwise change payment rates directly, with no
+      // 2FA and no audit log.
+      allow write: if false;
     }
 
     match /system/{docId} {
       allow read:  if docId == 'maintenance' || isSignedIn();
-      allow write: if isSignedIn() && role(userDoc()) == 'system_admin';
+      // Server only, same as config/* — 2FA enforcement, maintenance,
+      // force-update and reminder switches all go through the API.
+      allow write: if false;
     }
 
     // Presence heartbeats (server/src/controllers/presenceController.ts) —

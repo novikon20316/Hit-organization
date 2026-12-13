@@ -9,6 +9,7 @@ import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import { pauseProjectClock, resumeProjectClock, getProjectClockPauseState, isValidClockPauseReason } from '../services/clockPause.js';
 import type { ClockPause } from '../services/studentProgress.js';
 import { L } from '../utils/localize.js';
+import { canManageProject } from '../services/scopeAuthorization.js';
 import { clientMessage } from '../utils/clientError.js';
 
 function serializePause(p: ClockPause) {
@@ -33,6 +34,9 @@ export const getClockPauseState = async (req: AuthenticatedRequest, res: Respons
   if (!req.user) return res.status(401).json({ message: L(req, 'Unauthorized.', 'משתמש לא מאומת.') });
   if (!hasClockPauseAccess(req)) return res.status(403).json({ message: L(req, 'Forbidden.', 'הגישה נדחתה.') });
   if (!projectId || typeof projectId !== 'string') return res.status(400).json({ message: L(req, 'Missing projectId.', 'חסר מזהה פרויקט.') });
+  // Own faculty/scope only — pause reasons are personal (illness, parental
+  // leave), and pausing moves another faculty's overdue tracking.
+  if (!(await canManageProject(req.user, projectId))) return res.status(403).json({ message: L(req, 'This project is outside your scope.', 'הפרויקט אינו בתחום הסמכות שלך.') });
 
   try {
     const state = await getProjectClockPauseState(projectId);
@@ -51,6 +55,9 @@ export const pauseClock = async (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ message: L(req, 'Unauthorized.', 'משתמש לא מאומת.') });
   if (!hasClockPauseAccess(req)) return res.status(403).json({ message: L(req, 'Forbidden.', 'הגישה נדחתה.') });
   if (!projectId || typeof projectId !== 'string') return res.status(400).json({ message: L(req, 'Missing projectId.', 'חסר מזהה פרויקט.') });
+  // Own faculty/scope only — pause reasons are personal (illness, parental
+  // leave), and pausing moves another faculty's overdue tracking.
+  if (!(await canManageProject(req.user, projectId))) return res.status(403).json({ message: L(req, 'This project is outside your scope.', 'הפרויקט אינו בתחום הסמכות שלך.') });
   if (!isValidClockPauseReason(reason)) {
     return res.status(400).json({ message: L(req, 'reason must be one of reserve_duty, illness, maternity_paternity, other.', 'הסיבה חייבת להיות אחת מהבאות: reserve_duty, illness, maternity_paternity, other.') });
   }
@@ -68,6 +75,9 @@ export const resumeClock = async (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ message: L(req, 'Unauthorized.', 'משתמש לא מאומת.') });
   if (!hasClockPauseAccess(req)) return res.status(403).json({ message: L(req, 'Forbidden.', 'הגישה נדחתה.') });
   if (!projectId || typeof projectId !== 'string') return res.status(400).json({ message: L(req, 'Missing projectId.', 'חסר מזהה פרויקט.') });
+  // Own faculty/scope only — pause reasons are personal (illness, parental
+  // leave), and pausing moves another faculty's overdue tracking.
+  if (!(await canManageProject(req.user, projectId))) return res.status(403).json({ message: L(req, 'This project is outside your scope.', 'הפרויקט אינו בתחום הסמכות שלך.') });
 
   try {
     const pause = await resumeProjectClock(projectId, req.user.uid, req.user.role);

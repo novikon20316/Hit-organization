@@ -10,6 +10,7 @@ import { checkDeletionEligibility, purgeAccount, getEffectiveRoles } from '../se
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
 import { VALID_ROLES, generateTempPassword, setTempPasswordHash } from '../services/userImportExport.js';
+import { blockSignIn } from '../services/accountSignIn.js';
 import { listPendingLockouts, liftLockout, clearStalePendingIncident } from '../services/loginSecurity.js';
 import { getSystemHealth, getDeliveryLog, DELIVERY_CHANNELS, type DeliveryChannel } from '../services/systemHealth.js';
 import { eraseProjectDirectly } from '../services/projectErasure.js';
@@ -1428,6 +1429,9 @@ export const toggleUserStatusAdmin = async (req: AuthenticatedRequest, res: Resp
       await clearStalePendingIncident(userId);
       // A reactivated supervisor picks up anything that waited on their email.
       await linkPendingSupervisorAssignments(userId);
+    } else {
+      // Stop sign-in and direct Firestore access too — see services/accountSignIn.ts.
+      await blockSignIn(userId);
     }
 
     return res.status(200).json({ success: true, message: `User status updated to ${isActive ? 'Active' : 'Suspended'}.` });

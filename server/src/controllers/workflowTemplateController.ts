@@ -34,7 +34,7 @@ import { previewRetroactiveImpact, applyTemplateRetroactively } from '../service
 import { buildTemplateReview } from '../services/workflowTemplateReview.js';
 import { majorsForFaculty } from '../config/majors.js';
 import { logAuditEvent } from '../services/auditLog.js';
-import { hasActionGrant, ResourceScope } from '../services/scopeAuthorization.js';
+import { hasActionGrant, ResourceScope, facultyIdMatches, withinCoordinatorScope } from '../services/scopeAuthorization.js';
 import { L } from '../utils/localize.js';
 
 const PROCESS_TYPES: ProcessType[] = ['msc_thesis', 'msc_project', 'bsc_project'];
@@ -57,10 +57,26 @@ function isMastersProcess(processType: ProcessType): boolean {
   return processType === 'msc_thesis' || processType === 'msc_project';
 }
 
-function canApprove(processType: ProcessType, user: AuthenticatedRequest['user']): boolean {
-  return isMastersProcess(processType)
-    ? hasAnyRole(user, GRAD_SCHOOL_APPROVER_ROLES)
-    : hasAnyRole(user, FACULTY_APPROVER_ROLES);
+// SECURITY: approval used to check the role only, so a coordinator or
+// faculty_admin of faculty A could approve, reject or delete faculty B's
+// templates (and an approved template can be applied retroactively to B's
+// in-progress projects). Each approver role now covers only its own
+// faculty/scope; system_admin stays unrestricted.
+function canApprove(
+  processType: ProcessType,
+  user: AuthenticatedRequest['user'],
+  template: { facultyId?: string; major?: string | null },
+): boolean {
+  if (!user) return false;
+  if (hasAnyRole(user, ['system_admin'])) return true;
+  const facultyId = typeof template.facultyId === 'string' ? template.facultyId : '';
+  if (!facultyId) return false;
+  if (isMastersProcess(processType)) {
+    return hasAnyRole(user, ['grad_school_head']) && facultyIdMatches(user, facultyId, 'gradSchoolHeadFacultyIds');
+  }
+  if (hasAnyRole(user, ['faculty_admin']) && facultyIdMatches(user, facultyId, 'facultyAdminFacultyIds')) return true;
+  if (hasAnyRole(user, ['coordinator']) && withinCoordinatorScope(user, { facultyId, ...(template.major ? { major: template.major } : {}) })) return true;
+  return false;
 }
 
 /** Maps a template doc's own facultyId/major/processType to the ResourceScope
@@ -875,7 +891,7 @@ export const approveWorkflowTemplateController = async (req: AuthenticatedReques
     const data = snap.data()!;
     const processType = data.processType as ProcessType;
 
-    if (!canApprove(processType, req.user) && !hasActionGrant(req.user, 'approve_templates', templateResourceScope({ facultyId: data.facultyId, major: data.major, processType }))) {
+    if (!canApprove(processType, req.user, data) && !hasActionGrant(req.user, 'approve_templates', templateResourceScope({ facultyId: data.facultyId, major: data.major, processType }))) {
       return res.status(403).json({
         message: isMastersProcess(processType)
           ? L(req, 'Only the grad school head can approve this process type.', 'רק ראש בית הספר ללימודי מוסמכים יכול לאשר סוג תהליך זה.')
@@ -950,7 +966,7 @@ export const getWorkflowTemplateReviewController = async (req: AuthenticatedRequ
     const scope = templateResourceScope({ facultyId: data.facultyId, major: data.major ?? null, processType });
 
     const hasGrant = hasActionGrant(req.user, 'approve_templates', scope);
-    if (!matchedRole(req.user, PROPOSER_ROLES) && !canApprove(processType, req.user) && !hasGrant) {
+    if (!matchedRole(req.user, PROPOSER_ROLES) && !canApprove(processType, req.user, data) && !hasGrant) {
       return res.status(403).json({ message: L(req, 'Only template proposers and approvers can review a template.', 'רק מי שמציע או מאשר תבניות יכול לסקור תבנית.') });
     }
     if (!hasGrant) {
@@ -1176,7 +1192,7 @@ export const deleteWorkflowTemplateController = async (req: AuthenticatedRequest
     const data = snap.data()!;
     const processType = data.processType as ProcessType;
 
-    if (!canApprove(processType, req.user) && !hasActionGrant(req.user, 'approve_templates', templateResourceScope({ facultyId: data.facultyId, major: data.major, processType }))) {
+    if (!canApprove(processType, req.user, data) && !hasActionGrant(req.user, 'approve_templates', templateResourceScope({ facultyId: data.facultyId, major: data.major, processType }))) {
       return res.status(403).json({
         message: isMastersProcess(processType)
           ? L(req, 'Only the grad school head can delete this process type\'s templates.', 'רק ראש בית הספר ללימודי מוסמכים יכול למחוק תבניות מסוג תהליך זה.')
@@ -1225,7 +1241,7 @@ export const rejectWorkflowTemplateController = async (req: AuthenticatedRequest
     const data = snap.data()!;
     const processType = data.processType as ProcessType;
 
-    if (!canApprove(processType, req.user) && !hasActionGrant(req.user, 'approve_templates', templateResourceScope({ facultyId: data.facultyId, major: data.major, processType }))) {
+    if (!canApprove(processType, req.user, data) && !hasActionGrant(req.user, 'approve_templates', templateResourceScope({ facultyId: data.facultyId, major: data.major, processType }))) {
       return res.status(403).json({
         message: isMastersProcess(processType)
           ? L(req, 'Only the grad school head can reject this process type.', 'רק ראש בית הספר ללימודי מוסמכים יכול לדחות סוג תהליך זה.')

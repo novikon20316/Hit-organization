@@ -6,6 +6,7 @@ import { VALID_ROLES } from '../services/userImportExport.js';
 import { hasActionGrant, withinCoordinatorScope, effectiveFacultyIds, facultyIdMatches, type RoleFacultyField } from '../services/scopeAuthorization.js';
 import { ADMIN_TIER_ROLES, DELEGATE_ADMIN_ROLES, holdsAdminTierRole } from '../config/permissionScopes.js';
 import { L } from '../utils/localize.js';
+import { blockSignIn, allowSignInUnlessLocked } from '../services/accountSignIn.js';
 
 const FACULTY_ADMIN_ROLES = ['faculty_admin', 'system_admin'];
 
@@ -262,6 +263,14 @@ export const toggleUserActive = async (req: AuthenticatedRequest, res: Response)
       isActive,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
+    // Keep Firebase Auth in step: deactivated means no sign-in and no direct
+    // Firestore access either (services/accountSignIn.ts). Reactivating
+    // doesn't lift a login-security lockout — that stays system_admin's.
+    if (isActive) {
+      await allowSignInUnlessLocked(userId);
+    } else {
+      await blockSignIn(userId);
+    }
 
     return res.status(200).json({
       success: true,

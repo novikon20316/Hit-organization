@@ -8,6 +8,7 @@ import { Response } from 'express';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import { changeProjectTrack, TrackChangeError, type ProjectTrack } from '../services/trackChange.js';
 import { L } from '../utils/localize.js';
+import { canManageProject } from '../services/scopeAuthorization.js';
 import { clientMessage } from '../utils/clientError.js';
 
 // Matches CLOCK_PAUSE_ROLES in clockPauseController.ts — this backlog item
@@ -28,6 +29,12 @@ export const changeTrack = async (req: AuthenticatedRequest, res: Response) => {
   }
   if (!projectId || typeof projectId !== 'string') return res.status(400).json({ message: L(req, 'Missing projectId.', 'חסר מזהה פרויקט.') });
   if (!isValidTrack(newTrack)) return res.status(400).json({ message: L(req, 'newTrack must be "thesis" or "project".', 'השדה newTrack חייב להיות "thesis" או "project".') });
+
+  // Only within the caller's own faculty/scope — the role alone let any
+  // coordinator switch (close and respawn) any faculty's project.
+  if (!(await canManageProject(req.user, projectId))) {
+    return res.status(403).json({ message: L(req, 'This project is outside your scope.', 'הפרויקט אינו בתחום הסמכות שלך.') });
+  }
 
   try {
     const result = await changeProjectTrack(projectId, newTrack, req.user.uid, req.user.role, reason);

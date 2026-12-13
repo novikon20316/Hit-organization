@@ -352,3 +352,28 @@ export async function resolveMilestoneScope(milestoneId: string): Promise<Resour
   const projectScope = await resolveProjectScope(data.projectId);
   return projectScope ?? { facultyId: data.facultyId ?? '' };
 }
+
+/**
+ * Can `user` act on a project with this scope in a project-management
+ * role? system_admin always; coordinator-tier roles within their
+ * coordinatorScopes (withinCoordinatorScope); faculty_admin / program_head /
+ * grad_school_head within their own faculty plus that role's extra-faculty
+ * grant. Used by the project actions that used to check the role alone
+ * (track change, clock pause), which let any coordinator act on any
+ * faculty's project.
+ */
+export function canManageProjectInScope(user: AuthUser | undefined, scope: ResourceScope): boolean {
+  if (!user) return false;
+  if (isSystemAdmin(user)) return true;
+  if ((hasRole(user, 'coordinator') || hasRole(user, 'administrative_secretary')) && withinCoordinatorScope(user, scope)) return true;
+  if (hasRole(user, 'faculty_admin') && facultyIdMatches(user, scope.facultyId, 'facultyAdminFacultyIds')) return true;
+  if (hasRole(user, 'program_head') && facultyIdMatches(user, scope.facultyId, 'programHeadFacultyIds')) return true;
+  if (hasRole(user, 'grad_school_head') && facultyIdMatches(user, scope.facultyId, 'gradSchoolHeadFacultyIds')) return true;
+  return false;
+}
+
+/** canManageProjectInScope for a project id; false if the project doesn't exist. */
+export async function canManageProject(user: AuthUser | undefined, projectId: string): Promise<boolean> {
+  const scope = await resolveProjectScope(projectId);
+  return !!scope && canManageProjectInScope(user, scope);
+}
