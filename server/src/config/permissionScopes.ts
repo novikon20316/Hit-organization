@@ -54,6 +54,27 @@ export const VALID_SCOPE_FACULTY_IDS: string[] = [...Object.keys(MAJORS_BY_FACUL
 // adminController.ts and facultyAdminController.ts.
 export const ADMIN_TIER_ROLES = ['system_admin', 'faculty_admin', 'program_head', 'grad_school_head', 'school_head', 'division_head', 'dean'];
 
+/** Every role a user doc holds — the primary `role` plus `roles[]`. Checks
+ *  on a TARGET account must use this, never `role` alone: an admin-tier
+ *  role can sit in roles[] behind a non-admin primary role. */
+export function rolesOf(user: { role?: unknown; roles?: unknown } | null | undefined): string[] {
+  const out = new Set<string>();
+  if (typeof user?.role === 'string' && user.role) out.add(user.role);
+  if (Array.isArray(user?.roles)) for (const r of user.roles) if (typeof r === 'string' && r) out.add(r);
+  return [...out];
+}
+
+/** Does this user doc hold any admin-tier role (primary or additional)? */
+export function holdsAdminTierRole(user: { role?: unknown; roles?: unknown } | null | undefined): boolean {
+  return rolesOf(user).some((r) => ADMIN_TIER_ROLES.includes(r));
+}
+
+/** Is this account a student and nothing else? */
+export function isStudentOnly(user: { role?: unknown; roles?: unknown } | null | undefined): boolean {
+  const roles = rolesOf(user);
+  return roles.length > 0 && roles.every((r) => r === 'student');
+}
+
 // The three roles that can now self-serve day-to-day staff management
 // within their own organizational scope (faculty_admin/program_head: their
 // own facultyId; grad_school_head: cross-faculty) instead of requiring

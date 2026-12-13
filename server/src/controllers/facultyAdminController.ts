@@ -4,7 +4,7 @@ import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import { enrollStudentInProject } from '../services/projectEnrollment.js';
 import { VALID_ROLES } from '../services/userImportExport.js';
 import { hasActionGrant, withinCoordinatorScope, effectiveFacultyIds, facultyIdMatches, type RoleFacultyField } from '../services/scopeAuthorization.js';
-import { ADMIN_TIER_ROLES, DELEGATE_ADMIN_ROLES } from '../config/permissionScopes.js';
+import { ADMIN_TIER_ROLES, DELEGATE_ADMIN_ROLES, holdsAdminTierRole } from '../config/permissionScopes.js';
 import { L } from '../utils/localize.js';
 
 const FACULTY_ADMIN_ROLES = ['faculty_admin', 'system_admin'];
@@ -126,7 +126,7 @@ export const updateUserPermissions = async (req: AuthenticatedRequest, res: Resp
     // (matching toggleUserActive's existing precedent) unless a delegated
     // edit_users grant covers both the user's current AND requested scope.
     if (!isSystemAdmin) {
-      if (ADMIN_TIER_ROLES.includes(target.role)) {
+      if (holdsAdminTierRole(target)) {
         return res.status(403).json({ message: L(req, 'Cannot modify an admin-tier account.', 'לא ניתן לערוך חשבון בדרגת ניהול מערכת.') });
       }
       const currentScope = { facultyId: target.facultyId, major: target.major };
@@ -246,7 +246,7 @@ export const toggleUserActive = async (req: AuthenticatedRequest, res: Response)
       // in the same faculty, or — once grad_school_head/program_head were
       // added to isAuthorized below — anyone at all, since the old check
       // only ever compared facultyId for the literal 'faculty_admin' role).
-      if (ADMIN_TIER_ROLES.includes(target?.role)) {
+      if (holdsAdminTierRole(target)) {
         return res.status(403).json({ message: L(req, 'Cannot modify an admin-tier account.', 'לא ניתן לערוך חשבון בדרגת ניהול מערכת.') });
       }
       // Each delegate role is confined to its own faculty plus any extras
@@ -306,7 +306,7 @@ export const listManagedStaff = async (req: AuthenticatedRequest, res: Response)
     const snap = await query.get();
     const staff = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((u: any) => u.role !== 'student' && !ADMIN_TIER_ROLES.includes(u.role));
+      .filter((u: any) => u.role !== 'student' && !holdsAdminTierRole(u));
     return res.status(200).json({ success: true, staff });
   } catch (error: any) {
     console.error('listManagedStaff error:', error);

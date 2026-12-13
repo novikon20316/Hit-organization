@@ -19,7 +19,7 @@ import { resolveTrackPolicy } from '../config/studentTrack.js';
 import { WEBSITE_URL, APP_LINK_URL_IOS, APP_LINK_URL_ANDROID } from '../config/links.js';
 import {
   validateScopeRule, validateCoordinatorScope,
-  ADMIN_TIER_ROLES, DELEGATE_ADMIN_ROLES, DELEGATE_RESTRICTED_ACTIONS,
+  ADMIN_TIER_ROLES, DELEGATE_ADMIN_ROLES, DELEGATE_RESTRICTED_ACTIONS, holdsAdminTierRole, isStudentOnly,
   VALID_SCOPE_FACULTY_IDS,
   type ScopeRule, type CoordinatorScope,
 } from '../config/permissionScopes.js';
@@ -765,6 +765,12 @@ export const createAdminProject = async (req: AuthenticatedRequest, res: Respons
  * change on first login. Mirrors services/userImportExport.ts's
  * createImportedUserAccount — see that function for the reference pattern.
  */
+// The only fields createAdminUser stores from the request body (see there).
+const CREATE_USER_FIELDS = new Set([
+  'email', 'displayName', 'displayNameHe', 'displayNameEn', 'phoneNumber', 'gender',
+  'role', 'facultyId', 'degreeType', 'yearOfStudy', 'major', 'studentId', 'assignedMajors',
+]);
+
 export const createAdminUser = async (req: AuthenticatedRequest, res: Response) => {
   const isSystemAdmin = req.user?.role === 'system_admin' || (req.user?.roles ?? []).includes('system_admin');
 
@@ -772,7 +778,24 @@ export const createAdminUser = async (req: AuthenticatedRequest, res: Response) 
     // tempPassword is never persisted to Firestore — split it out of the
     // spread so an admin-supplied plaintext password can't leak into the
     // user doc.
-    const { tempPassword: requestedTempPassword, ...userData } = req.body;
+    //
+    // SECURITY: only the fields the create forms actually send are kept.
+    // This used to spread the whole request body into users/{uid}, so a
+    // delegate (faculty_admin/program_head/grad_school_head, an admin
+    // coordinator adding a student, or anyone holding add_users) could pass
+    // `roles: [..., 'system_admin']`, permissionRules, coordinatorScopes,
+    // *FacultyIds or twoFactorExempt — the admin-tier check below only looks
+    // at `role` — and get a system_admin account plus its temp password back.
+    // Roles beyond the primary one, grants and scopes are set afterwards
+    // through role-update, which checks them.
+    const { tempPassword: requestedTempPassword, ...rawUserData } = req.body ?? {};
+    const userData: Record<string, any> = Object.fromEntries(
+      Object.entries(rawUserData).filter(([key]) => CREATE_USER_FIELDS.has(key)),
+    );
+
+    if (typeof userData.role !== 'string' || !VALID_ROLES.includes(userData.role)) {
+      return res.status(400).json({ message: L(req, `Invalid role: ${String(userData.role)}`, `תפקיד לא תקין: ${String(userData.role)}`) });
+    }
 
     if (!userData.email || typeof userData.email !== 'string') {
       return res.status(400).json({ message: L(req, 'Email is required.', 'יש להזין כתובת אימייל.') });
@@ -1044,7 +1067,11 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
   // all_actions) — those stay system_admin-exclusive even for delegates.
   // Anyone else non-system_admin still can't touch these fields at all.
   if (!isSystemAdmin) {
-    if (ADMIN_TIER_ROLES.includes(role)) {
+    // SECURITY: the additional roles count too — checking only `role` let a
+    // delegate send {role:'supervisor', roles:['supervisor','system_admin']}
+    // and make any account (their own second one included) a system_admin.
+    const requestedRoles = [role, ...(Array.isArray(roles) ? roles : [])];
+    if (requestedRoles.some((r) => ADMIN_TIER_ROLES.includes(r))) {
       return res.status(403).json({ message: L(req, 'Cannot grant an admin-tier role.', 'לא ניתן להעניק תפקיד בדרגת ניהול (admin).') });
     }
     if (permissionRules !== undefined || coordinatorScopes !== undefined) {
@@ -1247,7 +1274,10 @@ export const updateUserRoleAdmin = async (req: AuthenticatedRequest, res: Respon
 
     if (!isSystemAdmin) {
       if (!before) return res.status(404).json({ message: L(req, 'User not found.', 'המשתמש לא נמצא.') });
-      if (ADMIN_TIER_ROLES.includes(before.role)) {
+      // Every role the target holds, not only the primary one — an account
+      // with an admin-tier role in roles[] behind a non-admin primary role
+      // is still an admin-tier account.
+      if (holdsAdminTierRole(before)) {
         return res.status(403).json({ message: L(req, 'Cannot modify an admin-tier account.', 'לא ניתן לשנות חשבון בדרגת ניהול (admin).') });
       }
       const currentScope = { facultyId: before.facultyId, major: before.major };
@@ -1489,7 +1519,10 @@ export const resetUserPasswordAdmin = async (req: AuthenticatedRequest, res: Res
       // administrative_secretary: student only, and only within their own
       // faculty/major scope — never another coordinator, supervisor, or a
       // student outside their jurisdiction.
-      if (target.role !== 'student') {
+      // Student and nothing else — a multi-role account whose primary role
+      // is student (e.g. also a supervisor) would otherwise hand its staff
+      // identity to whoever resets the password.
+      if (!isStudentOnly(target)) {
         await logPermissionDenied(req, 'user', userId);
         return res.status(403).json({ message: L(req, 'Access denied: can only reset passwords for students in your faculty.', 'הגישה נדחתה: ניתן לאפס סיסמאות רק לסטודנטים בפקולטה שלך.') });
       }
@@ -1754,7 +1787,7 @@ export const eraseUserBySystemAdmin = async (req: AuthenticatedRequest, res: Res
       const targetSnap = await db.collection('users').doc(userId).get();
       if (!targetSnap.exists) return res.status(404).json({ message: L(req, 'User not found.', 'המשתמש לא נמצא.') });
       const target = targetSnap.data()!;
-      if (ADMIN_TIER_ROLES.includes(target.role)) {
+      if (holdsAdminTierRole(target)) {
         return res.status(403).json({ message: L(req, 'Access denied: system_admin only.', 'הגישה נדחתה: מנהל מערכת בלבד.') });
       }
       const scope = { facultyId: target.facultyId, major: target.major };
@@ -1765,7 +1798,7 @@ export const eraseUserBySystemAdmin = async (req: AuthenticatedRequest, res: Res
       // (never delegable — see DELEGATE_RESTRICTED_ACTIONS) for anyone else
       // it's been granted to.
       const isScopedStudentDelete =
-        target.role === 'student' &&
+        isStudentOnly(target) &&
         isStudentWithinStaffScope(req.user, { facultyId: target.facultyId, major: target.major, degreeType: target.degreeType });
       if (!isScopedStudentDelete && !hasActionGrant(req.user, 'delete_users', scope)) {
         return res.status(403).json({ message: L(req, 'Access denied: system_admin only.', 'הגישה נדחתה: מנהל מערכת בלבד.') });
