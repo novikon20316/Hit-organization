@@ -14,7 +14,7 @@ import {
   View, Text, ActivityIndicator, Pressable, ScrollView, RefreshControl, Modal, TextInput, Linking, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import {
   apiClient,
   type CommitteeRecord, type CommitteePendingReview, type ChairDecisionPendingReview,
@@ -24,6 +24,7 @@ import { auth } from '@/src/firebase/firebase';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
+import { TopBar } from '@/components/shared';
 import { majorsForFaculty, degreeLevelsForMajor, DEGREE_LEVELS, type DegreeLevel } from '@/constants/permissions';
 import { VALID_FACULTY_IDS } from '@/firebase/roles';
 
@@ -43,8 +44,11 @@ const RECIPIENT_ROLE_LABEL: Record<DecisionRecipientCandidate['role'], { he: str
 const errMsg = (e: any, fallback: string) => e?.response?.data?.message || fallback;
 
 export default function CommitteesScreen() {
-  const router = useRouter();
-  const { language, roles } = useActiveRole();
+  const { language, roles, activeRole } = useActiveRole();
+  const [userName, setUserName] = useState('');
+  useEffect(() => {
+    apiClient.get('/api/users/profile').then((res) => setUserName(res.data?.displayName || '')).catch(() => {});
+  }, []);
   const isSystemAdmin = roles.includes('system_admin');
   const [lang, setLang] = useState<Lang>(language === 'en' ? 'en' : 'he');
   const isRtl = lang === 'he';
@@ -126,16 +130,15 @@ export default function CommitteesScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ flexDirection: row, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={L('חזור', 'Back')}>
-          <Text style={{ fontSize: 15, color: '#2E86FF', fontWeight: '600' }}>{L('→ חזור', '← Back')}</Text>
-        </Pressable>
-        <Pressable onPress={() => setLang(lang === 'he' ? 'en' : 'he')} accessibilityRole="button" accessibilityLabel={L('החלף שפה לאנגלית', 'Switch language to Hebrew')}>
-          <Text style={{ fontSize: 13, color: C.faint }}>{lang === 'he' ? 'EN' : 'עב'}</Text>
-        </Pressable>
-      </View>
+      <TopBar
+        name={userName}
+        role={activeRole ?? 'supervisor'}
+        lang={lang}
+        isRtl={isRtl}
+        onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
+      />
 
-      <Text style={{ fontSize: 20, fontWeight: '700', color: C.ink, marginHorizontal: 16, ...align }}>{L('ועדות', 'Committees')}</Text>
+      <Text style={{ fontSize: 20, fontWeight: '700', color: C.ink, marginHorizontal: 16, marginTop: 8, ...align }}>{L('ועדות', 'Committees')}</Text>
       <Text style={{ fontSize: 13, color: C.muted, marginHorizontal: 16, marginTop: 2, ...align }}>
         {L('ועדות תזה ופרויקט גמר', 'Thesis and final-project review committees')}
       </Text>
