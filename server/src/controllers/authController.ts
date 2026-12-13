@@ -9,6 +9,10 @@ import { sendNotificationEmail } from '../services/emailService.js';
 import { reportBiometricExhausted } from '../services/loginSecurity.js';
 import { L } from '../utils/localize.js';
 import { markSessionVerified } from '../services/twoFactorSessions.js';
+import {
+  registerDevice, removeDevice, biometricLogin, removeDeviceByReportKey, isValidDeviceId,
+} from '../services/biometricDevices.js';
+import { logAuditEvent } from '../services/auditLog.js';
 
 const RECOVERY_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -343,3 +347,122 @@ export const reportBiometricExhaustedAttempt = async (req: AuthenticatedRequest,
   }
 };
 
+
+// ─── Device-registered biometric login ──────────────────────────────────────
+// See services/biometricDevices.ts for the whole design.
+
+/**
+ * POST /api/auth/biometric/register  { code, deviceId, platform, deviceName }
+ * Signed-in user, with the 6-digit code emailed by /biometric/request-code.
+ * Registers this phone and returns its secret + report key.
+ */
+export const registerBiometricDevice = async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ error: L(req, 'Unauthorized.', 'אין הרשאה.') });
+
+  const { code, deviceId, platform, deviceName } = req.body ?? {};
+  if (!code || typeof code !== 'string') {
+    return res.status(400).json({ error: L(req, 'Verification code is required.', 'יש להזין קוד אימות.') });
+  }
+  if (!isValidDeviceId(deviceId)) {
+    return res.status(400).json({ error: L(req, 'Invalid device.', 'מכשיר לא תקין.') });
+  }
+
+  try {
+    const setupData = (await biometricSetupRef(user.uid).get()).data();
+    const storedHash   = setupData?.codeHash;
+    const storedExpiry = setupData?.expiresAt as Timestamp | undefined;
+    if (!storedHash || !storedExpiry) {
+      return res.status(400).json({ error: L(req, 'No verification code was requested. Please request a new one.', 'לא התבקש קוד אימות. יש לבקש קוד חדש.') });
+    }
+    if (Date.now() > storedExpiry.toMillis()) {
+      return res.status(400).json({ error: L(req, 'This code has expired. Please request a new one.', 'הקוד הזה פג תוקף. יש לבקש קוד חדש.') });
+    }
+    if (hashRecoveryCode(code) !== storedHash) {
+      return res.status(400).json({ error: L(req, 'Invalid code.', 'קוד שגוי.') });
+    }
+    await biometricSetupRef(user.uid).set({ codeHash: FieldValue.delete(), expiresAt: FieldValue.delete() }, { merge: true });
+
+    const { secret, reportKey } = await registerDevice(user.uid, { deviceId, platform, deviceName });
+    await logAuditEvent({
+      userId: user.uid,
+      userRole: user.role ?? 'unknown',
+      action: 'login',
+      entityType: 'session',
+      entityId: user.uid,
+      explanation: `Biometric login enabled on device ${deviceId} (${typeof platform === 'string' ? platform.slice(0, 20) : 'unknown'})`,
+    });
+    res.json({ success: true, secret, reportKey });
+  } catch (error: any) {
+    console.error('registerBiometricDevice error:', error);
+    res.status(500).json({ error: L(req, 'Failed to enable biometric login.', 'הפעלת הכניסה הביומטרית נכשלה.') });
+  }
+};
+
+/** POST /api/auth/biometric/unregister  { deviceId } — signed-in user turns it off on this phone. */
+export const unregisterBiometricDevice = async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ error: L(req, 'Unauthorized.', 'אין הרשאה.') });
+  const { deviceId } = req.body ?? {};
+  if (!isValidDeviceId(deviceId)) {
+    return res.status(400).json({ error: L(req, 'Invalid device.', 'מכשיר לא תקין.') });
+  }
+  try {
+    await removeDevice(user.uid, deviceId);
+    res.json({ success: true });
+  } catch (error: any) {
+    console.error('unregisterBiometricDevice error:', error);
+    res.status(500).json({ error: L(req, 'Failed to turn off biometric login.', 'ביטול הכניסה הביומטרית נכשל.') });
+  }
+};
+
+/**
+ * POST /api/auth/biometric/login  { uid, deviceId, secret }   (no token — this IS the sign-in)
+ * The phone already passed the OS biometric check. Returns a Firebase custom
+ * token plus the device's next secret. 2FA still follows, enforced server-side.
+ */
+export const biometricLoginHandler = async (req: AuthenticatedRequest, res: Response) => {
+  const { uid, deviceId, secret } = req.body ?? {};
+  if (typeof uid !== 'string' || !uid || uid.length > 128 || !isValidDeviceId(deviceId)
+      || typeof secret !== 'string' || !secret || secret.length > 200) {
+    return res.status(400).json({ error: L(req, 'Invalid request.', 'בקשה לא תקינה.') });
+  }
+  try {
+    const result = await biometricLogin(uid, deviceId, secret, req.ip ?? '');
+    if (!result.ok) {
+      const messages = {
+        unknown_device:   L(req, 'This device is no longer registered for biometric login. Please sign in with your email and password.', 'המכשיר אינו רשום עוד לכניסה ביומטרית. יש להתחבר עם דוא"ל וסיסמה.'),
+        account_locked:   L(req, 'Your account is temporarily locked. Check your email for next steps.', 'החשבון נעול זמנית. בדוק את הדוא"ל להמשך.'),
+        account_disabled: L(req, 'Account has been disabled.', 'החשבון הושבת.'),
+      } as const;
+      return res.status(result.reason === 'unknown_device' ? 401 : 403).json({ error: messages[result.reason], reason: result.reason });
+    }
+    res.json({ customToken: result.customToken, secret: result.newSecret });
+  } catch (error: any) {
+    console.error('biometricLoginHandler error:', error);
+    res.status(500).json({ error: L(req, 'Biometric sign-in failed.', 'הכניסה הביומטרית נכשלה.') });
+  }
+};
+
+/**
+ * POST /api/auth/biometric/report-device-exhausted  { uid, deviceId, reportKey }   (no token)
+ * The phone failed the biometric check 3 times while signed out. Unregisters
+ * it and counts one strike in the shared 3-strike pool — only when the
+ * report key matches, so nobody can strike an account by uid alone.
+ */
+export const reportBiometricDeviceExhausted = async (req: AuthenticatedRequest, res: Response) => {
+  const { uid, deviceId, reportKey } = req.body ?? {};
+  if (typeof uid !== 'string' || !uid || uid.length > 128 || !isValidDeviceId(deviceId)
+      || typeof reportKey !== 'string' || !reportKey || reportKey.length > 200) {
+    return res.status(400).json({ error: L(req, 'Invalid request.', 'בקשה לא תקינה.') });
+  }
+  try {
+    const matched = await removeDeviceByReportKey(uid, deviceId, reportKey);
+    if (!matched) return res.json({ locked: false, remaining: null });
+    const result = await reportBiometricExhausted(uid, req.ip ?? '');
+    res.json(result);
+  } catch (error: any) {
+    console.error('reportBiometricDeviceExhausted error:', error);
+    res.status(500).json({ error: L(req, 'Failed to report biometric failure.', 'דיווח כשל האימות הביומטרי נכשל.') });
+  }
+};

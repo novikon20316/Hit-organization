@@ -22,8 +22,6 @@ import { OnboardingTourOverlay } from '@/components/onboarding/OnboardingTourOve
 import { LiveEventToast } from '@/components/LiveEventToast';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { isBiometricEnabled } from '@/src/auth/biometricStorage';
-import { isSessionUnlocked } from '@/src/auth/biometricAuth';
 
 // ─── Lock native layout direction to LTR ──────────────────────────────────────
 // This app implements its own RTL presentation everywhere (isRtl && styles.
@@ -248,26 +246,16 @@ function RootLayoutInner() {
 
       // ── Force the login screen on every app launch ─────────────────────────
       // Firebase persists the auth session across restarts, so a returning
-      // user would otherwise skip the login screen entirely and land
-      // straight on /verify2fa (or their dashboard). Sign out once per app
-      // lifetime so 2FA/home routing only ever happens as the result of an
-      // explicit login submitted from the login screen — UNLESS this device
-      // has biometric login enabled for this exact account, which exists
-      // specifically to let a returning user skip re-entering credentials.
-      // Signing out here unconditionally silently discarded that persisted
-      // session before the biometric gate further down ever got a chance to
-      // run, so biometric could never actually fire on a cold start — only
-      // right after setup, confirmed live. Biometric still enforces the same
-      // "prove it's you" bar, just via Face ID/fingerprint instead of a
-      // retyped password, so skipping the sign-out here isn't a weaker gate.
+      // user would otherwise skip the login screen entirely. Sign out once
+      // per app lifetime so every session starts from an explicit login on
+      // the login screen: email/password, Google/Apple, or — on a phone
+      // registered for it — biometric (which gets a fresh sign-in token from
+      // the server; see src/auth/biometricAuth.ts). 2FA follows each of them.
       if (!initialAuthCheckedRef.current) {
         initialAuthCheckedRef.current = true;
         if (user) {
-          const biometricOnForThisUser = await isBiometricEnabled(user.uid).catch(() => false);
-          if (!biometricOnForThisUser) {
-            await auth.signOut();
-            return; // onAuthStateChanged fires again below with user === null
-          }
+          await auth.signOut();
+          return; // onAuthStateChanged fires again below with user === null
         }
       }
 
@@ -428,34 +416,6 @@ function RootLayoutInner() {
           redirect('/student/chooseTrack' as any);
           setLoading(false);
           return;
-        }
-
-        // ── Biometric unlock gate ────────────────────────────────────────────
-        // Lowest-priority of all the gates above — only reached once a forced
-        // password change, 2FA, and the track decision have all already
-        // cleared. Device-local (SecureStore), not server data, so checked
-        // directly here rather than threaded through userData like the gates
-        // above. isSessionUnlocked() is what stops this from re-firing right
-        // after a fresh interactive login/OAuth sign-in (login.tsx marks the
-        // session unlocked the moment it succeeds) or after a successful
-        // biometric unlock — it should only actually trigger once, on a cold
-        // start restoring an already-persisted session, same "about to leave
-        // an auth route" scoping as the redirect-home branch right below.
-        //
-        // Redirects to the actual login screen, not a dedicated unlock
-        // route — login.tsx's own mount effect is what actually triggers the
-        // native Face ID/fingerprint prompt, with the real login form
-        // visible underneath/behind it the whole time, same screen either
-        // way. A no-op when already there (the common case, since login is
-        // this app's default initial route).
-        if (authRoutes.has(latestPathname) && !publicInfoRoutes.has(latestPathname) && !isSessionUnlocked()) {
-          const biometricOn = await isBiometricEnabled(user.uid).catch(() => false);
-          if (authCheckSeqRef.current !== mySeq) { setLoading(false); return; }
-          if (biometricOn) {
-            redirect('/(auth)/login' as any);
-            setLoading(false);
-            return;
-          }
         }
 
         // ── Only redirect if the user is currently on an auth/public route ──

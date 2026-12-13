@@ -24,8 +24,10 @@ import {
   TopBarStyles, HeaderMenuStyles, StatCardStyles, SectionHeaderStyles, FacultyBadgeStyles,
   StatusBadgeStyles, SecurityModalStyles,
 } from '../constants/styles';
-import { isBiometricHardwareReady, promptBiometricAuth } from '../src/auth/biometricAuth';
-import { isBiometricEnabled, setBiometricEnabled } from '../src/auth/biometricStorage';
+import {
+  isBiometricHardwareReady, promptBiometricAuth, registerThisDevice, unregisterThisDevice,
+} from '../src/auth/biometricAuth';
+import { isBiometricEnabled } from '../src/auth/biometricStorage';
 
 // #RRGGBB -> rgba(...) — used for tinted badge backgrounds. Mirrors
 // web/lib/facultyColors.ts's helper of the same name, since both platforms
@@ -229,10 +231,10 @@ function SecurityModal({ visible, onClose, lang }: {
     }
   };
 
-  // Step 2: confirm the emailed code, then trigger the OS's own Face ID/
-  // fingerprint prompt — enabling only actually happens on a real native
-  // success, so this also doubles as a "does this device's biometric even
-  // work" check before relying on it to gate future logins.
+  // Step 2: OS Face ID/fingerprint prompt first (so a phone whose biometrics
+  // don't work never gets registered), then the server checks the emailed
+  // code and registers this phone — from then on the login screen can sign
+  // this account in with biometrics alone (2FA still follows).
   const handleConfirmBiometricCode = async () => {
     if (biometricCode.length !== 6) {
       setError(lang === 'he' ? 'יש להזין 6 ספרות' : 'Enter the full 6-digit code.');
@@ -241,8 +243,6 @@ function SecurityModal({ visible, onClose, lang }: {
     setBusy(true);
     setError('');
     try {
-      await apiClient.post('/api/auth/biometric/verify-code', { code: biometricCode });
-
       const uid = auth.currentUser?.uid;
       if (!uid) { setScreen('status'); return; }
 
@@ -253,25 +253,28 @@ function SecurityModal({ visible, onClose, lang }: {
         return;
       }
 
-      await setBiometricEnabled(uid, true);
+      await registerThisDevice(biometricCode);
       setBiometricEnabledState(true);
       setScreen('status');
       Alert.alert(
         lang === 'he' ? '✅ הופעל בהצלחה' : '✅ Enabled',
         lang === 'he' ? 'כניסה ביומטרית הופעלה במכשיר זה.' : 'Biometric login is now active on this device.',
       );
-    } catch {
-      setError(lang === 'he' ? 'קוד שגוי. נסה שנית.' : 'Invalid code. Please try again.');
+    } catch (err: any) {
+      setError(err?.response?.data?.error || (lang === 'he' ? 'קוד שגוי. נסה שנית.' : 'Invalid code. Please try again.'));
     } finally {
       setBusy(false);
     }
   };
 
   const handleDisableBiometric = async () => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
-    await setBiometricEnabled(uid, false);
-    setBiometricEnabledState(false);
+    setBusy(true);
+    try {
+      await unregisterThisDevice();
+      setBiometricEnabledState(false);
+    } finally {
+      setBusy(false);
+    }
   };
 
   // Step 1: fetch QR from backend

@@ -37,10 +37,8 @@ import { useMaintenanceCheck } from '@/hooks/useMaintenanceCheck'; // ← NEW
 import { getHomeRoute } from '@/firebase/roles'; // ← single source of truth (covers all roles)
 import { apiClient } from '@/src/api/apiClient';
 import { reportClientError } from '@/src/api/errorReporting';
-import { markSessionUnlocked, isSessionUnlocked, promptBiometricAuth } from '@/src/auth/biometricAuth';
-import {
-  isBiometricEnabled, recordBiometricFailure, resetBiometricFailures, setBiometricEnabled,
-} from '@/src/auth/biometricStorage';
+import { signInWithBiometric } from '@/src/auth/biometricAuth';
+import { getDeviceRegistration, type BiometricRegistration } from '@/src/auth/biometricStorage';
 import type { Lang } from '@/components/i18n';
 
 // Same tokens as web's app/globals.css (--paper/--surface/--ink/--muted/
@@ -59,18 +57,20 @@ const colors = {
   dangerBg: '#f7e9e7',
 };
 
+// See the biometric mount effect in LoginScreen.
+let biometricAutoPromptedThisLaunch = false;
+
 export default function LoginScreen() {
   const router = useRouter();
   const [email,        setEmail]        = useState('');
   const [password,     setPassword]     = useState('');
   const [loading,      setLoading]      = useState(false);
   const [error,        setError]        = useState('');
-  // Shown instead of the normal "Sign In" button when a persisted session
-  // has biometric enabled and failed at least once this screen visit — lets
-  // the user retry biometric without needing to type anything, right
-  // alongside the email/password fields that are already sitting there as
-  // the fallback. See the mount effect below for the auto-triggered attempt.
-  const [biometricRetryAvailable, setBiometricRetryAvailable] = useState(false);
+  // This phone's biometric registration (which account it signs in as), if
+  // any — read on mount. When set, a "Sign in with Face ID / fingerprint"
+  // button is shown above the email/password form, and tried once
+  // automatically. See src/auth/biometricAuth.ts.
+  const [biometricReg, setBiometricReg] = useState<BiometricRegistration | null>(null);
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [emailFocused,    setEmailFocused]    = useState(false);
@@ -127,9 +127,6 @@ export default function LoginScreen() {
   // Shared by both the direct Google sign-in path and the post-linking path
   // below, so they can never disagree on where a signed-in user should land.
   const proceedAfterOAuthSignIn = async (uid: string) => {
-    // Just proved identity via Google/Apple — the biometric gate in
-    // _layout.tsx shouldn't immediately re-prompt right after this.
-    markSessionUnlocked();
     const userDoc = await getDoc(doc(db, 'users', uid));
     const userData = userDoc.data();
 
@@ -276,10 +273,6 @@ export default function LoginScreen() {
     const firebaseUser = auth.currentUser;
     if (!firebaseUser) return;
 
-    // Just proved identity (password or biometric) — the biometric gate in
-    // _layout.tsx shouldn't immediately re-prompt right after this.
-    markSessionUnlocked();
-
     // Fire-and-forget — feeds the system_admin "Live Transportation" audit
     // table. Only here (an actual credential/biometric submission), never in
     // _layout.tsx's own auth-state redirect logic, so reopening the app
@@ -381,29 +374,28 @@ export default function LoginScreen() {
     );
   };
 
-  // ── Biometric unlock: auto-triggered once on mount ─────────────────────────
-  // Only fires for a persisted session (auth.currentUser already set — see
-  // _layout.tsx, which now skips its own forced-sign-out-on-launch specifically
-  // when this device has biometric enabled) that hasn't been unlocked yet this
-  // app session. The login form is always what's rendered underneath/behind
-  // this — there's no separate screen/navigation for it, so a failed or
-  // cancelled attempt just leaves the user looking at the exact same form,
-  // password field included, as the fallback.
+  // ── Biometric sign-in ─────────────────────────────────────────────────────
+  // A phone registered for biometric login (turned on in Account Security)
+  // can sign in with Face ID / fingerprint alone: the OS check runs, the
+  // server checks the phone's device secret and returns a sign-in token,
+  // and completeLoginFlow then routes on exactly as after a password
+  // sign-in — 2FA code first when the account has it on. Tried once
+  // automatically when the screen opens; the button retries.
   useEffect(() => {
     const tryBiometricOnMount = async () => {
-      // CRITICAL FIX: confirmed live — this screen can mount and run before
-      // Firebase has actually finished restoring a persisted session from
-      // storage (that restore is itself async), so auth.currentUser read
-      // synchronously here was often still null even on a device with
-      // biometric enabled — the prompt silently never fired, no dialog, no
-      // error, nothing. authStateReady() is Firebase's own documented wait
-      // for that initial restore to finish before trusting currentUser.
+      // _layout.tsx signs out a session restored from storage on launch;
+      // wait for that restore and make sure nobody is signed in before
+      // starting a new sign-in, so the two can't race.
       await auth.authStateReady();
-      const uid = auth.currentUser?.uid;
-      if (!uid || isSessionUnlocked()) return;
-      const enabled = await isBiometricEnabled(uid).catch(() => false);
-      if (!enabled) return;
-      await attemptBiometric();
+      if (auth.currentUser) await auth.signOut().catch(() => {});
+      const reg = await getDeviceRegistration();
+      setBiometricReg(reg);
+      // Once per app launch — not again after a deliberate sign-out, when
+      // the user may want a different account; the button is still there.
+      if (reg && !biometricAutoPromptedThisLaunch) {
+        biometricAutoPromptedThisLaunch = true;
+        await attemptBiometric();
+      }
     };
     tryBiometricOnMount();
     // Mount-only — re-attempts are user-triggered from here on.
@@ -411,85 +403,72 @@ export default function LoginScreen() {
   }, []);
 
   const attemptBiometric = async () => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
+    if (biometricBusy || loading) return;
     setBiometricBusy(true);
-    setBiometricRetryAvailable(false);
     setError('');
 
-    const result = await promptBiometricAuth(lang);
-
-    if (result.success) {
-      await resetBiometricFailures(uid);
-      // Same "signing in" spinner as a normal password submit — reuses
-      // `loading`, not a separate state, so this really is "the same widget".
-      setLoading(true);
+    let outcome;
+    try {
+      outcome = await signInWithBiometric(lang);
+    } catch (err: any) {
+      reportClientError({
+        kind: 'client_crash',
+        message: `Biometric sign-in failed: ${err?.code ?? 'no-code'} - ${err?.message ?? String(err)}`,
+        route: '/(auth)/login#biometric-signin',
+      });
       setBiometricBusy(false);
-      try {
-        await completeLoginFlow();
-      } catch (err: any) {
-        // CRITICAL FIX: confirmed live — this had no catch at all, so any
-        // error completeLoginFlow() threw (a Firestore read failing, a
-        // network hiccup, etc.) became a silent unhandled rejection: the
-        // native fingerprint dialog closed, the spinner flashed and reset
-        // via the finally below, and the user was just left looking at the
-        // blank form with zero explanation anything had gone wrong.
-        reportClientError({
-          kind: 'client_crash',
-          message: `Biometric completeLoginFlow failed: ${err?.code ?? 'no-code'} - ${err?.message ?? String(err)}`,
-          route: '/(auth)/login#biometric-complete',
-        });
-        setError(lang === 'he' ? 'ההתחברות נכשלה. נסה שוב.' : 'Login failed. Please try again.');
-      } finally {
-        setLoading(false);
-      }
+      setError(lang === 'he' ? 'הכניסה הביומטרית נכשלה. נסה שוב.' : 'Biometric sign-in failed. Please try again.');
       return;
     }
-
     setBiometricBusy(false);
 
-    if (!result.countsAsFailure) {
-      // User backed out on purpose, or biometrics aren't available right
-      // now — not a failed attempt, just quietly fall back to the form
-      // already on screen without alarming error text.
-      return;
+    switch (outcome.kind) {
+      case 'signed_in':
+        setLoading(true);
+        try {
+          await completeLoginFlow();
+        } catch (err: any) {
+          reportClientError({
+            kind: 'client_crash',
+            message: `Biometric completeLoginFlow failed: ${err?.code ?? 'no-code'} - ${err?.message ?? String(err)}`,
+            route: '/(auth)/login#biometric-complete',
+          });
+          setError(lang === 'he' ? 'ההתחברות נכשלה. נסה שוב.' : 'Login failed. Please try again.');
+        } finally {
+          setLoading(false);
+        }
+        return;
+      case 'cancelled':
+        return;
+      case 'failed':
+        setError(lang === 'he' ? 'האימות הביומטרי נכשל.' : 'Biometric verification failed.');
+        return;
+      case 'unregistered':
+        setBiometricReg(null);
+        setError(outcome.message || (lang === 'he'
+          ? 'המכשיר אינו רשום עוד לכניסה ביומטרית. יש להתחבר עם דוא"ל וסיסמה.'
+          : 'This device is no longer registered for biometric login. Please sign in with your email and password.'));
+        return;
+      case 'error':
+        setError(outcome.message);
+        return;
+      case 'exhausted':
+        setBiometricReg(null);
+        setError(
+          outcome.locked === true
+            ? (lang === 'he'
+                ? 'זיהוי ביומטרי בוטל. החשבון ננעל זמנית לבדיקת אבטחה — בדוק את הדוא"ל להמשך.'
+                : 'Biometric login disabled. Your account is temporarily locked pending a security check — check your email for next steps.')
+            : typeof outcome.remaining === 'number'
+              ? (lang === 'he'
+                  ? `זיהוי ביומטרי בוטל במכשיר זה. נותרו לך ${outcome.remaining} ניסיונות עם דוא"ל וסיסמה לפני נעילת החשבון.`
+                  : `Biometric login disabled on this device. You have ${outcome.remaining} attempts left with email and password before your account is locked.`)
+              : (lang === 'he'
+                  ? 'זיהוי ביומטרי בוטל במכשיר זה. השתמש בדוא"ל וסיסמה.'
+                  : 'Biometric login disabled on this device. Please use email and password.')
+        );
+        return;
     }
-
-    const { exhausted } = await recordBiometricFailure(uid);
-    if (!exhausted) {
-      setError(lang === 'he' ? 'האימות הביומטרי נכשל.' : 'Biometric verification failed.');
-      setBiometricRetryAvailable(true);
-      return;
-    }
-
-    // 3 local failures — disable biometric on this device and report ONE
-    // strike against the account's shared 3-strike pool, same as a wrong
-    // password guess.
-    await setBiometricEnabled(uid, false);
-    try {
-      const res = await apiClient.post('/api/auth/biometric/report-exhausted');
-      const { locked, remaining } = res.data as { locked: boolean; remaining: number };
-      setError(
-        locked
-          ? (lang === 'he'
-              ? 'זיהוי ביומטרי בוטל. החשבון ננעל זמנית לבדיקת אבטחה — בדוק את הדוא"ל להמשך.'
-              : 'Biometric login disabled. Your account is temporarily locked pending a security check — check your email for next steps.')
-          : (lang === 'he'
-              ? `זיהוי ביומטרי בוטל במכשיר זה. נותרו לך ${remaining} ניסיונות עם דוא"ל וסיסמה לפני נעילת החשבון.`
-              : `Biometric login disabled on this device. You have ${remaining} attempts left with email and password before your account is locked.`)
-      );
-    } catch {
-      setError(
-        lang === 'he'
-          ? 'זיהוי ביומטרי בוטל במכשיר זה. השתמש בדוא"ל וסיסמה.'
-          : 'Biometric login disabled on this device. Please use email and password.'
-      );
-    }
-    // Account still has a live Firebase session at this point (biometric
-    // failure never signed it out) — but it's no longer gate-able by
-    // biometric, so drop it and let the visible form be the real path
-    // forward, exactly like any other signed-out visit to this screen.
-    await auth.signOut().catch(() => {});
   };
 
   const handleLogin = async () => {
@@ -576,6 +555,30 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.card}>
+          {biometricReg && (
+            <>
+              <TouchableOpacity
+                style={[styles.button, styles.primaryButton, styles.biometricButton, (biometricBusy || loading) && styles.buttonDisabled]}
+                onPress={attemptBiometric}
+                disabled={biometricBusy || loading}
+                accessibilityRole="button"
+                accessibilityLabel={lang === 'he' ? 'כניסה ביומטרית' : 'Biometric sign-in'}
+              >
+                {biometricBusy
+                  ? <ActivityIndicator color={colors.primaryInk} />
+                  : <Text style={styles.primaryButtonText}>{lang === 'he' ? '🔐 כניסה עם זיהוי ביומטרי' : '🔐 Sign in with biometrics'}</Text>
+                }
+              </TouchableOpacity>
+              {biometricReg.email ? (
+                <Text style={styles.biometricAccountText}>{biometricReg.email}</Text>
+              ) : null}
+              <View style={styles.dividerRow}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerText}>{lang === 'he' ? 'או עם דוא"ל וסיסמה' : 'or with email and password'}</Text>
+                <View style={styles.dividerLine} />
+              </View>
+            </>
+          )}
           <Text style={[styles.label, isRtl && styles.textRight]}>{lang === 'he' ? 'כתובת דוא"ל' : 'Email Address'}</Text>
           <TextInput
             placeholder="you@hit.ac.il"
@@ -623,19 +626,6 @@ export default function LoginScreen() {
             </Text>
           ) : null}
 
-          {biometricRetryAvailable && (
-            <TouchableOpacity
-              style={[styles.button, styles.secondaryButton, biometricBusy && styles.buttonDisabled]}
-              onPress={attemptBiometric}
-              disabled={biometricBusy}
-              accessibilityRole="button"
-            >
-              {biometricBusy
-                ? <ActivityIndicator color={colors.primary} />
-                : <Text style={styles.secondaryButtonText}>{lang === 'he' ? '🔐 נסה שוב עם זיהוי ביומטרי' : '🔐 Try biometric again'}</Text>
-              }
-            </TouchableOpacity>
-          )}
 
           <TouchableOpacity
             style={[styles.button, styles.primaryButton, loading && styles.buttonDisabled]}
@@ -883,6 +873,15 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.6,
+  },
+  biometricButton: {
+    marginTop: 0,
+  },
+  biometricAccountText: {
+    marginTop: 8,
+    textAlign: 'center',
+    fontSize: 12,
+    color: colors.muted,
   },
   dividerRow: {
     flexDirection: 'row',
