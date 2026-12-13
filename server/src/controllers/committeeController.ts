@@ -129,6 +129,13 @@ export const getMyCommittees = async (req: AuthenticatedRequest, res: Response) 
  *  helpful default candidate pool for the picker UI. */
 export const listEligibleCommitteeMembers = async (req: AuthenticatedRequest, res: Response) => {
   const { facultyId, major } = req.query;
+  // Editing one committee (its chairman's picker): the same pool the save
+  // check enforces (isEligibleCommitteeStaff), plus the committee's current
+  // members so they still show and can be removed. Without this the picker
+  // offered the broad pool below and the save refused most of it.
+  if (typeof req.query.committeeId === 'string' && req.query.committeeId) {
+    return listEligibleForCommittee(req, res, req.query.committeeId);
+  }
   // "Replace Committee Member" passes the project's major — the stand-in
   // must then be active staff of that very faculty AND major (see
   // isStaffOfMajor), never a student, a system_admin or administrative
@@ -231,6 +238,35 @@ async function listEligibleReplacementsForMajor(req: AuthenticatedRequest, res: 
     return res.status(200).json({ members });
   } catch (error: any) {
     console.error('listEligibleReplacementsForMajor error:', error);
+    return res.status(500).json({ message: L(req, 'Failed to load candidate members.', 'טעינת רשימת המועמדים נכשלה.') });
+  }
+}
+
+async function listEligibleForCommittee(req: AuthenticatedRequest, res: Response, committeeId: string) {
+  try {
+    const committeeSnap = await db.collection('committees').doc(committeeId).get();
+    if (!committeeSnap.exists) return res.status(404).json({ message: L(req, 'Committee not found.', 'הוועדה לא נמצאה.') });
+    const committee = committeeSnap.data() as CommitteeDoc;
+    if (!isSystemAdmin(req) && committee.chairmanId !== req.user?.uid) {
+      return res.status(403).json({ message: L(req, 'Access denied: this committee\'s chairman or system_admin only.', 'הגישה נדחתה: יושב ראש הוועדה או מנהל מערכת בלבד.') });
+    }
+    const toMember = (doc: FirebaseFirestore.DocumentSnapshot) => {
+      const u = doc.data() ?? {};
+      return { id: doc.id, displayName: u.displayName ?? '', email: u.email ?? '', role: u.role ?? '', facultyId: u.facultyId ?? '' };
+    };
+    const byId = new Map<string, ReturnType<typeof toMember>>();
+    const facultySnap = await db.collection('users').where('facultyId', '==', committee.facultyId).get();
+    facultySnap.docs
+      .filter((doc) => isEligibleCommitteeStaff(doc.data(), committee.facultyId, committee.major))
+      .forEach((doc) => byId.set(doc.id, toMember(doc)));
+    const current = (committee.memberIds ?? []).filter((id) => !byId.has(id));
+    if (current.length) {
+      const snaps = await db.getAll(...current.map((id) => db.collection('users').doc(id)));
+      snaps.filter((snap) => snap.exists).forEach((snap) => byId.set(snap.id, toMember(snap)));
+    }
+    return res.status(200).json({ members: [...byId.values()] });
+  } catch (error: any) {
+    console.error('listEligibleForCommittee error:', error);
     return res.status(500).json({ message: L(req, 'Failed to load candidate members.', 'טעינת רשימת המועמדים נכשלה.') });
   }
 }

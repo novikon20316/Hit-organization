@@ -290,10 +290,10 @@ export default function CommitteesPage() {
       )}
 
       {creatingCommittee && (
-        <EditCommitteeModal existingCommittees={allCommittees} onClose={() => setCreatingCommittee(false)} onSaved={fetchAll} />
+        <EditCommitteeModal isSystemAdmin={isSystemAdmin} existingCommittees={allCommittees} onClose={() => setCreatingCommittee(false)} onSaved={fetchAll} />
       )}
       {editingCommittee && (
-        <EditCommitteeModal committee={editingCommittee} onClose={() => setEditingCommittee(null)} onSaved={fetchAll} />
+        <EditCommitteeModal isSystemAdmin={isSystemAdmin} committee={editingCommittee} onClose={() => setEditingCommittee(null)} onSaved={fetchAll} />
       )}
       {reviewingMilestoneId && (
         <CommitteeReviewModal

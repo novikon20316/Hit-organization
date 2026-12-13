@@ -597,8 +597,11 @@ class ApiClient {
     return response.data as { committees: CommitteeRecord[] };
   }
 
-  async listEligibleCommitteeMembers(facultyId?: string) {
-    const response = await this.api.get('/api/committees/eligible-members', { params: facultyId ? { facultyId } : undefined });
+  /** With `committeeId` (a chairman editing their committee): only staff the
+   *  save will accept, plus the committee's current members. */
+  async listEligibleCommitteeMembers(facultyId?: string, committeeId?: string) {
+    const params = { ...(facultyId ? { facultyId } : {}), ...(committeeId ? { committeeId } : {}) };
+    const response = await this.api.get('/api/committees/eligible-members', { params });
     return response.data as { members: { id: string; displayName: string; email: string; role: string; facultyId: string }[] };
   }
 

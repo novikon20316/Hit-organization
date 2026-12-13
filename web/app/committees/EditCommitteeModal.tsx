@@ -38,11 +38,13 @@ interface EditCommitteeModalProps {
   existingCommittees?: CommitteeRecord[];
   onClose: () => void;
   onSaved: () => void;
+  /** Non-admins (a committee's chairman) get only staff the save accepts. */
+  isSystemAdmin?: boolean;
 }
 
 const FACULTY_OPTIONS = VALID_FACULTY_IDS.filter((id) => id !== 'all');
 
-export function EditCommitteeModal({ committee, existingCommittees = [], onClose, onSaved }: EditCommitteeModalProps) {
+export function EditCommitteeModal({ committee, existingCommittees = [], onClose, onSaved, isSystemAdmin = false }: EditCommitteeModalProps) {
   const { lang } = useLanguage();
   const isCreate = !committee;
   const [facultyId, setFacultyId] = useState(committee?.facultyId ?? FACULTY_OPTIONS[0] ?? '');
@@ -93,12 +95,12 @@ export function EditCommitteeModal({ committee, existingCommittees = [], onClose
     let cancelled = false;
     setLoadingCandidates(true);
     apiClient
-      .listEligibleCommitteeMembers(facultyId || undefined)
+      .listEligibleCommitteeMembers(facultyId || undefined, undefined, !isSystemAdmin && committee ? committee.id : undefined)
       .then((res) => { if (!cancelled) setCandidates(res.members); })
       .catch(() => { if (!cancelled) setCandidates([]); })
       .finally(() => { if (!cancelled) setLoadingCandidates(false); });
     return () => { cancelled = true; };
-  }, [facultyId]);
+  }, [facultyId, isSystemAdmin, committee]);
 
   const toggleMember = (id: string) => {
     setMemberIds((prev) => {

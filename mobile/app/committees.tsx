@@ -308,10 +308,10 @@ export default function CommitteesScreen() {
         <ChairDecisionModal review={deciding} lang={lang} onClose={() => setDeciding(null)} onActed={load} />
       )}
       {creatingCommittee && (
-        <EditCommitteeModal lang={lang} existingCommittees={allCommittees} onClose={() => setCreatingCommittee(false)} onSaved={load} />
+        <EditCommitteeModal lang={lang} isSystemAdmin={isSystemAdmin} existingCommittees={allCommittees} onClose={() => setCreatingCommittee(false)} onSaved={load} />
       )}
       {editingCommittee && (
-        <EditCommitteeModal lang={lang} committee={editingCommittee} onClose={() => setEditingCommittee(null)} onSaved={load} />
+        <EditCommitteeModal lang={lang} isSystemAdmin={isSystemAdmin} committee={editingCommittee} onClose={() => setEditingCommittee(null)} onSaved={load} />
       )}
     </SafeAreaView>
   );
@@ -624,8 +624,10 @@ function ChairDecisionModal({ review, lang, onClose, onActed }: {
 // edit mode only changes memberIds/chairmanId.
 const FACULTY_OPTIONS = VALID_FACULTY_IDS.filter((id) => id !== 'all');
 
-function EditCommitteeModal({ committee, existingCommittees = [], lang, onClose, onSaved }: {
+function EditCommitteeModal({ committee, existingCommittees = [], lang, onClose, onSaved, isSystemAdmin = false }: {
   committee?: CommitteeRecord; existingCommittees?: CommitteeRecord[]; lang: Lang; onClose: () => void; onSaved: () => void;
+  /** Non-admins (a committee's chairman) get only staff the save accepts. */
+  isSystemAdmin?: boolean;
 }) {
   const isRtl = lang === 'he';
   const L = (he: string, en: string) => (lang === 'he' ? he : en);
@@ -678,12 +680,12 @@ function EditCommitteeModal({ committee, existingCommittees = [], lang, onClose,
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag for the fetch below
     setLoadingCandidates(true);
-    apiClient.listEligibleCommitteeMembers(facultyId || undefined)
+    apiClient.listEligibleCommitteeMembers(facultyId || undefined, !isSystemAdmin && committee ? committee.id : undefined)
       .then((res) => { if (!cancelled) setCandidates(res.members); })
       .catch(() => { if (!cancelled) setCandidates([]); })
       .finally(() => { if (!cancelled) setLoadingCandidates(false); });
     return () => { cancelled = true; };
-  }, [facultyId]);
+  }, [facultyId, isSystemAdmin, committee]);
 
   const toggleMember = (id: string) => {
     setMemberIds((prev) => {

@@ -3596,10 +3596,10 @@ export const apiClient = {
   /** With `major` (Replace Committee Member), only active staff of that
    *  faculty+major — no students, system_admins, administrative coordinators
    *  or cross-faculty accounts. */
-  async listEligibleCommitteeMembers(facultyId?: string, major?: string) {
+  async listEligibleCommitteeMembers(facultyId?: string, major?: string, committeeId?: string) {
     return request<{ members: Array<{ id: string; displayName: string; email: string; role: string; facultyId: string }> }>(
       '/api/committees/eligible-members',
-      { method: 'GET', params: { facultyId, ...(major ? { major } : {}) } },
+      { method: 'GET', params: { facultyId, ...(major ? { major } : {}), ...(committeeId ? { committeeId } : {}) } },
     );
   },
 
