@@ -159,6 +159,27 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     return () => clearInterval(interval);
   }, [isLoggedIn, refresh]);
 
+  // A listener started at sign-in is refused until the session passes 2FA
+  // (firestore.rules twoFactorOk), and a refused onSnapshot never recovers
+  // by itself — so retry every 10s, for up to 5 minutes. Also covers the
+  // brief window during sign-out, where the effects below then bail out.
+  const [listenerRetry, setListenerRetry] = useState(0);
+  const retryAttemptsRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryDeniedListener = useCallback(() => {
+    if (retryTimerRef.current || retryAttemptsRef.current >= 30) return;
+    retryAttemptsRef.current += 1;
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      setListenerRetry((n) => n + 1);
+    }, 10_000);
+  }, []);
+  useEffect(() => {
+    if (isLoggedIn) return;
+    retryAttemptsRef.current = 0;
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
+  }, [isLoggedIn]);
+
   // Live unread-alert count — same idiom as web's NotificationsContext.tsx /
   // hooks/useStudentData.ts's listeners (ref + cancel + permission-denied
   // swallowed). Excludes type 'new_message' client-side (those are counted
@@ -214,13 +235,13 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
         recomputeTabBadges();
       },
       (err: any) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
     return () => {
       if (unsubUnread.current) { unsubUnread.current(); unsubUnread.current = null; }
     };
-  }, [isLoggedIn, activeRole, recomputeTabBadges]);
+  }, [isLoggedIn, activeRole, recomputeTabBadges, listenerRetry, retryDeniedListener]);
 
   // Still-open tasks keep their tab's badge lit even after the tab was
   // opened (which only marks them read) — until the work is actually done
@@ -246,10 +267,10 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
         recomputeTabBadges();
       },
       (err: any) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
-  }, [isLoggedIn, recomputeTabBadges]);
+  }, [isLoggedIn, recomputeTabBadges, listenerRetry, retryDeniedListener]);
 
   // Substituted onto an open committee review in place of a conflicted
   // member — same query as web's NotificationsContext.
@@ -261,10 +282,10 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
       q,
       (snapshot) => setIsCommitteeSubstitute(snapshot.docs.some((d) => !!d.data().currentCommitteeId)),
       (err: any) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
-  }, [isLoggedIn]);
+  }, [isLoggedIn, listenerRetry, retryDeniedListener]);
 
   // "Do I take part in any thesis exam" — an API read (the exam state is
   // server-only), on sign-in and whenever a new notification lands.

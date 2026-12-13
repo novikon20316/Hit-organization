@@ -177,6 +177,27 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(interval);
   }, [firebaseUser, refresh]);
 
+  // A listener started at sign-in is refused until the session passes 2FA
+  // (firestore.rules twoFactorOk), and a refused onSnapshot never recovers
+  // by itself — so retry every 10s, for up to 5 minutes. Also covers the
+  // brief window during sign-out, where the effects below then bail out.
+  const [listenerRetry, setListenerRetry] = useState(0);
+  const retryAttemptsRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryDeniedListener = useCallback(() => {
+    if (retryTimerRef.current || retryAttemptsRef.current >= 30) return;
+    retryAttemptsRef.current += 1;
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      setListenerRetry((n) => n + 1);
+    }, 10_000);
+  }, []);
+  useEffect(() => {
+    if (firebaseUser) return;
+    retryAttemptsRef.current = 0;
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
+  }, [firebaseUser]);
+
   // Live unread-notification count — same idiom as hooks/useStudentData.ts's
   // milestones listener (ref + cancel + permission-denied swallowed).
   useEffect(() => {
@@ -233,11 +254,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         recomputeTabBadges();
       },
       (err: any) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
     return () => cancel(unsubUnread);
-  }, [firebaseUser, activeRole, recomputeTabBadges]);
+  }, [firebaseUser, activeRole, recomputeTabBadges, listenerRetry, retryDeniedListener]);
 
   // Still-open tasks keep their tab's badge lit even after the tab was
   // opened (which only marks them read) — until the work is actually done
@@ -265,11 +286,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         recomputeTabBadges();
       },
       (err: any) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
     return () => cancel(unsubPendingTasks);
-  }, [firebaseUser, recomputeTabBadges]);
+  }, [firebaseUser, recomputeTabBadges, listenerRetry, retryDeniedListener]);
 
   // Live "do I currently owe a relay" flag — checked in the background from
   // the moment the user is signed in, independent of role (a committee
@@ -295,11 +316,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       q,
       (snapshot) => setHasOpenRelayTasks(!snapshot.empty),
       (err: any) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
     return () => cancel(unsubRelayTasks);
-  }, [firebaseUser]);
+  }, [firebaseUser, listenerRetry, retryDeniedListener]);
 
   // Live "am I on any committee" flag — same idea as hasOpenRelayTasks
   // above, just for app/committees/page.tsx: that page is already empty of
@@ -318,11 +339,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       q,
       (snapshot) => setIsOnFormalCommittee(!snapshot.empty),
       (err: any) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
     return () => cancel(unsubCommittees);
-  }, [firebaseUser]);
+  }, [firebaseUser, listenerRetry, retryDeniedListener]);
 
   // A staff member substituted onto one milestone's committee in place of a
   // conflicted supervisor (see server's substituteCommitteeMember) isn't in
@@ -341,11 +362,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       q,
       (snapshot) => setIsCommitteeSubstitute(snapshot.docs.some((d) => !!d.data().currentCommitteeId)),
       (err: { code?: string }) => {
-        if (err?.code === 'permission-denied') return; // expected during sign-out
+        if (err?.code === 'permission-denied') { retryDeniedListener(); return; } // before 2FA, or during sign-out
       }
     );
     return () => cancel(unsubSubstitutions);
-  }, [firebaseUser]);
+  }, [firebaseUser, listenerRetry, retryDeniedListener]);
 
   // "Do I take part in any thesis exam" — an API read (the exam state is
   // server-only), refreshed when the user signs in and whenever a new

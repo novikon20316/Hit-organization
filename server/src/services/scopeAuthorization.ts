@@ -319,7 +319,13 @@ export async function resolveStaffForScope(
       if (coordinatorScopes.some((scope) => scopeMatches(scope, resource))) uids.add(doc.id);
       return;
     }
-    if (scopeMatches(descriptor, resource) || coordinatorScopes.some((scope) => scopeMatches(scope, resource))) {
+    // facultyId 'all' is a provisioning marker, not a faculty (see
+    // withinCoordinatorScope) — it used to match every faculty here, so an
+    // 'all' account holding a chain role could act on any project's stage
+    // regardless of its real scope (audit M20). Such accounts are matched
+    // only by their coordinatorScopes or the role's own faculty grant below.
+    const ownFacultyMatches = descriptor.facultyId !== 'all' && scopeMatches(descriptor, resource);
+    if (ownFacultyMatches || coordinatorScopes.some((scope) => scopeMatches(scope, resource))) {
       uids.add(doc.id);
       return;
     }

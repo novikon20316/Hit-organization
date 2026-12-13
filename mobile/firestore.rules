@@ -29,6 +29,25 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // ─── 2FA (audit H4) ─────────────────────────────────────────────────────
+    // The API refuses a session that hasn't passed its 2FA code
+    // (server/src/middleware/auth.ts → twoFactorSessions.ts), but these rules
+    // didn't, so the password alone was enough to read data straight through
+    // the Firebase SDK. The server records each verified sign-in's
+    // auth_time in users/{uid}/private/twoFactorSessions; rules can read that
+    // doc even though clients can't. Accounts without 2FA pass unchanged.
+    // Not applied to what the sign-in screens need before the code: the
+    // user's own profile, system/* and the config change signals.
+    function twoFactorOk() {
+      let sessions = /databases/$(database)/documents/users/$(request.auth.uid)/private/twoFactorSessions;
+      return userDoc().get('totp_enabled', false) != true
+        || (exists(sessions)
+            && request.auth.token.auth_time in get(sessions).data.get('verifiedAuthTimes', []));
+    }
+    function signedIn2fa() {
+      return isSignedIn() && twoFactorOk();
+    }
+
     // ─── Single cached user fetch ────────────────────────────────────────────
     // ALL role/faculty checks go through this one function.
     // Firestore does NOT cache get() calls between function invocations,
@@ -189,11 +208,13 @@ service cloud.firestore {
       //    proposal / progress-report forms show each teammate's ID/phone)
       allow get:   if isVerifiedSignedIn() && (
         request.auth.uid == userId ||
-        isStaffRole(resource.data) ||
-        isActiveStaff(userDoc()) ||
-        sharesActiveProject(userDoc(), resource.data)
+        (twoFactorOk() && (
+          isStaffRole(resource.data) ||
+          isActiveStaff(userDoc()) ||
+          sharesActiveProject(userDoc(), resource.data)
+        ))
       );
-      allow list:  if isVerifiedSignedIn() && canListUsers(userDoc());
+      allow list:  if isVerifiedSignedIn() && twoFactorOk() && canListUsers(userDoc());
 
       // CRITICAL FIX: this used to be a single unrestricted `allow write`
       // covering create+update+delete, granted to (a) the doc's own owner
@@ -355,7 +376,7 @@ service cloud.firestore {
       // the query's own status/facultyId/degreeTypes constraints plus the
       // client-side major convenience-filter plus the real enforcement at
       // apply time (applicationController.ts's applyApplication).
-      allow get: if isSignedIn() && (
+      allow get: if signedIn2fa() && (
         request.auth.uid in resource.data.get('enrolledStudentIds', []) ||
         studentCanReadProjectByMajor(resource) ||
         projectStaffAuthorized(userDoc(), resource)
@@ -371,7 +392,7 @@ service cloud.firestore {
       // the way it already needs to — an unfiltered "list everything" query
       // from a staff account was never actually issued (see
       // projectStaffAuthorized's own comment) and still isn't permitted.
-      allow list: if isSignedIn() && (
+      allow list: if signedIn2fa() && (
         projectStaffAuthorized(userDoc(), resource) ||
         (role(userDoc()) == 'student' && resource.data.get('status', '') == 'active')
       );
@@ -391,7 +412,7 @@ service cloud.firestore {
       // — every CV and transcript in the institution. Now the applicant, the
       // project's supervisor (mobile supervisor/dashboard.tsx queries with
       // where('supervisorId','==',uid)), and managers of that faculty.
-      allow read: if isSignedIn() && (
+      allow read: if signedIn2fa() && (
         resource.data.studentId == request.auth.uid ||
         resource.data.get('supervisorId', '') == request.auth.uid ||
         (isActiveAccount(userDoc()) && (
@@ -435,7 +456,7 @@ service cloud.firestore {
     }
 
     match /milestones/{milestoneId} {
-      allow read: if isSignedIn() && (
+      allow read: if signedIn2fa() && (
         // Students, supervisors and examiners are deliberately NOT here
         // (removed 2026-11-08): the doc carries examiner-only forms and
         // scores and not-yet-released grades, and Firestore can't hide
@@ -613,7 +634,7 @@ service cloud.firestore {
     // everywhere else in this file); administrative_secretary now needs an
     // actual faculty match via examinerFacultyMatch above.
     match /examinerIdentities/{emailHash} {
-      allow get: if isSignedIn() && (
+      allow get: if signedIn2fa() && (
         role(userDoc()) == 'system_admin' ||
         (role(userDoc()) == 'administrative_secretary' && examinerFacultyMatch(userDoc(), resource.data.get('facultyIds', [])))
       );
@@ -626,7 +647,7 @@ service cloud.firestore {
     // examinerIdentities, so one extra get() resolves the examiner's
     // facultyIds for the faculty-match check (M3, see examinerIdentities above).
     match /examinerTaxDocuments/{emailHash} {
-      allow get: if isSignedIn() && (
+      allow get: if signedIn2fa() && (
         role(userDoc()) == 'system_admin' ||
         (role(userDoc()) == 'administrative_secretary' &&
           examinerFacultyMatch(userDoc(),
@@ -643,7 +664,7 @@ service cloud.firestore {
     // system_admin). Never add 'system_admin' here even though it appears
     // in every other examiner-adjacent rule above.
     match /examinerBankAccounts/{emailHash} {
-      allow get: if isSignedIn() && role(userDoc()) == 'administrative_secretary' &&
+      allow get: if signedIn2fa() && role(userDoc()) == 'administrative_secretary' &&
         examinerFacultyMatch(userDoc(),
           get(/databases/$(database)/documents/examinerIdentities/$(emailHash)).data.get('facultyIds', []));
       allow list: if false;
@@ -651,7 +672,7 @@ service cloud.firestore {
     }
     // ─────────────────────────────────────────────────────────────────────────
 		match /examiners/{examinerId} {
-    	allow read: if isSignedIn() && isStaffRole(userDoc());
+    	allow read: if signedIn2fa() && isStaffRole(userDoc());
       allow create: if isSignedIn() &&
         role(userDoc()) in [
           'coordinator', 'faculty_admin', 'program_head',
@@ -667,7 +688,7 @@ service cloud.firestore {
     }
 		// ─────────────────────────────────────────────────────────────────────────
     match /notifications/{notifId} {
-      allow read: if isSignedIn() && (
+      allow read: if signedIn2fa() && (
         resource.data.recipientId == request.auth.uid ||
         role(userDoc()) == 'system_admin'
       );
@@ -702,7 +723,7 @@ service cloud.firestore {
     // always go through the server's Admin SDK, which bypasses rules
     // entirely — no client write path needed.
     match /relayTasks/{taskId} {
-      allow read: if isSignedIn() && (
+      allow read: if signedIn2fa() && (
         resource.data.recipientId == request.auth.uid ||
         role(userDoc()) == 'system_admin'
       );
@@ -717,7 +738,7 @@ service cloud.firestore {
     // see committeeController.ts's createCommittee/updateCommittee). All
     // writes go through committeeController.ts's own Admin SDK endpoints.
     match /committees/{committeeId} {
-      allow read: if isSignedIn() && (
+      allow read: if signedIn2fa() && (
         request.auth.uid in resource.data.get('memberIds', []) ||
         role(userDoc()) == 'system_admin'
       );
@@ -753,7 +774,7 @@ service cloud.firestore {
     // clients — a client-writable "I'm online" doc would let anyone spoof
     // another uid's presence.
     match /presence/{uid} {
-      allow read: if isSignedIn() && role(userDoc()) == 'system_admin';
+      allow read: if signedIn2fa() && role(userDoc()) == 'system_admin';
       allow write: if false;
     }
 
@@ -761,7 +782,7 @@ service cloud.firestore {
     // trend chart (server/src/services/presenceHistory.ts) — written
     // exclusively by the Admin SDK on a schedule, never by clients.
     match /presenceHistory/{sampleId} {
-      allow read: if isSignedIn() && role(userDoc()) == 'system_admin';
+      allow read: if signedIn2fa() && role(userDoc()) == 'system_admin';
       allow write: if false;
     }
 
@@ -769,7 +790,7 @@ service cloud.firestore {
       // M22: system_admin only — the only client readers are the admin
       // overview and Live Transportation screens. Entries carry IPs, emails
       // and grade changes for every faculty.
-      allow read: if isSignedIn() && hasRole(userDoc(), 'system_admin') && isActiveAccount(userDoc());
+      allow read: if signedIn2fa() && hasRole(userDoc(), 'system_admin') && isActiveAccount(userDoc());
       // Audit entries are written by Cloud Functions only.
       // Direct client writes are blocked.
       allow write: if false;
@@ -784,7 +805,7 @@ service cloud.firestore {
     // "resolve" action goes through PATCH /api/admin/system/error-reports/:id/resolve,
     // not a direct client update.
     match /errorReports/{reportId} {
-      allow read: if isSignedIn() && role(userDoc()) == 'system_admin';
+      allow read: if signedIn2fa() && role(userDoc()) == 'system_admin';
       allow write: if false;
     }
 
@@ -825,7 +846,7 @@ service cloud.firestore {
     // live path to the same data. Still denied to every other signed-in (or,
     // since login can be failing, unauthenticated) client.
     match /loginSecurityIncidents/{code} {
-      allow read: if isSignedIn() && hasRole(userDoc(), 'system_admin');
+      allow read: if signedIn2fa() && hasRole(userDoc(), 'system_admin');
       allow write: if false;
     }
 
@@ -918,10 +939,10 @@ service cloud.firestore {
       }
 
 
-      allow get:    if isParticipant();
+      allow get:    if isParticipant() && twoFactorOk();
       // Was `if request.auth != null` — any signed-in user could list the whole
       // chats collection. Scope list to the same check as get.
-      allow list:   if isParticipant();
+      allow list:   if isParticipant() && twoFactorOk();
       // HIGH FIX (H1, AUDIT_FULL_2026_10_13.md): client create/update used
       // to be allowed, and update had no lock on `participants` — any
       // participant could rewrite it to [self, anyUid] and message anyone
@@ -942,7 +963,7 @@ service cloud.firestore {
           return request.auth != null && request.auth.uid in parentParticipants();
         }
 
-        allow read: if isParentParticipant();
+        allow read: if isParentParticipant() && twoFactorOk();
         // HIGH FIX (H3, AUDIT_FULL_2026_10_13.md): client create used to be
         // allowed for any participant, which skipped the blockedUserIds
         // check that only chatController.ts's sendDirectMessage enforces —
