@@ -283,7 +283,7 @@ export const verifyToken = async (
     // 2FA on → this sign-in session must have passed the code, checked here
     // on the server rather than trusted to the login screen.
     if (userData?.totp_enabled && !TWO_FACTOR_SESSION_ALLOWED_PATHS.has(requestPath)) {
-      if (!(await isSessionVerified(uid, decodedToken.auth_time, userData))) {
+      if (!(await isSessionVerified(uid, decodedToken.auth_time))) {
         return res.status(403).json({ error: 'TWO_FACTOR_VERIFICATION_REQUIRED' });
       }
     }

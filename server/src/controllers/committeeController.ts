@@ -187,6 +187,19 @@ function isStaffOfMajor(user: FirebaseFirestore.DocumentData, facultyId: string,
     || (user.coordinatorScopes ?? []).some((s: { facultyId?: string; major?: string }) => s.facultyId === facultyId && s.major === major);
 }
 
+/** Active staff of this faculty+major who may sit on its committee — the
+ *  replacement pool below, the substitution check and a chairman's member
+ *  additions all use this one rule. */
+function isEligibleCommitteeStaff(user: FirebaseFirestore.DocumentData | undefined, facultyId: string, major: string): boolean {
+  if (!user) return false;
+  const roles: string[] = [user.role, ...(user.roles ?? [])].filter(Boolean);
+  return user.facultyId === facultyId
+    && !NON_COMMITTEE_ROLES.includes(user.role)
+    && !roles.includes('student')
+    && user.isActive !== false
+    && isStaffOfMajor(user, facultyId, major);
+}
+
 /** GET /api/committees/eligible-members?facultyId=...&major=... — the
  *  replacement pool for "Replace Committee Member". Only active staff of the
  *  project's own faculty and major: no students, no system_admin or
@@ -325,6 +338,18 @@ export const updateCommittee = async (req: AuthenticatedRequest, res: Response) 
 
         if (Array.isArray(memberIds)) {
           update.memberIds = memberIds.filter((m) => typeof m === 'string');
+          // A chairman may only add active staff of this committee's own
+          // department — the same pool substituteCommitteeMember enforces.
+          // Used to accept any uid (a student, an outside account). Existing
+          // members are left as they are; system_admin stays the escape hatch.
+          if (!admin_) {
+            const existing = new Set(data.memberIds ?? []);
+            const added = [...new Set(update.memberIds as string[])].filter((m) => !existing.has(m));
+            const addedSnaps = added.length ? await transaction.getAll(...added.map((m) => db.collection('users').doc(m))) : [];
+            if (addedSnaps.some((snap) => !isEligibleCommitteeStaff(snap.data(), data.facultyId, data.major))) {
+              throw new Error('MEMBER_NOT_ELIGIBLE');
+            }
+          }
         }
         if (chairmanId !== undefined) {
           const nextMembers: string[] = (update.memberIds as string[] | undefined) ?? data.memberIds ?? [];
@@ -343,6 +368,7 @@ export const updateCommittee = async (req: AuthenticatedRequest, res: Response) 
     } catch (err: any) {
       if (err?.message === 'NOT_FOUND') return res.status(404).json({ message: L(req, 'Committee not found.', 'הוועדה לא נמצאה.') });
       if (err?.message === 'FORBIDDEN') return res.status(403).json({ message: L(req, 'Only this committee\'s chairman or a system_admin may edit it.', 'רק יושב ראש הוועדה או מנהל מערכת יכולים לערוך אותה.') });
+      if (err?.message === 'MEMBER_NOT_ELIGIBLE') return res.status(400).json({ message: L(req, "New members must be active staff of this committee's own department.", 'חברי ועדה חדשים חייבים להיות אנשי צוות פעילים מהמחלקה של הוועדה.') });
       if (err?.message === 'CHAIRMAN_NOT_MEMBER') return res.status(400).json({ message: L(req, 'The chairman must already be a committee member.', 'היושב ראש חייב להיות כבר חבר בוועדה.') });
       throw err;
     }
@@ -588,14 +614,7 @@ export const substituteCommitteeMember = async (req: AuthenticatedRequest, res: 
     // Same pool listEligibleReplacementsForMajor offers — enforced here too,
     // so a direct API call can't pick someone the picker would never show.
     const replacement = replacementSnap.data()!;
-    const replacementRoles: string[] = [replacement.role, ...(replacement.roles ?? [])].filter(Boolean);
-    const outsideDepartment = !!project.major && (
-      replacement.facultyId !== project.facultyId
-      || NON_COMMITTEE_ROLES.includes(replacement.role)
-      || replacementRoles.includes('student')
-      || replacement.isActive === false
-      || !isStaffOfMajor(replacement, project.facultyId, project.major)
-    );
+    const outsideDepartment = !!project.major && !isEligibleCommitteeStaff(replacement, project.facultyId, project.major);
     if (outsideDepartment) {
       return res.status(400).json({ message: L(req, "The replacement must be active staff of this project's own department.", 'המחליף/ה חייב/ת להיות איש/אשת צוות פעיל/ה מהמחלקה של הפרויקט.') });
     }

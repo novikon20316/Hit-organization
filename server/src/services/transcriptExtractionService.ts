@@ -10,7 +10,7 @@
 // they ever submit a transcript with an application — see
 // applicationController.ts's mergeExtractedGradesIntoCompletedCourses.
 
-import pdfParse from 'pdf-parse';
+import { safePdfParse } from './documentLimits.js';
 import { askClaude } from './anthropicClient.js';
 
 const DOWNLOAD_TIMEOUT_MS = 20000;
@@ -47,7 +47,7 @@ export async function extractCompletedCourses(params: { transcriptUrl: string })
     if (!response.ok) return [];
 
     const buffer = Buffer.from(await response.arrayBuffer());
-    const parsed = await pdfParse(buffer);
+    const parsed = await safePdfParse(buffer);
     const transcriptText = parsed.text?.trim();
     if (!transcriptText) return [];
 

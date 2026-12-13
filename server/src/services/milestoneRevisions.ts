@@ -106,6 +106,19 @@ export function isOpenForStudentSubmission(status: unknown): boolean {
   return s === 'pending' || s === 'rejected';
 }
 
+/** The thesis exam has no student submission — its steps run on the Thesis
+ *  Exam page (see services/thesisExam.ts). Shared by the web (multipart) and
+ *  mobile (fileUrls) submit routes so neither can be used to push a
+ *  thesisExamFlow milestone into the generic review chain. Returns the
+ *  bilingual refusal, or null when a student submission is allowed. */
+export function thesisExamSubmitBlock(milestoneData: FirebaseFirestore.DocumentData): { he: string; en: string } | null {
+  if (!milestoneData.thesisExamFlow) return null;
+  return {
+    he: 'אין מה להגיש כאן — שלבי הבחינה מתנהלים בעמוד "בחינת תזה".',
+    en: 'Nothing to submit here — the exam steps run on the Thesis Exam page.',
+  };
+}
+
 export const SUBMISSION_LOCKED_MESSAGE = {
   he: 'אבן הדרך הזו כבר הוגשה ונמצאת בבדיקה או אושרה. ניתן להגיש שוב רק אם היא תוחזר לתיקון.',
   en: 'This milestone was already submitted and is under review or approved. You can submit again only if it is returned for corrections.',

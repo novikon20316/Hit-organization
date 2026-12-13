@@ -209,6 +209,16 @@ export async function createExternalExaminerAccess(
 const OTP_LENGTH = 6;
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes — how long an unused CODE stays valid
 const OTP_MAX_ATTEMPTS = 5;
+// Wrong codes across ALL codes since the last successful verification. The
+// per-code cap above resets with every resend, so on its own it allowed
+// unlimited guessing (resend, guess 5, resend…). Once this is reached the
+// link is dead and staff have to issue the examiner a new one.
+export const OTP_MAX_TOTAL_FAILURES = 10;
+const OTP_LOCKED_REASON = 'Too many incorrect codes. This link is locked — please ask the coordinator to send you a new one.';
+
+function isOtpLocked(tokenDoc: FirebaseFirestore.DocumentData): boolean {
+  return (tokenDoc.otpFailedTotal ?? 0) >= OTP_MAX_TOTAL_FAILURES;
+}
 // How long a SUCCESSFUL verification grants read/write access for, from the
 // moment the code was accepted — a completely separate concept from
 // OTP_TTL_MS above (that one bounds the unused code itself). Previously
@@ -239,13 +249,15 @@ function hashOtp(code: string): string {
  * SDK — bypasses the same rules this is meant to gate), and emails it.
  * Safe to call repeatedly ("resend") — each call replaces the prior code.
  */
-export async function requestExaminerOtp(token: string): Promise<{ sent: boolean }> {
+export async function requestExaminerOtp(token: string): Promise<{ sent: boolean; locked?: boolean }> {
   const tokenRef = db.collection('examinerTokens').doc(token);
   const tokenSnap = await tokenRef.get();
   if (!tokenSnap.exists) {
     throw new Error('Invalid or unknown token.');
   }
   const tokenDoc = tokenSnap.data()!;
+  // No point mailing a code that verifyExaminerOtp will refuse anyway.
+  if (isOtpLocked(tokenDoc)) return { sent: false, locked: true };
 
   const code = generateNumericOtp();
   await tokenRef.update({
@@ -296,43 +308,58 @@ export function isOtpSessionFresh(tokenDoc: FirebaseFirestore.DocumentData): boo
  */
 export async function verifyExaminerOtp(token: string, code: string): Promise<VerifyExaminerOtpResult> {
   const tokenRef = db.collection('examinerTokens').doc(token);
-  const tokenSnap = await tokenRef.get();
-  if (!tokenSnap.exists) {
-    return { verified: false, reason: 'Invalid or unknown token.' };
-  }
-  const tokenDoc = tokenSnap.data()!;
+  // A transaction, so parallel guesses can't all read the same attempt
+  // counts and each slip under the caps.
+  return db.runTransaction<VerifyExaminerOtpResult>(async (tx) => {
+    const tokenSnap = await tx.get(tokenRef);
+    if (!tokenSnap.exists) {
+      return { verified: false, reason: 'Invalid or unknown token.' };
+    }
+    const tokenDoc = tokenSnap.data()!;
 
-  // Only short-circuits for a session that's genuinely still fresh — a
-  // stale otpVerified (past OTP_SESSION_TTL_MS) falls through to the real
-  // code check below instead of trivially succeeding on any input, so
-  // re-verification after a timeout actually re-proves inbox control
-  // rather than being a rubber-stamp formality.
-  if (isOtpSessionFresh(tokenDoc)) {
+    // Only short-circuits for a session that's genuinely still fresh — a
+    // stale otpVerified (past OTP_SESSION_TTL_MS) falls through to the real
+    // code check below instead of trivially succeeding on any input, so
+    // re-verification after a timeout actually re-proves inbox control
+    // rather than being a rubber-stamp formality.
+    if (isOtpSessionFresh(tokenDoc)) {
+      return { verified: true };
+    }
+    if (isOtpLocked(tokenDoc)) {
+      return { verified: false, reason: OTP_LOCKED_REASON };
+    }
+    if (!tokenDoc.otpHash || !tokenDoc.otpExpiresAt) {
+      return { verified: false, reason: 'No code has been requested yet.' };
+    }
+    if ((tokenDoc.otpAttempts ?? 0) >= OTP_MAX_ATTEMPTS) {
+      return { verified: false, reason: 'Too many attempts. Request a new code.' };
+    }
+    if (new Date(tokenDoc.otpExpiresAt).getTime() < Date.now()) {
+      return { verified: false, reason: 'Code expired. Request a new one.' };
+    }
+
+    if (hashOtp(code) !== tokenDoc.otpHash) {
+      const failedTotal = (tokenDoc.otpFailedTotal ?? 0) + 1;
+      tx.update(tokenRef, {
+        otpAttempts: admin.firestore.FieldValue.increment(1),
+        otpFailedTotal: failedTotal,
+      });
+      return { verified: false, reason: failedTotal >= OTP_MAX_TOTAL_FAILURES ? OTP_LOCKED_REASON : 'Incorrect code.' };
+    }
+
+    // Only someone holding the emailed code gets here, so the cumulative
+    // counter restarts — the real examiner's occasional typo over weeks of
+    // re-verifying shouldn't add up to a lockout.
+    tx.update(tokenRef, {
+      otpVerified: true,
+      otpVerifiedAt: admin.firestore.FieldValue.serverTimestamp(),
+      otpHash: admin.firestore.FieldValue.delete(),
+      otpExpiresAt: admin.firestore.FieldValue.delete(),
+      otpAttempts: admin.firestore.FieldValue.delete(),
+      otpFailedTotal: admin.firestore.FieldValue.delete(),
+    });
     return { verified: true };
-  }
-  if (!tokenDoc.otpHash || !tokenDoc.otpExpiresAt) {
-    return { verified: false, reason: 'No code has been requested yet.' };
-  }
-  if ((tokenDoc.otpAttempts ?? 0) >= OTP_MAX_ATTEMPTS) {
-    return { verified: false, reason: 'Too many attempts. Request a new code.' };
-  }
-  if (new Date(tokenDoc.otpExpiresAt).getTime() < Date.now()) {
-    return { verified: false, reason: 'Code expired. Request a new one.' };
-  }
-
-  if (hashOtp(code) !== tokenDoc.otpHash) {
-    await tokenRef.update({ otpAttempts: admin.firestore.FieldValue.increment(1) });
-    return { verified: false, reason: 'Incorrect code.' };
-  }
-
-  await tokenRef.update({
-    otpVerified: true,
-    otpVerifiedAt: admin.firestore.FieldValue.serverTimestamp(),
-    otpHash: admin.firestore.FieldValue.delete(),
-    otpExpiresAt: admin.firestore.FieldValue.delete(),
-    otpAttempts: admin.firestore.FieldValue.delete(),
   });
-  return { verified: true };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -25,7 +25,7 @@ import {
 } from '../services/reports.js';
 import { buildReportWorkbook, parseColumnsParam, pickColumns, reportLayoutsFor } from '../services/reportColumns.js';
 import { getReportPreferences, readReportPreferences, saveReportPreferences } from '../services/reportPreferences.js';
-import { effectiveFacultyIds, type RoleFacultyField } from '../services/scopeAuthorization.js';
+import { effectiveFacultyIds, withinCoordinatorScope, type RoleFacultyField } from '../services/scopeAuthorization.js';
 import { L } from '../utils/localize.js';
 
 const REPORT_ROLES = ['coordinator', 'faculty_admin', 'program_head', 'administrative_secretary', 'grad_school_head', 'system_admin'];
@@ -56,6 +56,7 @@ function parseFilters(req: AuthenticatedRequest, scope: ResolvedScope): ReportFi
   return {
     facultyId: scope.facultyId,
     facultyIds: scope.facultyIds,
+    projectFilter: scope.projectFilter,
     startYear: q.startYear ? Number(q.startYear) : undefined,
     // A scope-pinned degree (grad_school_head: masters only) overrides
     // whatever the client asked for.
@@ -105,6 +106,7 @@ interface ResolvedScope {
   facultyId?: string | undefined;
   facultyIds?: string[] | undefined;
   degreeType?: string | undefined;
+  projectFilter?: ReportFilters['projectFilter'];
   error?: { status: number; message: string } | undefined;
 }
 
@@ -167,14 +169,23 @@ function resolveFacultyScope(req: AuthenticatedRequest): ResolvedScope {
     // fallback).
     return { error: { status: 403, message: L(req, 'No faculty/degree scope is assigned to your account yet.', 'לא הוקצה לחשבונך תחום פקולטה/תואר עדיין.') } };
   }
+  // The facultyId query above can't express a scope's major/degree — a
+  // coordinator scoped to one major used to get the whole faculty's rows.
+  const user = req.user!;
+  const projectFilter = (p: FirebaseFirestore.DocumentData) => withinCoordinatorScope(user, {
+    facultyId: p.facultyId ?? '',
+    major: p.major || undefined,
+    degreeLevel: p.degreeType || undefined,
+    processType: p.projectType || undefined,
+  });
   if (requested) {
     if (!scopeFacultyIds.includes(requested)) {
       return { error: { status: 403, message: L(req, 'You may only view reports for your own assigned faculties.', 'ניתן לצפות בדוחות רק לפקולטות המוקצות לך.') } };
     }
-    return { facultyId: requested };
+    return { facultyId: requested, projectFilter };
   }
   if (scopeFacultyIds.length === 1) {
-    return { facultyId: scopeFacultyIds[0] };
+    return { facultyId: scopeFacultyIds[0], projectFilter };
   }
   // More than one distinct faculty scope with nothing requested — the
   // Reports UI has no faculty picker for this role, and Firestore's project

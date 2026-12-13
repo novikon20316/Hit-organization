@@ -224,9 +224,11 @@ service cloud.firestore {
       // Self-service — restricted to profile fields that carry no privilege.
       // Add to this allowlist only if a field is confirmed to never affect
       // role/scope/eligibility.
+      // M25: names are fill-only and go through the API (missing-profile
+      // flow); no client writes them here, so only language stays.
       allow update: if isSignedIn() && request.auth.uid == userId &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'displayNameHe', 'displayNameEn', 'language'
+          'language'
         ]);
 
       // CRITICAL FIX: this used to allow ANY staff role (isStaffRole) to
@@ -385,9 +387,18 @@ service cloud.firestore {
 
     // ─────────────────────────────────────────────────────────────────────────
     match /applications/{appId} {
+      // MEDIUM FIX (M21, 2026-12-13 audit): was any staff role, any faculty
+      // — every CV and transcript in the institution. Now the applicant, the
+      // project's supervisor (mobile supervisor/dashboard.tsx queries with
+      // where('supervisorId','==',uid)), and managers of that faculty.
       allow read: if isSignedIn() && (
         resource.data.studentId == request.auth.uid ||
-    		isStaffRole(userDoc())
+        resource.data.get('supervisorId', '') == request.auth.uid ||
+        (isActiveAccount(userDoc()) && (
+          isCrossFaculty(userDoc()) ||
+          ((isFacultyManager(userDoc()) || role(userDoc()) == 'grad_school_head') &&
+            sameFaculty(userDoc(), resource.data.get('facultyId', '')))
+        ))
       );
       // MEDIUM FIX: create had no studentId check at all (any signed-in user
       // could create an application impersonating another student, or
@@ -475,14 +486,9 @@ service cloud.firestore {
       // checked here but is never actually written on a grade doc by any
       // of the three creation sites — kept as defense-in-depth in case a
       // future writer adds it, not because it's currently reachable.
-      allow read: if isSignedIn() && (
-        resource.data.graderId == request.auth.uid ||
-        resource.data.get('studentId', '') == request.auth.uid ||
-        isCrossFaculty(userDoc()) ||
-        ((isFacultyManager(userDoc()) || role(userDoc()) == 'grad_school_head') &&
-          sameFaculty(userDoc(),
-            get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.get('facultyId', '')))
-      );
+      // M23 (2026-12-13 audit): no client reads this collection; everything
+      // goes through the API, which scopes it.
+      allow read: if false;
       // MEDIUM FIX: create never checked request.resource.data.graderId ==
       // request.auth.uid nor that the creator was actually assigned as
       // grader — any supervisor/internal_examiner could create a forged
@@ -502,15 +508,9 @@ service cloud.firestore {
     }
 		// ─────────────────────────────────────────────────────────────────────────
 		match /processFiles/{processId} {
-    	allow read: if isSignedIn() && (
-      	resource.data.studentId == request.auth.uid ||
-        resource.data.get('supervisorId', '') == request.auth.uid ||
-        resource.data.get('secondarySupervisorId', '') == request.auth.uid ||
-        (isFacultyManager(userDoc()) &&
-            sameFaculty(userDoc(), resource.data.get('facultyId', ''))) ||
-            isCrossFaculty(userDoc()
-          )
-      );
+    	// M23 (2026-12-13 audit): no client reads this collection; everything
+      // goes through the API, which scopes it.
+      allow read: if false;
       // MEDIUM FIX (M4, AUDIT_FULL_2026_10_13.md): staff create/update had
       // no faculty scope, and a student could rewrite any field on their own
       // process file. No client code writes this collection.
@@ -518,10 +518,9 @@ service cloud.firestore {
     }
     // ─────────────────────────────────────────────────────────────────────────
     match /processTemplates/{templateId} {
-      allow read: if isSignedIn() && (
-        isFacultyManager(userDoc()) ||
-        isCrossFaculty(userDoc())
-      );
+      // M23 (2026-12-13 audit): no client reads this collection; everything
+      // goes through the API, which scopes it.
+      allow read: if false;
       // MEDIUM FIX (M4): staff create/update had no faculty scope. No client
       // code writes this collection.
       allow create, update, delete: if false;
@@ -767,11 +766,10 @@ service cloud.firestore {
     }
 
     match /auditLog/{entryId} {
-      allow read: if isSignedIn() &&
-        role(userDoc()) in [
-          'coordinator', 'faculty_admin', 'program_head',
-          'grad_school_head', 'system_admin'
-        ];
+      // M22: system_admin only — the only client readers are the admin
+      // overview and Live Transportation screens. Entries carry IPs, emails
+      // and grade changes for every faculty.
+      allow read: if isSignedIn() && hasRole(userDoc(), 'system_admin') && isActiveAccount(userDoc());
       // Audit entries are written by Cloud Functions only.
       // Direct client writes are blocked.
       allow write: if false;
@@ -798,15 +796,9 @@ service cloud.firestore {
     // endpoint (GET /api/project-records/:projectId), not by these rules —
     // same tradeoff already accepted for milestones/grades.
     match /projectRecordEntries/{entryId} {
-      allow read: if isSignedIn() && (
-        role(userDoc()) in [
-          'coordinator', 'faculty_admin', 'program_head', 'administrative_secretary',
-          'grad_school_head', 'dean', 'school_head', 'system_admin'
-        ] ||
-        get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.get('supervisorId', '') == request.auth.uid ||
-        get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.get('secondarySupervisorId', '') == request.auth.uid ||
-        request.auth.uid in get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.get('enrolledStudentIds', [])
-      );
+      // M23 (2026-12-13 audit): no client reads this collection; everything
+      // goes through the API, which scopes it.
+      allow read: if false;
       // No CLIENT write is ever allowed, from any role — every write,
       // including system_admin's own break-glass edit/delete/restore
       // (see services/projectRecords.ts's editProjectRecordEntry/

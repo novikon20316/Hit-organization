@@ -14,16 +14,13 @@
 // secret. middleware/auth.ts's verifyToken then requires, for every account
 // with 2FA on, that the request's session is in that list.
 //
-// Sessions that began before this check went live are grandfathered: they
-// pass if the user verified a code after signing in (the old per-user stamp).
-// That keeps already-signed-in users from being kicked out by the deploy.
+// There is deliberately no fallback to the old per-user totp_last_verified
+// stamp: a grandfather branch for pre-2026-10-18 sessions used to accept it,
+// which let an old session someone else held count as verified as soon as
+// the owner entered a code anywhere.
 
 import { db } from '../config/firebase.js';
 
-/** Sessions that started before this instant are judged by the legacy
- *  per-user stamp (see header). Set just after the deploy that introduced
- *  this check. */
-const PER_SESSION_CHECK_STARTS_AT_MS = Date.parse('2026-10-18T19:00:00Z');
 const MAX_SESSIONS_KEPT = 20;
 const CACHE_MAX = 5000;
 
@@ -50,23 +47,13 @@ function remember(uid: string, authTime: number) {
 }
 
 /** Has this session (uid + sign-in time) passed the 2FA code? */
-export async function isSessionVerified(uid: string, authTime: number, userData: Record<string, any>): Promise<boolean> {
+export async function isSessionVerified(uid: string, authTime: number): Promise<boolean> {
   if (verifiedCache.has(`${uid}:${authTime}`)) return true;
 
   const listed: number[] = (await ref(uid).get()).data()?.verifiedAuthTimes ?? [];
   if (listed.includes(authTime)) {
     remember(uid, authTime);
     return true;
-  }
-
-  // Legacy: a session from before the per-session check, whose user verified
-  // a code after that sign-in.
-  if (authTime * 1000 < PER_SESSION_CHECK_STARTS_AT_MS) {
-    const lastVerified = userData.totp_last_verified?.toMillis?.() ?? 0;
-    if (lastVerified >= authTime * 1000) {
-      remember(uid, authTime);
-      return true;
-    }
   }
   return false;
 }

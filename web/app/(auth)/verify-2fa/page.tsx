@@ -119,8 +119,16 @@ export default function Verify2FAPage() {
       {showRecovery && (
         <RecoveryModal
           onClose={() => setShowRecovery(false)}
-          onActivated={() => {
+          onActivated={async (signInAgain) => {
             setShowRecovery(false);
+            if (signInAgain) {
+              window.alert(lang === 'he'
+                ? 'אפליקציית האימות הוחלפה. מטעמי אבטחה נותקת מכל המכשירים — יש להתחבר מחדש.'
+                : 'Your authenticator was replaced. For security you were signed out everywhere — please sign in again.');
+              await logout();
+              router.replace('/login');
+              return;
+            }
             completeLoginAfter2FA();
           }}
         />

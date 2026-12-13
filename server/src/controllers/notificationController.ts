@@ -5,7 +5,6 @@ import { AuthenticatedRequest, hasAnyRole, getUserRoles } from '../middleware/au
 import { softError } from '../middleware/auth.js';
 import { screensForRole, ROLE_AGNOSTIC_SCREENS } from '../services/notificationTargets.js';
 import { L } from '../utils/localize.js';
-import { getPrivateContact, writePrivateContact } from '../services/privateContact.js';
 import { reconcileUserTasks } from '../services/pendingTasks.js';
 import { catchUpSeminarTasks } from '../services/seminarScheduling.js';
 
@@ -64,82 +63,6 @@ export const getNotificationInboxSummary = async (req: AuthenticatedRequest, res
   }
 };
 
-// No confirmed live caller in the mobile app today, but it's a real,
-// deployed, authenticated-only route that let any signed-in user push a
-// fully attacker-controlled title/body/deep-link to any other user — a
-// phishing/impersonation vector. Restricted to staff-tier roles as
-// defense-in-depth until an actual caller/use case is defined.
-const NOTIFICATION_DISPATCH_ROLES = [
-  'supervisor', 'secondary_supervisor', 'coordinator', 'administrative_secretary',
-  'program_head', 'internal_examiner', 'faculty_admin', 'grad_school_head', 'system_admin',
-];
-
-/**
- * POST /api/notifications/trigger
- */
-export const triggerNotificationDispatch = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    if (!req.user || !hasAnyRole(req.user, NOTIFICATION_DISPATCH_ROLES)) {
-      return res.status(403).json({ error: L(req, 'Access denied.', 'הגישה נדחתה.') });
-    }
-
-    const { recipientUid, title, body, data } = req.body;
-
-    // Missing fields is a caller mistake → keep 400
-    if (!recipientUid || !title || !body) {
-      return res.status(400).json({ error: L(req, 'Missing notification dispatch telemetry.', 'חסרים נתוני שליחת ההתראה.') });
-    }
-
-    const notifRef = db.collection('notifications').doc();
-    await notifRef.set({
-      recipientId:      recipientUid,
-      titleHe:          title,
-      titleEn:          title,
-      bodyHe:           body,
-      bodyEn:           body,
-      isRead:           false,
-      createdAt:        new Date().toISOString(),
-      relatedProjectId: data?.projectId || null,
-      type:             data?.type      || 'general',
-      chatId:           data?.chatId    || null,
-    });
-
-    // Push token lives in users/{uid}/private/contact (services/privateContact.ts).
-    const pushToken = (await getPrivateContact(recipientUid)).expoPushToken;
-
-    if (pushToken && pushToken.startsWith('ExponentPushToken')) {
-      const expoResponse = await fetch('https://exp.host/--/api/v2/push/send', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          to:    pushToken,
-          title,
-          body,
-          data:  data || {},
-          sound: 'default',
-        }),
-      });
-
-      const expoJson = await expoResponse.json();
-
-      if (expoJson?.data?.status === 'error') {
-        console.error('❌ Expo push delivery error:', expoJson.data.details);
-        // Stale token — clear it so we don't keep sending to a dead device
-        if (expoJson.data.details?.error === 'DeviceNotRegistered') {
-          await writePrivateContact(recipientUid, { expoPushToken: null });
-        }
-      } else {
-        console.log(`📲 Push routed to UID: ${recipientUid}`);
-      }
-    }
-
-    return res.status(200).json({ success: true, message: 'Notification archived and dispatched.' });
-
-  } catch (error: any) {
-    return softError(res, 'Failed to send notification.', error);
-  }
-};
-
 /**
  * GET /api/notifications/feed
  */
@@ -157,7 +80,7 @@ export const getUserNotificationFeed = async (req: AuthenticatedRequest, res: Re
     // createdAt is a Firestore Timestamp on docs written via
     // admin.firestore.FieldValue.serverTimestamp() (the vast majority — see
     // notify.ts), but a couple of older write sites (e.g.
-    // triggerNotificationDispatch above) stored it as a plain ISO string
+    // the since-removed /trigger route) stored it as a plain ISO string
     // instead. Left as a raw Timestamp, Express's JSON serialization turns it
     // into a `{_seconds, _nanoseconds}` object that `new Date(...)` on the
     // client can't parse — surfacing as "Invalid Date" in the UI. Same

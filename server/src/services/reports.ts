@@ -45,6 +45,11 @@ export interface ReportFilters {
    *  the single-project picker above. Takes precedence over `projectId` when
    *  both are somehow present. */
   projectIds?: string[] | undefined;
+  /** Caller-scope check on each raw project doc — set for coordinator-tier
+   *  callers (reportsController.ts's resolveFacultyScope), whose
+   *  coordinatorScopes can narrow by major/degree, which the facultyId
+   *  query filters above can't express. */
+  projectFilter?: ((project: FirebaseFirestore.DocumentData) => boolean) | undefined;
 }
 
 export interface EngagementRecord {
@@ -104,6 +109,7 @@ export async function gatherEngagements(
 
   const projectsSnap = await projectsQuery.get();
   let projects = projectsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any));
+  if (filters.projectFilter) projects = projects.filter(filters.projectFilter);
 
   // degreeType/projectType filtering happens in-memory, not via Firestore
   // .where() — a project can now be open to more than one of each
@@ -295,7 +301,8 @@ export async function examinerTrackingReport(filters: ReportFilters): Promise<Ex
   // took N sequential round-trips instead of one parallel batch.
   const projectFacultyById: Record<string, string | undefined> = {};
   const projectDegreesById: Record<string, string[]> = {};
-  if (filters.facultyId || filters.facultyIds || filters.degreeType) {
+  const projectInScopeById: Record<string, boolean> = {};
+  if (filters.facultyId || filters.facultyIds || filters.degreeType || filters.projectFilter) {
     const projectIds = new Set<string>();
     tokensSnap.docs.forEach((doc) => {
       const pid = doc.data().projectId;
@@ -307,6 +314,7 @@ export async function examinerTrackingReport(filters: ReportFilters): Promise<Ex
       const p = snap.data()!;
       projectFacultyById[snap.id] = p.facultyId;
       projectDegreesById[snap.id] = p.degreeTypes ?? (p.degreeType ? [p.degreeType] : []);
+      projectInScopeById[snap.id] = filters.projectFilter ? filters.projectFilter(p) : true;
     });
   }
 
@@ -321,6 +329,7 @@ export async function examinerTrackingReport(filters: ReportFilters): Promise<Ex
     } else if (filters.facultyId && projectFacultyById[t.projectId] !== filters.facultyId) continue;
     if (filters.degreeType && !(projectDegreesById[t.projectId] ?? []).includes(filters.degreeType)) continue;
     if (tokenProjectIdFilter && !tokenProjectIdFilter.has(t.projectId)) continue;
+    if (filters.projectFilter && !projectInScopeById[t.projectId]) continue;
     const invitedAt = t.createdAt ? new Date(t.createdAt) : null;
     const daysElapsed = invitedAt ? Math.floor((now - invitedAt.getTime()) / 86_400_000) : null;
     const expiresAt = t.expiresAt ? new Date(t.expiresAt) : null;

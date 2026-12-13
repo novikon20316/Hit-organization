@@ -13,6 +13,7 @@ import {
   type ErrorReportContext,
   isValidErrorReportKind,
   isValidErrorReportPlatform,
+  stripUrls,
 } from '../services/errorReports.js';
 import { L } from '../utils/localize.js';
 import { runErrorAiAnalysis, type ClientFrameInput } from '../services/errorAiAnalysis.js';
@@ -60,6 +61,8 @@ function sanitizeContext(raw: unknown, headerUserAgent: unknown): ErrorReportCon
 // report to a user — never rejects the report over a missing/invalid token.
 // Always responds 200 regardless of outcome: a client already mid-crash
 // should never have to handle a SECOND failure just from reporting the first.
+// Only signed-in reports alert system_admins (email/push) — an anonymous
+// one is still recorded for System Health, but anyone can send those.
 export const reportClientError = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { kind, platform, message, stack, route } = req.body ?? {};
@@ -67,7 +70,9 @@ export const reportClientError = async (req: AuthenticatedRequest, res: Response
     if (!isValidErrorReportKind(kind) || !isValidErrorReportPlatform(platform)) {
       return res.status(400).json({ ok: false, error: L(req, 'Invalid kind/platform.', 'kind/platform לא תקינים.') });
     }
-    const cleanMessage = truncate(message, MAX_MESSAGE_LEN);
+    const rawMessage = truncate(message, MAX_MESSAGE_LEN);
+    const cleanMessage = rawMessage ? stripUrls(rawMessage) : null;
+    const cleanRoute = truncate(route, MAX_ROUTE_LEN);
     if (!cleanMessage) {
       return res.status(400).json({ ok: false, error: L(req, 'message is required.', 'שדה message נדרש.') });
     }
@@ -90,10 +95,12 @@ export const reportClientError = async (req: AuthenticatedRequest, res: Response
       platform,
       message: cleanMessage,
       stack: truncate(stack, MAX_STACK_LEN),
-      route: truncate(route, MAX_ROUTE_LEN),
+      route: cleanRoute ? stripUrls(cleanRoute) : null,
       userId,
       userRole: null,
       context: sanitizeContext(req.body?.context, req.headers['user-agent']),
+      allowAlert: userId !== null,
+      rateKey: userId ?? `ip:${req.ip ?? 'unknown'}`,
     });
 
     return res.status(200).json({ ok: true });

@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
-  ActivityIndicator, Modal, ScrollView, Image, AppState, BackHandler,
+  ActivityIndicator, Modal, ScrollView, Image, AppState, BackHandler, Alert,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
@@ -21,7 +21,9 @@ type RecoveryStep = 'request' | 'emailCode' | 'qr';
 interface RecoveryModalProps {
   visible: boolean;
   onClose: () => void;
-  onActivated: () => void; // fresh 2FA confirmed — caller proceeds to dashboard
+  // fresh 2FA confirmed — caller proceeds to dashboard, or back to login
+  // when the server signed every session out (signInAgain, after a reset).
+  onActivated: (signInAgain: boolean) => void;
 }
 
 function RecoveryModal({ visible, onClose, onActivated }: RecoveryModalProps) {
@@ -78,9 +80,9 @@ function RecoveryModal({ visible, onClose, onActivated }: RecoveryModalProps) {
     setBusy(true);
     setError('');
     try {
-      await apiClient.post('/api/auth/2fa/verify', { token: newToken });
+      const res = await apiClient.post('/api/auth/2fa/verify', { token: newToken });
       reset();
-      onActivated();
+      onActivated(res.data?.signInAgain === true);
     } catch (err: any) {
       setError(err.response?.data?.error || (lang === 'he' ? 'קוד שגוי. נסה שנית.' : 'Invalid code. Please try again.'));
     } finally {
@@ -363,8 +365,18 @@ export default function Verify2FA() {
       <RecoveryModal
         visible={showRecovery}
         onClose={() => setShowRecovery(false)}
-        onActivated={() => {
+        onActivated={(signInAgain) => {
           setShowRecovery(false);
+          if (signInAgain) {
+            // The server revoked every session after the 2FA reset, this one
+            // included — sign in again with the new authenticator.
+            Alert.alert(
+              'אימות דו-שלבי אופס / 2FA reset',
+              'יש להתחבר מחדש עם אפליקציית האימות החדשה.\nPlease sign in again with your new authenticator.',
+            );
+            backToLogin();
+            return;
+          }
           completeLoginAfter2FA();
         }}
       />

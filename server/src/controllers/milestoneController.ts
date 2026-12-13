@@ -11,7 +11,7 @@ import { isChainDriven } from '../services/milestoneRouting.js';
 import { sanitizeMilestoneForViewer, redactUnreleasedGradeForStudent } from '../services/milestoneVisibility.js';
 import { waitingRoleOf, waitingSince } from '../services/stuckMilestones.js';
 import { notifyExaminersOfResubmission } from '../services/examinerOpinion.js';
-import { buildRevisionArchiveUpdate, isOpenForStudentSubmission, SUBMISSION_LOCKED_MESSAGE } from '../services/milestoneRevisions.js';
+import { buildRevisionArchiveUpdate, isOpenForStudentSubmission, SUBMISSION_LOCKED_MESSAGE, thesisExamSubmitBlock } from '../services/milestoneRevisions.js';
 import { applySingleDueDateOverride, applyBulkDueDateOverride } from '../services/deadlineOverride.js';
 import { requestExceptionalAction } from '../services/exceptionalActions.js';
 import { isSeminarInProgress } from '../services/seminarScheduling.js';
@@ -126,8 +126,9 @@ export const submitMilestone = async (req: AuthenticatedRequest, res: Response) 
       return res.status(409).json({ message: L(req, 'Your supervisor already approved this seminar.', 'המנחה כבר אישר/ה את הסמינר הזה.') });
     }
     // The thesis exam has no student submission — see services/thesisExam.ts.
-    if (milestoneData.thesisExamFlow) {
-      return res.status(409).json({ message: L(req, 'Nothing to submit here — the exam steps run on the Thesis Exam page.', 'אין מה להגיש כאן — שלבי הבחינה מתנהלים בעמוד "בחינת תזה".') });
+    const examBlock = thesisExamSubmitBlock(milestoneData);
+    if (examBlock) {
+      return res.status(409).json({ message: L(req, examBlock.en, examBlock.he), messageHe: examBlock.he, messageEn: examBlock.en });
     }
 
     // Once submitted, a milestone is locked until it's returned to the
@@ -837,6 +838,10 @@ export const getMilestonesByQuery = async (req: AuthenticatedRequest, res: Respo
   // Milestones carry no degree field, so this is applied after the query
   // via each milestone's project.
   let mastersOnly = false;
+  // Set for coordinator-tier callers — the facultyId query can't express a
+  // coordinatorScope's major/degree, so results are post-filtered with
+  // withinCoordinatorScope against each milestone's project.
+  let coordinatorScoped = false;
 
   // This endpoint previously trusted these filters completely, so any
   // authenticated user (e.g. a student) could call it with no params at all
@@ -862,21 +867,27 @@ export const getMilestonesByQuery = async (req: AuthenticatedRequest, res: Respo
     // zero real milestones, always (same root cause already fixed in
     // getProjectCoordinatorDashboard). Her real scope lives in
     // coordinatorScopes (per-degree, assigned via CoordinatorScopesModal).
-    // Milestones don't carry a `major` field of their own (see
-    // resolveMilestoneScope's own comment on this), so this scopes to her
-    // assigned faculty/faculties, not down to the exact degree — the same
-    // limitation that helper already accepts elsewhere.
+    // Milestones don't carry a `major` field of their own, so the query
+    // narrows to her faculties and coordinatorScoped below narrows to the
+    // exact major/degree via each milestone's project.
     const scopeFacultyIds = [...new Set((requester.coordinatorScopes ?? []).map((s) => s.facultyId))];
     if (scopeFacultyIds.length === 0) {
       // No scope assigned yet — nothing to show (not "everything").
       return res.status(200).json({ milestones: [] });
     }
-    facultyIdIn = scopeFacultyIds;
+    // A cross-faculty 'all' scope can't be a query value — leave the query
+    // unscoped and let the post-filter decide.
+    if (!scopeFacultyIds.includes('all')) facultyIdIn = scopeFacultyIds;
+    coordinatorScoped = true;
   } else if (requesterRoles.includes('coordinator')) {
-    // No independent *FacultyIds extras field of its own — unchanged from
-    // before (see facultyAdminController.ts's DELEGATE_ADMIN_ROLES, which
-    // doesn't include coordinator).
-    facultyId = requester.facultyId;
+    // No independent *FacultyIds extras field of its own (see
+    // facultyAdminController.ts's DELEGATE_ADMIN_ROLES, which doesn't include
+    // coordinator). Explicit coordinatorScopes replace facultyId, same as
+    // withinCoordinatorScope.
+    const scopeFacultyIds = [...new Set((requester.coordinatorScopes ?? []).map((s) => s.facultyId))];
+    if (scopeFacultyIds.length > 0) { if (!scopeFacultyIds.includes('all')) facultyIdIn = scopeFacultyIds; }
+    else facultyId = requester.facultyId;
+    coordinatorScoped = true;
   } else if (requesterRoles.includes('faculty_admin') || requesterRoles.includes('program_head')) {
     // Own faculty plus any extras granted for that specific role (see
     // effectiveFacultyIds) — 'all' would only happen if a system_admin
@@ -946,6 +957,24 @@ export const getMilestonesByQuery = async (req: AuthenticatedRequest, res: Respo
         return data && (data.degreeTypes ?? (data.degreeType ? [data.degreeType] : [])).includes('masters');
       }).map((p) => p.id));
       docs = docs.filter((d: any) => mastersIds.has(d.data().projectId));
+    }
+    if (coordinatorScoped) {
+      const projectIds = [...new Set<string>(docs.map((d: any) => d.data().projectId).filter(Boolean))];
+      const projectSnaps = await Promise.all(projectIds.map((id) => db.collection('projects').doc(id).get()));
+      const inScope = new Set(projectSnaps.filter((p) => {
+        const data = p.data();
+        return !!data && withinCoordinatorScope(requester, {
+          facultyId: data.facultyId ?? '',
+          major: data.major || undefined,
+          degreeLevel: data.degreeType || undefined,
+          processType: data.projectType || undefined,
+        });
+      }).map((p) => p.id));
+      // A milestone with no project falls back to its own facultyId.
+      docs = docs.filter((d: any) => {
+        const m = d.data();
+        return m.projectId ? inScope.has(m.projectId) : withinCoordinatorScope(requester, { facultyId: m.facultyId ?? '' });
+      });
     }
     const viewerRoles = requester.roles?.length ? requester.roles : [requester.role];
     const milestones = docs.map((d: any) => {

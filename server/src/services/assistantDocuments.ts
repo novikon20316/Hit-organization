@@ -12,7 +12,7 @@
 
 // @ts-ignore — word-extractor ships no type definitions.
 import WordExtractor from 'word-extractor';
-import pdfParse from 'pdf-parse';
+import { assertSafeDocx, safePdfParse } from './documentLimits.js';
 import { db } from '../config/firebase.js';
 import { resolveEffectiveTrack } from '../config/studentTrack.js';
 
@@ -46,7 +46,8 @@ async function extractText(fileUrl: string, fileName: string, mimeType: string):
   } finally {
     clearTimeout(timeout);
   }
-  if (isPdf) return ((await pdfParse(buffer)).text ?? '').trim();
+  if (isPdf) return ((await safePdfParse(buffer)).text ?? '').trim();
+  assertSafeDocx(buffer);
   const doc = await new WordExtractor().extract(buffer);
   return String(doc.getBody() ?? '').trim();
 }

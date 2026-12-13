@@ -9,7 +9,7 @@
 //      so the blank form submitted unchanged is refused.
 // Other files (a Gantt chart, an appendix) may sit alongside it.
 
-import pdfParse from 'pdf-parse';
+import { safePdfParse } from './documentLimits.js';
 import { extractWordText } from './wordText.js';
 import type { StudentFormTemplateSpec } from './workflowTemplates.js';
 
@@ -83,7 +83,7 @@ async function readText(f: UploadedFile): Promise<string | null> {
   try {
     if (isWord(f)) return await extractWordText(f.buffer);
     if (isPdf(f)) {
-      const parsed = await pdfParse(f.buffer);
+      const parsed = await safePdfParse(f.buffer);
       return String(parsed.text ?? '');
     }
   } catch (err) {
@@ -156,8 +156,8 @@ type CoverVerdict = 'ok' | 'placeholders' | 'cover_only' | 'no_cover' | 'unreada
 
 async function readPdfPages(buffer: Buffer): Promise<{ firstPage: string; rest: string; pages: number } | null> {
   try {
-    const firstOnly = await pdfParse(buffer, { max: 1 });
-    const all = await pdfParse(buffer);
+    const firstOnly = await safePdfParse(buffer, { max: 1 });
+    const all = await safePdfParse(buffer);
     const firstPage = String(firstOnly.text ?? '');
     const allText = String(all.text ?? '');
     // pdf-parse's page 1 text is the start of its full text.

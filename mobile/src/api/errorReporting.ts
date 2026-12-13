@@ -13,6 +13,7 @@
 
 import Constants from 'expo-constants';
 import { AppState, Platform } from 'react-native';
+import { auth } from '../firebase/firebase';
 
 export type ErrorReportKind = 'client_crash' | 'api_timeout' | 'network_failure';
 
@@ -25,6 +26,21 @@ function getBaseUrl(): string {
 }
 
 const REPORT_ENDPOINT_PATH = '/api/system/report-error';
+
+// The server only alerts system_admins on signed-in reports, so attach the
+// ID token when there is one — but never wait long or fail over it.
+async function getIdTokenQuietly(): Promise<string | null> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return null;
+    return await Promise.race([
+      user.getIdToken(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+    ]);
+  } catch {
+    return null;
+  }
+}
 
 // ─── Device-side connectivity filter for transport failures ──────────────────
 // Mirrors web/lib/errorReporting.ts. A request that never got a reply (or
@@ -113,25 +129,28 @@ export function reportClientError(input: {
 }): void {
   if (input.route === REPORT_ENDPOINT_PATH) return;
 
-  try {
-    fetch(`${getBaseUrl()}${REPORT_ENDPOINT_PATH}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: input.kind,
-        platform: 'mobile',
-        message: input.message.slice(0, 2000),
-        stack: input.stack?.slice(0, 4000) ?? null,
-        route: input.route ?? null,
-        context: {
-          ...input.context,
-          appVersion: Constants.expoConfig?.version ?? null,
-          os: `${Platform.OS} ${String(Platform.Version)}`,
-        },
-      }),
-    }).catch(() => {});
-  } catch {
-    // fetch itself can throw synchronously in rare environments — swallow,
-    // this reporter must never be the thing that breaks the app further.
-  }
+  const body = JSON.stringify({
+    kind: input.kind,
+    platform: 'mobile',
+    message: input.message.slice(0, 2000),
+    stack: input.stack?.slice(0, 4000) ?? null,
+    route: input.route ?? null,
+    context: {
+      ...input.context,
+      appVersion: Constants.expoConfig?.version ?? null,
+      os: `${Platform.OS} ${String(Platform.Version)}`,
+    },
+  });
+
+  void (async () => {
+    try {
+      const token = await getIdTokenQuietly();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      await fetch(`${getBaseUrl()}${REPORT_ENDPOINT_PATH}`, { method: 'POST', headers, body });
+    } catch {
+      // fetch itself can throw synchronously in rare environments — swallow,
+      // this reporter must never be the thing that breaks the app further.
+    }
+  })();
 }

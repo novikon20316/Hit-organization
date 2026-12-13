@@ -52,7 +52,7 @@ function fileNameFromUrl(url: string, index: number, lang: 'he' | 'en'): string 
 
 // ── Firebase ──────────────────────────────────────────────────────────────────
 // Adjust this import path to match your firebase config file location
-import { db } from '@/src/firebase/firebase';
+import { auth, db } from '@/src/firebase/firebase';
 import {
   collection,
   query,
@@ -550,7 +550,10 @@ export default function SupervisorHome() {
 
     const unsubs = idChunks.map((ids, i) =>
       onSnapshot(
-        query(collection(db, 'applications'), where('projectId', 'in', ids)),
+        // supervisorId filter is required by the applications read rule
+        // (firestore.rules, M21) — a query the rule can't prove is limited
+        // to this supervisor's own applications is refused as a whole.
+        query(collection(db, 'applications'), where('supervisorId', '==', auth.currentUser?.uid ?? ''), where('projectId', 'in', ids)),
         (snapshot) => {
           chunkResults[i] = snapshot.docs
             .map((d) => {

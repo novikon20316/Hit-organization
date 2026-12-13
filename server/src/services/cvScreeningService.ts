@@ -7,7 +7,7 @@
 // to an 'unable_to_assess' result rather than throwing — screening must
 // never block or fail a student's application submission.
 
-import pdfParse from 'pdf-parse';
+import { safePdfParse } from './documentLimits.js';
 import { askClaude } from './anthropicClient.js';
 import { formatPrerequisite, type PrerequisiteSpec } from './prerequisites.js';
 
@@ -70,7 +70,7 @@ export async function screenApplication(params: {
     if (!response.ok) return fallback('Could not download the CV file.');
 
     const buffer = Buffer.from(await response.arrayBuffer());
-    const parsed = await pdfParse(buffer);
+    const parsed = await safePdfParse(buffer);
     const cvText = parsed.text?.trim();
     if (!cvText) return fallback('Could not extract any text from the CV PDF.');
 

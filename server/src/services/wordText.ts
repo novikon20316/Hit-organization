@@ -9,11 +9,13 @@
 // incomplete letter back until the rest of it arrives. Old .doc files go
 // through a different extractor and aren't affected.
 
+import { readFile } from 'fs/promises';
 import { StringDecoder } from 'string_decoder';
 // @ts-ignore — word-extractor ships no type definitions.
 import WordExtractor from 'word-extractor';
 // @ts-ignore — same.
 import OpenOfficeExtractor from 'word-extractor/lib/open-office-extractor.js';
+import { assertSafeDocx } from './documentLimits.js';
 
 const createXmlParser = OpenOfficeExtractor.prototype.createXmlParser;
 OpenOfficeExtractor.prototype.createXmlParser = function (this: unknown) {
@@ -28,6 +30,9 @@ OpenOfficeExtractor.prototype.createXmlParser = function (this: unknown) {
 
 /** The main text of a Word file, given its content or its path. */
 export async function extractWordText(source: Buffer | string): Promise<string> {
-  const doc = await new WordExtractor().extract(source);
+  // Read paths into memory too, so every file gets the zip-bomb check.
+  const buffer = typeof source === 'string' ? await readFile(source) : source;
+  assertSafeDocx(buffer);
+  const doc = await new WordExtractor().extract(buffer);
   return String(doc.getBody() ?? '');
 }

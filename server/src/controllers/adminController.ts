@@ -36,6 +36,7 @@ import { isValidDocId } from '../services/idValidation.js';
 import { mergeUsers, MergeError } from '../services/userMerge.js';
 import { linkPendingSupervisorAssignments } from '../services/pendingSupervisorLink.js';
 import { findUserByAnyEmail } from '../services/userEmails.js';
+import { removeAllDevices } from '../services/biometricDevices.js';
 
 const db = admin.firestore();
 
@@ -1553,6 +1554,9 @@ export const resetUserPasswordAdmin = async (req: AuthenticatedRequest, res: Res
     // stay stuck at 'pending' forever. See clearStalePendingIncident's own
     // comment for the real incident this fixes.
     await clearStalePendingIncident(userId);
+    // A registered phone signs in without the password — unregister them all
+    // so the reset actually locks out whoever had access before.
+    await removeAllDevices(userId);
 
     try {
       await sendNotificationEmail({
@@ -1758,6 +1762,27 @@ export const disableUser2FA = async (req: AuthenticatedRequest, res: Response) =
       // there too, or the old secret keeps working even though totp_enabled is false.
       db.collection('users').doc(userId).collection('private').doc('totp').delete(),
     ]);
+    // A 2FA reset: sign out every session and unregister every phone, so
+    // whatever access existed under the old authenticator ends here too.
+    await removeAllDevices(userId);
+    await admin.auth().revokeRefreshTokens(userId);
+    forgetTokensValidAfter(userId);
+
+    const target = (await db.collection('users').doc(userId).get()).data();
+    if (target?.email) {
+      const lang = target.language === 'en' ? 'en' : 'he';
+      await sendNotificationEmail({
+        toEmail: target.email,
+        type: 'general',
+        lang,
+        data: {
+          name: target.displayName || '',
+          message: lang === 'en'
+            ? 'A system administrator turned off two-factor authentication on your account. All devices were signed out and biometric login was turned off. If you didn\'t ask for this, contact the system administrator right away.'
+            : 'מנהל המערכת ביטל את האימות הדו-שלבי בחשבונך. כל המכשירים נותקו והכניסה הביומטרית בוטלה. אם לא ביקשת זאת, יש לפנות מיד למנהל המערכת.',
+        },
+      }).catch((err) => console.error(`Failed to send 2FA-disabled notice for ${userId}:`, err));
+    }
 
     return res.status(200).json({ success: true, message: '2FA disabled for user.' });
   } catch (error: any) {

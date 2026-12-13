@@ -89,6 +89,44 @@ export interface ClientErrorInput {
   userId?: string | null;
   userRole?: string | null;
   context?: ErrorReportContext | null;
+  /** False for anonymous reports: anyone on the internet can post one, so
+   *  they're recorded for System Health but never email/push an admin. */
+  allowAlert?: boolean;
+  /** Who's creating new fingerprints (uid, else client IP) — see
+   *  NEW_FINGERPRINTS_PER_HOUR. */
+  rateKey?: string | null;
+}
+
+// Each distinct message/route makes a new doc, so one caller inventing
+// routes could fill errorReports without bound. Per instance, in memory —
+// Cloud Run runs only a few instances, so the real cap stays small.
+const NEW_FINGERPRINTS_PER_HOUR = 20;
+const newFingerprintHits = new Map<string, number[]>();
+
+function newFingerprintAllowed(key: string, nowMs: number): boolean {
+  const recent = (newFingerprintHits.get(key) ?? []).filter((t) => nowMs - t < 60 * 60 * 1000);
+  newFingerprintHits.set(key, recent);
+  // Drop idle keys so the map can't grow with every IP ever seen.
+  if (newFingerprintHits.size > 5000) {
+    for (const [k, v] of newFingerprintHits) if (!v.length || nowMs - (v[v.length - 1] ?? 0) >= 60 * 60 * 1000) newFingerprintHits.delete(k);
+  }
+  return recent.length < NEW_FINGERPRINTS_PER_HOUR;
+}
+
+function countNewFingerprint(key: string, nowMs: number): void {
+  const recent = newFingerprintHits.get(key) ?? [];
+  recent.push(nowMs);
+  newFingerprintHits.set(key, recent);
+}
+
+// Message text is caller-supplied and ends up in admin emails, where a
+// link would arrive from the system's own sender — so links never survive.
+// Bare domains only for common TLDs: JS property paths (`window.app`) look
+// like domains too and must stay readable.
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/\S+|\bwww\.\S+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|info|biz|xyz|ly|il|ru|cn|tk)\b(?:\/\S*)?/gi;
+
+export function stripUrls(text: string): string {
+  return text.replace(URL_PATTERN, '[link removed]');
 }
 
 // Last N occurrences kept on the aggregate doc, newest first — enough to see
@@ -148,16 +186,21 @@ function formatDateTime(ts: number): string {
  */
 export async function recordClientError(input: ClientErrorInput): Promise<void> {
   const fingerprint = fingerprintFor(input);
+  const rateKey = input.rateKey ?? null;
   const ref = db.collection('errorReports').doc(fingerprint);
 
   const debounced = DEBOUNCED_KINDS.includes(input.kind);
+  const alertable = input.allowAlert !== false;
 
-  const { shouldNotify, count } = await db.runTransaction(async (tx) => {
+  const { shouldNotify, count, created } = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const nowMs = Date.now();
     const occurrence = buildOccurrence(input);
 
     if (!snap.exists) {
+      if (rateKey && !newFingerprintAllowed(rateKey, nowMs)) {
+        return { shouldNotify: false, count: 0, created: false };
+      }
       tx.set(ref, {
         fingerprint,
         kind: input.kind,
@@ -171,7 +214,9 @@ export async function recordClientError(input: ClientErrorInput): Promise<void> 
         lastOccurredAt: FieldValue.serverTimestamp(),
         // null = "seen but not yet confirmed as a real, recurring failure"
         // for a debounced kind; non-debounced kinds are confirmed on sight.
-        notifiedAt: debounced ? null : FieldValue.serverTimestamp(),
+        // Also null when this first report was anonymous (no alert went
+        // out), so the next signed-in report of it still alerts.
+        notifiedAt: debounced || !alertable ? null : FieldValue.serverTimestamp(),
         sampleUserId: input.userId ?? null,
         sampleUserRole: input.userRole ?? null,
         resolvedAt: null,
@@ -183,7 +228,7 @@ export async function recordClientError(input: ClientErrorInput): Promise<void> 
         affectedUserIds: input.userId ? [input.userId] : [],
         reopenCount: 0,
       });
-      return { shouldNotify: !debounced, count: 1 };
+      return { shouldNotify: !debounced && alertable, count: 1, created: true };
     }
 
     const data = snap.data() as FirebaseFirestore.DocumentData;
@@ -229,7 +274,11 @@ export async function recordClientError(input: ClientErrorInput): Promise<void> 
     let shouldNotify: boolean;
     if (neverConfirmed) {
       const withinBurst = nowMs - firstMs <= BURST_CONFIRM_WINDOW_MS;
-      if (withinBurst) {
+      if (withinBurst && !alertable) {
+        // Confirmed, but by an anonymous caller — no alert, so leave it
+        // unconfirmed for the next signed-in report to pick up.
+        shouldNotify = false;
+      } else if (withinBurst) {
         // Second hit while the first is still fresh — confirmed recurring.
         updates.notifiedAt = FieldValue.serverTimestamp();
         shouldNotify = true;
@@ -240,13 +289,19 @@ export async function recordClientError(input: ClientErrorInput): Promise<void> 
         updates.firstOccurredAt = FieldValue.serverTimestamp();
         shouldNotify = false;
       }
+    } else if (!debounced && !data.notifiedAt && alertable) {
+      // A crash first seen only anonymously — this is its first alert.
+      updates.notifiedAt = FieldValue.serverTimestamp();
+      shouldNotify = true;
     } else {
-      shouldNotify = wasResolved || wentQuiet;
+      shouldNotify = alertable && (wasResolved || wentQuiet);
     }
 
     tx.update(ref, updates);
-    return { shouldNotify, count: nextCount };
+    return { shouldNotify, count: nextCount, created: false };
   });
+
+  if (created && rateKey) countNewFingerprint(rateKey, Date.now());
 
   if (shouldNotify) {
     await notifySystemAdminsOfError({ ...input, count }).catch((err) => {

@@ -1,7 +1,6 @@
 import { Router, Response } from 'express';
 import {
   getNotificationInboxSummary,
-  triggerNotificationDispatch,
   getUserNotificationFeed,
   markAllNotificationsAsRead,
   markNotificationsReadForScreens,
@@ -19,8 +18,8 @@ router.get('/inbox', verifyToken, getNotificationInboxSummary);
 router.get('/badge-count', verifyToken, getNotificationBadgeCount)
 router.get('/feed', verifyToken, getUserNotificationFeed);
 
-// Push engine triggers
-router.post('/trigger', verifyToken, triggerNotificationDispatch);
+// POST /trigger (send any title/body/link to any user) was removed — no
+// client called it, and it let any staff account phish any user.
 
 // 💡 The missing link! Maps the route to your batch controller function
 router.post('/mark-all-read', verifyToken, markAllNotificationsAsRead);

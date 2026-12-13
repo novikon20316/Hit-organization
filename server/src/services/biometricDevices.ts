@@ -105,6 +105,14 @@ export async function removeDevice(uid: string, deviceId: string): Promise<void>
   await devicesRef(uid).set({ devices: { [deviceId]: FieldValue.delete() } }, { merge: true });
 }
 
+/** Unregister every phone of this user. Called whenever the account's
+ *  credentials are reset (admin password reset, lockout resolution, 2FA
+ *  reset) — a registered phone signs in without the password, so leaving it
+ *  registered would let whoever held it walk straight past the reset. */
+export async function removeAllDevices(uid: string): Promise<void> {
+  await devicesRef(uid).delete();
+}
+
 export type BiometricLoginResult =
   | { ok: true; customToken: string; newSecret: string }
   | { ok: false; reason: 'unknown_device' | 'account_disabled' | 'account_locked' };

@@ -43,12 +43,19 @@ export async function promptBiometricAuth(lang: 'he' | 'en'): Promise<BiometricP
   const result = await LocalAuthentication.authenticateAsync({
     promptMessage: lang === 'he' ? 'אמת את זהותך' : 'Verify your identity',
     cancelLabel: lang === 'he' ? 'ביטול' : 'Cancel',
+    // Face/finger only — with the phone's PIN/passcode as a fallback, anyone
+    // who knows (or shoulder-surfed) the unlock code could sign in to the
+    // account, which defeats the point of a biometric login.
+    disableDeviceFallback: true,
+    fallbackLabel: '',
   });
 
   if (result.success) return { success: true, countsAsFailure: false };
 
+  // user_fallback: the user chose the (hidden on iOS) fallback button —
+  // backing out, not a failed match.
   const nonFailureErrors = new Set([
-    'user_cancel', 'app_cancel', 'system_cancel', 'not_enrolled', 'not_available',
+    'user_cancel', 'app_cancel', 'system_cancel', 'not_enrolled', 'not_available', 'user_fallback',
   ]);
   const errorCode = 'error' in result ? result.error : undefined;
   return { success: false, countsAsFailure: !nonFailureErrors.has(errorCode ?? '') };

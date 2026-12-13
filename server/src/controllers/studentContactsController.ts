@@ -8,7 +8,8 @@
 // they come through here instead.
 //
 // Allowed: a student on that milestone (their own teammates), the project's
-// supervisor/secondary supervisor, or staff whose scope covers the project.
+// supervisor/secondary supervisor, an examiner on one of the project's
+// milestones, a coordinator whose scope covers the project, or system_admin.
 
 import { Response } from 'express';
 import { db } from '../config/firebase.js';
@@ -36,11 +37,29 @@ export const getMilestoneStudentContacts = async (req: AuthenticatedRequest, res
       const project = milestone.projectId
         ? (await db.collection('projects').doc(milestone.projectId).get()).data()
         : undefined;
-      const scope = await resolveMilestoneScope(milestoneId);
+      const examinerIds: string[] = Array.isArray(milestone.examinerIds) ? milestone.examinerIds : [];
       allowed = project?.supervisorId === uid
         || project?.secondarySupervisorId === uid
-        || hasAnyRole(req.user, ['system_admin'])
-        || (!!scope && (req.user.facultyId === 'all' || req.user.facultyId === scope.facultyId || withinCoordinatorScope(req.user, scope)));
+        || examinerIds.includes(uid)
+        || hasAnyRole(req.user, ['system_admin']);
+      // Coordinators only within their coordinatorScopes (major included).
+      // Any same-faculty staff account, and any facultyId 'all' account,
+      // used to get every student's phone number here.
+      if (!allowed && hasAnyRole(req.user, ['coordinator', 'administrative_secretary'])) {
+        const scope = await resolveMilestoneScope(milestoneId);
+        allowed = !!scope && withinCoordinatorScope(req.user, scope);
+      }
+      // An examiner on another of this project's milestones (e.g. the
+      // proposal's examiners reading the progress report's teammates).
+      if (!allowed && milestone.projectId) {
+        // Filtered in memory — a project has a handful of milestones, and
+        // this avoids needing a composite index.
+        const projectMilestones = await db.collection('milestones').where('projectId', '==', milestone.projectId).get();
+        allowed = projectMilestones.docs.some((d) => {
+          const ids = d.data().examinerIds;
+          return Array.isArray(ids) && ids.includes(uid);
+        });
+      }
     }
     if (!allowed) return res.status(403).json({ message: L(req, 'Forbidden.', 'הגישה נדחתה.') });
 

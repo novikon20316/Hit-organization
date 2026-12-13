@@ -18,8 +18,9 @@ const TZ = 'Asia/Jerusalem';
 import { logAuditEvent } from '../services/auditLog.js';
 import { logProjectRecordEntry } from '../services/projectRecords.js';
 import { computeWeightedFinalGrade, computeIdentityWeightedFinalGrade, computeExaminerOnlyGrade, computeFinalGradeByStudent, computePerStudentAutoGrades, averageGrade, DEFAULT_INDIVIDUAL_WEIGHT } from '../services/gradeEngine.js';
-import { buildRevisionArchiveUpdate, isOpenForStudentSubmission, SUBMISSION_LOCKED_MESSAGE } from '../services/milestoneRevisions.js';
-import { resolveMilestoneScope, withinCoordinatorScope, facultyIdMatches, resolveProjectScope, resolveStaffForScope } from '../services/scopeAuthorization.js';
+import { buildRevisionArchiveUpdate, isOpenForStudentSubmission, SUBMISSION_LOCKED_MESSAGE, thesisExamSubmitBlock } from '../services/milestoneRevisions.js';
+import { resolveMilestoneScope, withinCoordinatorScope, facultyIdMatches, resolveProjectScope, resolveStaffForScope, canManageProjectInScope } from '../services/scopeAuthorization.js';
+import { rolesOf, ADMIN_TIER_ROLES } from '../config/permissionScopes.js';
 import { notifyUser } from '../services/notify.js';
 import { targetScreenFor } from '../services/notificationTargets.js';
 import { isSeminarInProgress, onSeminarChainComplete, seminarHandoffFields } from '../services/seminarScheduling.js';
@@ -1577,6 +1578,12 @@ export const submitStudentMilestone = async (req: AuthenticatedRequest, res: Res
     if (isSeminarInProgress(milestoneData.status)) {
       return res.status(409).json({ message: L(req, 'Your supervisor already approved this seminar.', 'המנחה כבר אישר/ה את הסמינר הזה.') });
     }
+    // Same thesis-exam guard as the web route — this route used to lack it,
+    // so the exam milestone could be submitted into the generic chain.
+    const examBlock = thesisExamSubmitBlock(milestoneData);
+    if (examBlock) {
+      return res.status(409).json({ message: L(req, examBlock.en, examBlock.he), messageHe: examBlock.he, messageEn: examBlock.en });
+    }
 
     if (!isOpenForStudentSubmission(milestoneData.status)) {
       if (studentIds.length > 1) {
@@ -1925,16 +1932,16 @@ export const submitStudentMilestone = async (req: AuthenticatedRequest, res: Res
 
 export const getProjects = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    // Extract the query parameters sent by the frontend
-    const { facultyId } = req.query;
     let degreeType: unknown = req.query.degreeType;
     // Default to 'active' so an omitted filter doesn't dump draft/archived
-    // projects to whoever calls this. Only staff roles may opt out with
-    // status=all — a student passing that should still only see active ones.
-    const canSeeAllStatuses = STAFF_ROLES.includes(req.user?.role ?? '');
-    const status = (canSeeAllStatuses && req.query.status === 'all')
-      ? undefined
-      : (req.query.status ?? 'active');
+    // projects to whoever calls this. Staff is judged on roles[] too, not
+    // just the primary role (a multi-role account was treated as a student).
+    // A non-staff caller is pinned to 'active' whatever they pass — any other
+    // value (e.g. 'archived') used to return those projects' full documents.
+    const callerRoles = rolesOf(req.user);
+    const canSeeAllStatuses = callerRoles.some((r) => STAFF_ROLES.includes(r) || ADMIN_TIER_ROLES.includes(r));
+    const requestedStatus = typeof req.query.status === 'string' ? req.query.status : 'active';
+    const status = !canSeeAllStatuses ? 'active' : (requestedStatus === 'all' ? undefined : requestedStatus);
 
     // This endpoint has no role gate at all — any authenticated user,
     // including a student, can call it — and `degreeType` above is
@@ -1945,11 +1952,15 @@ export const getProjects = async (req: AuthenticatedRequest, res: Response) => {
     // own degreeType always wins here, ignoring whatever the query string
     // asked for.
     let effectiveTrack: 'thesis' | 'project' | null = null;
+    let facultyId: unknown = typeof req.query.facultyId === 'string' ? req.query.facultyId : undefined;
     if (!canSeeAllStatuses) {
       const uid = req.user?.uid;
       const userSnap = uid ? await db.collection('users').doc(uid).get() : null;
       const userData = userSnap?.data();
       degreeType = userData?.degreeType ?? degreeType;
+      // Same pinning for faculty — the student browse screens only ever
+      // show their own faculty's projects.
+      if (userData?.facultyId && userData.facultyId !== 'all') facultyId = userData.facultyId;
       if (userData) effectiveTrack = resolveEffectiveTrack(userData);
     }
 
@@ -1992,6 +2003,37 @@ export const getProjects = async (req: AuthenticatedRequest, res: Response) => {
         return types.length === 0 || types.includes(effectiveTrack);
       });
     }
+
+    if (!canSeeAllStatuses) {
+      // Students get only the browse-card fields (web/app/student/home/types.ts's
+      // ProjectProposal) — never the internal fields of a full project doc.
+      const BROWSE_FIELDS = [
+        'id', 'titleHe', 'titleEn', 'descriptionHe', 'descriptionEn', 'supervisorId', 'supervisorName',
+        'facultyId', 'major', 'degreeType', 'degreeTypes', 'projectType', 'projectTypes', 'NumberOfStudents',
+        'requiredSkills', 'prerequisites', 'status', 'academicYear', 'projectFileUrl',
+      ];
+      const browse = projects.map((p: any) => Object.fromEntries(BROWSE_FIELDS.filter((f) => p[f] !== undefined).map((f) => [f, p[f]])));
+      return res.status(200).json({ projects: browse });
+    }
+
+    // Active projects are the shared browse catalog every staff role sees.
+    // Anything else (drafts, archived, status=all) is confined to what the
+    // caller's role covers: system_admin everything, managers/coordinators
+    // their scope, supervisors their own projects. Used to be open to any
+    // staff account for every faculty.
+    const caller = req.user!;
+    const uid = caller.uid;
+    const isSupervisorRole = callerRoles.includes('supervisor') || callerRoles.includes('secondary_supervisor');
+    projects = projects.filter((p: any) => {
+      if (p.status === 'active') return true;
+      if (isSupervisorRole && (p.supervisorId === uid || p.secondarySupervisorId === uid)) return true;
+      return canManageProjectInScope(caller, {
+        facultyId: p.facultyId ?? '',
+        major: p.major || undefined,
+        degreeLevel: p.degreeType || undefined,
+        processType: p.projectType || undefined,
+      });
+    });
 
     // Return the data exactly how the frontend expects it: { projects: [...] }
     return res.status(200).json({ projects });

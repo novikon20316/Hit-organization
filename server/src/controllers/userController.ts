@@ -12,6 +12,7 @@ import { placeImportedStudent } from '../services/importedStudentPlacement.js';
 import { isAllowedStudentEmailDomain, STUDENT_ALLOWED_EMAIL_DOMAINS } from '../services/emailValidation.js';
 import { hashPassword, getTempPasswordHash, clearTempPasswordHash } from '../services/userImportExport.js';
 import { logAuditEvent } from '../services/auditLog.js';
+import { removeAllDevices } from '../services/biometricDevices.js';
 import { writePrivateContact } from '../services/privateContact.js';
 import { resolveTrackPolicy } from '../config/studentTrack.js';
 import { specializationsFor } from '../config/specialization.js';
@@ -683,6 +684,10 @@ export const changePassword = async (req: AuthenticatedRequest, res: Response) =
       updatedAt: new Date().toISOString(),
     });
     await clearTempPasswordHash(uid);
+    // Registered phones sign in without the password — a password change
+    // (often made because the account was compromised) must unregister them.
+    // The owner re-enables biometric login on their own phone afterwards.
+    await removeAllDevices(uid);
 
     return res.status(200).json({ success: true });
   } catch (error: any) {

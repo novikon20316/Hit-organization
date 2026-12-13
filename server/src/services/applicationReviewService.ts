@@ -26,7 +26,7 @@
 // actually ran and found a real problem (e.g. a prerequisite course missing
 // from the transcript entirely, which does count as broken).
 
-import pdfParse from 'pdf-parse';
+import { safePdfParse } from './documentLimits.js';
 import { askClaude } from './anthropicClient.js';
 import { formatPrerequisite, type PrerequisiteSpec } from './prerequisites.js';
 import { extractCompletedCourses, computeAccumulatedCredits, computeAverageGrade, type ExtractedCourse } from './transcriptExtractionService.js';
@@ -94,7 +94,7 @@ async function checkPrerequisiteGrades(params: {
     if (!response.ok) return { ...base, passed: null, reasoning: 'Could not download the transcript file.' };
 
     const buffer = Buffer.from(await response.arrayBuffer());
-    const parsed = await pdfParse(buffer);
+    const parsed = await safePdfParse(buffer);
     const transcriptText = parsed.text?.trim();
     if (!transcriptText) return { ...base, passed: null, reasoning: 'Could not extract any text from the transcript PDF.' };
 

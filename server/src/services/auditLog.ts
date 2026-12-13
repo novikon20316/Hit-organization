@@ -59,6 +59,7 @@ export type AuditAction =
   | 'login_failed'
   | 'permission_denied'
   | 'password_reset_by_admin'
+  | 'two_factor_reset'
   | 'login_lockout_lifted_by_admin'
   | 'project_erasure_requested'
   | 'project_erasure_approved'

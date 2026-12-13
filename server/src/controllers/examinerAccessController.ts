@@ -35,7 +35,10 @@ export const requestOtp = async (req: Request, res: Response) => {
   if (!token || typeof token !== 'string') return res.status(400).json({ message: L(req, 'Missing token.', 'חסר אסימון גישה.') });
 
   try {
-    const { sent } = await requestExaminerOtp(token);
+    const { sent, locked } = await requestExaminerOtp(token);
+    if (locked) {
+      return res.status(403).json({ message: L(req, 'Too many incorrect codes. This link is locked — please ask the coordinator to send you a new one.', 'הוזנו יותר מדי קודים שגויים. הקישור נחסם — יש לבקש מהרכז/ת לשלוח קישור חדש.') });
+    }
     if (!sent) {
       return res.status(502).json({ message: L(req, 'Failed to send the verification code. Please try again.', 'שליחת קוד האימות נכשלה. נסה/י שוב.') });
     }

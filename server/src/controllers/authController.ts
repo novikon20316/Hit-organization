@@ -1,16 +1,16 @@
 import speakeasy from 'speakeasy';
 import QRCode from 'qrcode';
 import crypto from 'crypto';
-import { db } from '../config/firebase.js'; // your firebase config
+import { db, auth } from '../config/firebase.js'; // your firebase config
 import { Response } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
+import { AuthenticatedRequest, forgetTokensValidAfter } from '../middleware/auth.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { sendNotificationEmail } from '../services/emailService.js';
 import { reportBiometricExhausted } from '../services/loginSecurity.js';
 import { L } from '../utils/localize.js';
 import { markSessionVerified } from '../services/twoFactorSessions.js';
 import {
-  registerDevice, removeDevice, biometricLogin, removeDeviceByReportKey, isValidDeviceId,
+  registerDevice, removeDevice, removeAllDevices, biometricLogin, removeDeviceByReportKey, isValidDeviceId,
 } from '../services/biometricDevices.js';
 import { logAuditEvent } from '../services/auditLog.js';
 
@@ -19,6 +19,56 @@ const RECOVERY_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 function hashRecoveryCode(code: string): string {
   return crypto.createHash('sha256').update(code).digest('hex');
 }
+
+// Emailed 6-digit codes are a 1-in-900,000 guess, but the per-IP totpLimiter
+// alone doesn't stop someone rotating IPs — so each code also dies after this
+// many wrong tries and a new one has to be emailed.
+const MAX_EMAILED_CODE_ATTEMPTS = 5;
+
+function newEmailedCode(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+type EmailedCodeResult = 'ok' | 'missing' | 'expired' | 'wrong' | 'exhausted';
+
+/** Check an emailed code stored as {hash, expiry, attempts} fields on `ref`.
+ *  Runs in a transaction so parallel guesses can't each read the same
+ *  attempt count. A match or the final wrong try deletes the code. */
+async function checkEmailedCode(
+  ref: FirebaseFirestore.DocumentReference,
+  fields: { hash: string; expiry: string; attempts: string },
+  code: string,
+): Promise<EmailedCodeResult> {
+  return db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data();
+    const storedHash = data?.[fields.hash] as string | undefined;
+    const storedExpiry = data?.[fields.expiry] as Timestamp | undefined;
+    if (!storedHash || !storedExpiry) return 'missing';
+    if (Date.now() > storedExpiry.toMillis()) return 'expired';
+
+    const clear = {
+      [fields.hash]: FieldValue.delete(),
+      [fields.expiry]: FieldValue.delete(),
+      [fields.attempts]: FieldValue.delete(),
+    };
+    if (hashRecoveryCode(code) === storedHash) {
+      tx.set(ref, clear, { merge: true });
+      return 'ok';
+    }
+    const attempts = (typeof data?.[fields.attempts] === 'number' ? data[fields.attempts] : 0) + 1;
+    if (attempts >= MAX_EMAILED_CODE_ATTEMPTS) {
+      tx.set(ref, clear, { merge: true });
+      return 'exhausted';
+    }
+    tx.set(ref, { [fields.attempts]: attempts }, { merge: true });
+    return 'wrong';
+  });
+}
+
+const EXHAUSTED_CODE_MESSAGE: [string, string] = [
+  'Too many wrong attempts — this code no longer works. Please request a new one.',
+  'יותר מדי ניסיונות שגויים — הקוד הזה כבר לא תקף. יש לבקש קוד חדש.',
+];
 
 // TOTP secrets/recovery-hash live here, not on users/{uid} directly — that doc
 // is readable by any signed-in user (students need to read supervisors' names
@@ -83,13 +133,34 @@ export const verify2FA = async (req: AuthenticatedRequest, res: Response) => {
 
     if (!verified) return res.status(400).json({ error: L(req, 'Invalid code. Try again.', 'קוד שגוי. נסה/נסי שוב.') });
 
+    const completingRecovery = totpDoc.data()?.recoveryPending === true;
     await Promise.all([
       db.collection('users').doc(user.uid).update({ totp_enabled: true }),
-      totpRef(user.uid).set({ secret: secretTemp, secretTemp: FieldValue.delete() }, { merge: true }),
+      totpRef(user.uid).set({ secret: secretTemp, secretTemp: FieldValue.delete(), recoveryPending: FieldValue.delete() }, { merge: true }),
     ]);
+
+    if (completingRecovery) {
+      // A 2FA reset by email: sign out every session, this one included
+      // (middleware/auth.ts's tokensValidAfterMs) — a session someone else
+      // already had must not outlive the owner replacing the authenticator.
+      // Not done at the recovery-code step, since this session still needs
+      // to reach this endpoint to confirm the new authenticator.
+      await auth.revokeRefreshTokens(user.uid);
+      forgetTokensValidAfter(user.uid);
+      await logAuditEvent({
+        userId: user.uid,
+        userRole: user.role ?? 'unknown',
+        action: 'two_factor_reset',
+        entityType: 'session',
+        entityId: user.uid,
+        explanation: 'Authenticator replaced via emailed recovery code; all sessions signed out',
+      });
+      return res.json({ success: true, signInAgain: true });
+    }
+
     // The session that just proved the new authenticator counts as verified
-    // (services/twoFactorSessions.ts) — otherwise turning 2FA on (or
-    // re-enrolling after recovery) would immediately lock this session out.
+    // (services/twoFactorSessions.ts) — otherwise turning 2FA on would
+    // immediately lock this session out.
     await markSessionVerified(user.uid, user.authTime);
 
     res.json({ success: true });
@@ -151,6 +222,26 @@ export const login2FA = async (req: AuthenticatedRequest, res: Response) => {
 //      reused to confirm the new secret and re-enable 2FA.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Tell the account owner their authenticator is being reset — if it
+ *  wasn't them, this is how they find out. Best-effort: a mail hiccup must
+ *  not block a genuine recovery. */
+async function notifyTwoFactorReset(uid: string, email: string | undefined): Promise<void> {
+  if (!email) return;
+  const userData = (await db.collection('users').doc(uid).get()).data();
+  const lang = userData?.language === 'en' ? 'en' : 'he';
+  await sendNotificationEmail({
+    toEmail: email,
+    type:    'general',
+    lang,
+    data: {
+      name: userData?.displayName || '',
+      message: lang === 'en'
+        ? 'Two-factor authentication on your account was just reset using a code sent to this email. All devices will be signed out and biometric login was turned off. If this wasn\'t you, change your password and contact the system administrator right away.'
+        : 'האימות הדו-שלבי בחשבונך אופס כעת באמצעות קוד שנשלח לכתובת זו. כל המכשירים ינותקו והכניסה הביומטרית בוטלה. אם לא את/ה ביצעת זאת, יש לשנות סיסמה ולפנות מיד למנהל המערכת.',
+    },
+  }).catch((err) => console.error(`Failed to send 2FA-reset notice for ${uid}:`, err));
+}
+
 // Step R1: email a 6-digit recovery code to the account's own address
 export const requestTotpRecoveryCode = async (req: AuthenticatedRequest, res: Response) => {
   const user = req.user;
@@ -164,11 +255,12 @@ export const requestTotpRecoveryCode = async (req: AuthenticatedRequest, res: Re
       return res.status(400).json({ error: L(req, '2FA is not set up on this account.', 'האימות הדו-שלבי לא הוגדר בחשבון זה.') });
     }
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = newEmailedCode();
 
     await totpRef(user.uid).set({
       recoveryCodeHash: hashRecoveryCode(code),
       recoveryExpires:  Timestamp.fromMillis(Date.now() + RECOVERY_CODE_TTL_MS),
+      recoveryAttempts: 0,
     }, { merge: true });
 
     await sendNotificationEmail({
@@ -196,33 +288,42 @@ export const verifyTotpRecoveryCode = async (req: AuthenticatedRequest, res: Res
   }
 
   try {
-    const totpDoc  = await totpRef(user.uid).get();
-    const totpData = totpDoc.data();
-    const storedHash   = totpData?.recoveryCodeHash;
-    const storedExpiry = totpData?.recoveryExpires as Timestamp | undefined;
-
-    if (!storedHash || !storedExpiry) {
+    const result = await checkEmailedCode(
+      totpRef(user.uid),
+      { hash: 'recoveryCodeHash', expiry: 'recoveryExpires', attempts: 'recoveryAttempts' },
+      code,
+    );
+    if (result === 'missing') {
       return res.status(400).json({ error: L(req, 'No recovery code was requested. Please request a new one.', 'לא התבקש קוד שחזור. יש לבקש קוד חדש.') });
     }
-    if (Date.now() > storedExpiry.toMillis()) {
+    if (result === 'expired') {
       return res.status(400).json({ error: L(req, 'This recovery code has expired. Please request a new one.', 'קוד השחזור הזה פג תוקף. יש לבקש קוד חדש.') });
     }
-    if (hashRecoveryCode(code) !== storedHash) {
+    if (result === 'exhausted') {
+      return res.status(400).json({ error: L(req, ...EXHAUSTED_CODE_MESSAGE) });
+    }
+    if (result === 'wrong') {
       return res.status(400).json({ error: L(req, 'Invalid recovery code.', 'קוד שחזור שגוי.') });
     }
 
-    // Code confirmed — clear it (single use) and issue a fresh TOTP secret,
-    // pending confirmation via the normal /api/auth/2fa/verify endpoint.
+    // Code confirmed (and already cleared — single use). Issue a fresh TOTP
+    // secret, pending confirmation via the normal /api/auth/2fa/verify
+    // endpoint; `recoveryPending` tells that endpoint this is a reset, so it
+    // signs out every other session once the new authenticator is confirmed.
     const secret = speakeasy.generateSecret({
       name: `HIT Final Projects (${user.email})`,
       length: 20,
     });
 
     await totpRef(user.uid).set({
-      secretTemp:       secret.base32,
-      recoveryCodeHash: FieldValue.delete(),
-      recoveryExpires:  FieldValue.delete(),
+      secretTemp:      secret.base32,
+      recoveryPending: true,
     }, { merge: true });
+
+    // A registered phone signs in without the password and would only need
+    // the (new) code — unregister them all now, as the reset is under way.
+    await removeAllDevices(user.uid);
+    await notifyTwoFactorReset(user.uid, user.email);
 
     const otpauthUrl = secret.otpauth_url;
     if (!otpauthUrl) return res.status(500).json({ error: L(req, 'Failed to generate secret.', 'יצירת הקוד הסודי נכשלה.') });
@@ -256,6 +357,19 @@ function biometricSetupRef(uid: string) {
   return db.collection('users').doc(uid).collection('private').doc('biometricSetup');
 }
 
+function checkBiometricSetupCode(uid: string, code: string): Promise<EmailedCodeResult> {
+  return checkEmailedCode(biometricSetupRef(uid), { hash: 'codeHash', expiry: 'expiresAt', attempts: 'attempts' }, code);
+}
+
+function biometricCodeError(req: AuthenticatedRequest, result: Exclude<EmailedCodeResult, 'ok'>): string {
+  switch (result) {
+    case 'missing': return L(req, 'No verification code was requested. Please request a new one.', 'לא התבקש קוד אימות. יש לבקש קוד חדש.');
+    case 'expired': return L(req, 'This code has expired. Please request a new one.', 'הקוד הזה פג תוקף. יש לבקש קוד חדש.');
+    case 'exhausted': return L(req, ...EXHAUSTED_CODE_MESSAGE);
+    case 'wrong': return L(req, 'Invalid code.', 'קוד שגוי.');
+  }
+}
+
 export const requestBiometricSetupCode = async (req: AuthenticatedRequest, res: Response) => {
   const user = req.user;
   if (!user) return res.status(401).json({ error: L(req, 'Unauthorized.', 'אין הרשאה.') });
@@ -265,11 +379,12 @@ export const requestBiometricSetupCode = async (req: AuthenticatedRequest, res: 
     const userDoc  = await db.collection('users').doc(user.uid).get();
     const userData = userDoc.data();
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = newEmailedCode();
 
     await biometricSetupRef(user.uid).set({
       codeHash: hashRecoveryCode(code),
       expiresAt: Timestamp.fromMillis(Date.now() + BIOMETRIC_CODE_TTL_MS),
+      attempts: 0,
     }, { merge: true });
 
     await sendNotificationEmail({
@@ -296,27 +411,10 @@ export const verifyBiometricSetupCode = async (req: AuthenticatedRequest, res: R
   }
 
   try {
-    const setupDoc  = await biometricSetupRef(user.uid).get();
-    const setupData = setupDoc.data();
-    const storedHash   = setupData?.codeHash;
-    const storedExpiry = setupData?.expiresAt as Timestamp | undefined;
-
-    if (!storedHash || !storedExpiry) {
-      return res.status(400).json({ error: L(req, 'No verification code was requested. Please request a new one.', 'לא התבקש קוד אימות. יש לבקש קוד חדש.') });
-    }
-    if (Date.now() > storedExpiry.toMillis()) {
-      return res.status(400).json({ error: L(req, 'This code has expired. Please request a new one.', 'הקוד הזה פג תוקף. יש לבקש קוד חדש.') });
-    }
-    if (hashRecoveryCode(code) !== storedHash) {
-      return res.status(400).json({ error: L(req, 'Invalid code.', 'קוד שגוי.') });
-    }
-
-    // Single use — clear it regardless of what the client does next with
-    // the native enrollment prompt.
-    await biometricSetupRef(user.uid).set({
-      codeHash: FieldValue.delete(),
-      expiresAt: FieldValue.delete(),
-    }, { merge: true });
+    // Single use — a match clears it regardless of what the client does next
+    // with the native enrollment prompt.
+    const result = await checkBiometricSetupCode(user.uid, code);
+    if (result !== 'ok') return res.status(400).json({ error: biometricCodeError(req, result) });
 
     res.json({ success: true });
   } catch (error: any) {
@@ -369,19 +467,8 @@ export const registerBiometricDevice = async (req: AuthenticatedRequest, res: Re
   }
 
   try {
-    const setupData = (await biometricSetupRef(user.uid).get()).data();
-    const storedHash   = setupData?.codeHash;
-    const storedExpiry = setupData?.expiresAt as Timestamp | undefined;
-    if (!storedHash || !storedExpiry) {
-      return res.status(400).json({ error: L(req, 'No verification code was requested. Please request a new one.', 'לא התבקש קוד אימות. יש לבקש קוד חדש.') });
-    }
-    if (Date.now() > storedExpiry.toMillis()) {
-      return res.status(400).json({ error: L(req, 'This code has expired. Please request a new one.', 'הקוד הזה פג תוקף. יש לבקש קוד חדש.') });
-    }
-    if (hashRecoveryCode(code) !== storedHash) {
-      return res.status(400).json({ error: L(req, 'Invalid code.', 'קוד שגוי.') });
-    }
-    await biometricSetupRef(user.uid).set({ codeHash: FieldValue.delete(), expiresAt: FieldValue.delete() }, { merge: true });
+    const result = await checkBiometricSetupCode(user.uid, code);
+    if (result !== 'ok') return res.status(400).json({ error: biometricCodeError(req, result) });
 
     const { secret, reportKey } = await registerDevice(user.uid, { deviceId, platform, deviceName });
     await logAuditEvent({

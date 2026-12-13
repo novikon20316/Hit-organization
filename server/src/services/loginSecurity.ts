@@ -23,6 +23,7 @@ import { db, auth } from '../config/firebase.js';
 import { sendNotificationEmail } from './emailService.js';
 import { generateTempPassword, setTempPasswordHash, hashPassword } from './userImportExport.js';
 import { logAuditEvent } from './auditLog.js';
+import { removeAllDevices } from './biometricDevices.js';
 
 const INCIDENT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const FAILURE_THRESHOLD = 3;
@@ -502,6 +503,9 @@ export async function resolveIncident(
         updatedAt: new Date().toISOString(),
       });
       await setTempPasswordHash(uid, tempPassword);
+      // Registered phones sign in without the password, so the new temp
+      // password alone wouldn't shut out whoever triggered the lockout.
+      await removeAllDevices(uid);
       await securityRef.set({ pendingIncidentCode: FieldValue.delete(), failedLoginCount: 0 }, { merge: true });
       await ref.update({ status: 'confirmed_owner', resolvedAt, resolvingClaim: FieldValue.delete() });
 
@@ -518,6 +522,9 @@ export async function resolveIncident(
     }
 
     // decision === 'attacker' — leave the account disabled, alert admins.
+    // Unregister the phones too: a biometric sign-in only checks the Auth
+    // `disabled` flag, which an admin may clear later without a password reset.
+    await removeAllDevices(uid);
     await securityRef.set({ pendingIncidentCode: FieldValue.delete() }, { merge: true });
     await ref.update({ status: 'confirmed_attacker', resolvedAt, resolvingClaim: FieldValue.delete() });
     await notifySystemAdmins({

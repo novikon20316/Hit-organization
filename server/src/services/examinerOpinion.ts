@@ -39,6 +39,7 @@ import { resolveStaffForScope } from './scopeAuthorization.js';
 import { nextFormSignoffRole, notifyFormSignoffDue } from './formSignoffs.js';
 import { notifyUser } from './notify.js';
 import { targetScreenFor } from './notificationTargets.js';
+import { assertSafeDocx } from './documentLimits.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -461,6 +462,7 @@ function fieldAfter(lines: string[], label: RegExp): string {
 }
 
 export async function parseUploadedOpinionForm(buffer: Buffer, spec: ExaminerOpinionFormSpec) {
+  assertSafeDocx(buffer);
   const extractor = new WordExtractor();
   const doc = await extractor.extract(buffer);
   return parseOpinionFormText(String(doc.getBody() ?? ''), spec);

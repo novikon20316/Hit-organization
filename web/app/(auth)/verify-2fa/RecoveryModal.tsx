@@ -11,7 +11,7 @@ type RecoveryStep = 'request' | 'emailCode' | 'qr';
 
 interface RecoveryModalProps {
   onClose: () => void;
-  onActivated: () => void;
+  onActivated: (signInAgain: boolean) => void;
 }
 
 export function RecoveryModal({ onClose, onActivated }: RecoveryModalProps) {
@@ -64,8 +64,10 @@ export function RecoveryModal({ onClose, onActivated }: RecoveryModalProps) {
     setBusy(true);
     setError('');
     try {
-      await apiClient.post('/api/auth/2fa/verify', { token: newToken });
-      onActivated();
+      const res = await apiClient.post<{ success: boolean; signInAgain?: boolean }>('/api/auth/2fa/verify', { token: newToken });
+      // After a recovery the server signs out every session, this one
+      // included (M1), so continuing to the dashboard would just fail.
+      onActivated(res?.signInAgain === true);
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'קוד שגוי. נסה שנית.' : 'Invalid code. Please try again.');
     } finally {
