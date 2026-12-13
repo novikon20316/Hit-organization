@@ -12,13 +12,14 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { apiClient } from '@/src/api/apiClient';
 import type { Lang } from '@/components/i18n';
 import { ap } from '@/constants/theme';
+import { ScreenTopBar } from '@/components/ScreenTopBar';
 
 interface SupervisorRow { id: string; displayName: string; email: string; facultyId: string; }
 
 export default function DeanRecordsScreen() {
   const router = useRouter();
   const { lang: langParam } = useLocalSearchParams<{ lang?: string }>();
-  const lang: Lang = langParam === 'en' ? 'en' : 'he';
+  const [lang, setLang] = useState<Lang>(langParam === 'en' ? 'en' : 'he');
   const isRtl = lang === 'he';
 
   const [supervisors, setSupervisors] = useState<SupervisorRow[]>([]);
@@ -40,17 +41,8 @@ export default function DeanRecordsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: ap.surface }}>
+      <ScreenTopBar lang={lang} onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/dean/dean_dashboard' as any))}
-          style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', marginBottom: 12 }}
-          accessibilityRole="button"
-        >
-          <Text style={{ fontSize: 14, fontWeight: '600', color: ap.primary }}>
-            {isRtl ? '→' : '←'} {lang === 'he' ? 'חזרה' : 'Back'}
-          </Text>
-        </Pressable>
-
         <Text style={{ fontSize: 20, fontWeight: '700', color: ap.onSurface }}>
           📜 {lang === 'he' ? 'רישומי פרויקטים' : 'Project Records'}
         </Text>

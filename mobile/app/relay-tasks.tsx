@@ -14,9 +14,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, Pressable, FlatList, RefreshControl, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
 import { apiClient } from '@/src/api/apiClient';
 import type { Lang } from '@/components/i18n';
+import { ScreenTopBar } from '@/components/ScreenTopBar';
 
 interface RelayTask {
   id: string;
@@ -35,7 +35,6 @@ interface RelayTask {
 type RelayAction = 'student' | 'committee' | 'supervisor';
 
 export default function RelayTasksScreen() {
-  const router = useRouter();
   const [lang, setLang] = useState<Lang>('he');
   const isRtl = lang === 'he';
   const L = (he: string, en: string) => (lang === 'he' ? he : en);
@@ -73,14 +72,7 @@ export default function RelayTasksScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F7F8FA' }}>
-      <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={L('חזור', 'Back')}>
-          <Text style={{ fontSize: 15, color: '#2E86FF', fontWeight: '600' }}>{L('חזור', '← Back')}</Text>
-        </Pressable>
-        <Pressable onPress={() => setLang(lang === 'he' ? 'en' : 'he')} accessibilityRole="button">
-          <Text style={{ fontSize: 13, color: '#8899BB' }}>{lang === 'he' ? 'EN' : 'עב'}</Text>
-        </Pressable>
-      </View>
+      <ScreenTopBar lang={lang} onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')} />
 
       <Text style={{ fontSize: 20, fontWeight: '700', color: '#1A1F36', marginHorizontal: 16, textAlign: isRtl ? 'right' : 'left' }}>
         {L('החלטות להעברה', 'Decisions to Relay')}

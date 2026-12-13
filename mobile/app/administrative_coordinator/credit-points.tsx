@@ -9,10 +9,11 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { apiClient } from '@/src/api/apiClient';
 import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
 import { ap } from '@/constants/theme';
+import { ScreenTopBar } from '@/components/ScreenTopBar';
 
 type PaymentCategory = 'msc_thesis' | 'msc_project' | 'bsc_project';
 type RateRow = Record<PaymentCategory, number | null>;
@@ -27,9 +28,8 @@ const CATEGORY_LABELS: Record<PaymentCategory, { he: string; en: string }> = {
 const EMPTY_ROW: RateRow = { msc_thesis: null, msc_project: null, bsc_project: null };
 
 export default function SupervisorCreditPointsScreen() {
-  const router = useRouter();
   const { lang: langParam } = useLocalSearchParams<{ lang?: string }>();
-  const lang: Lang = langParam === 'en' ? 'en' : 'he';
+  const [lang, setLang] = useState<Lang>(langParam === 'en' ? 'en' : 'he');
   const isRtl = lang === 'he';
 
   const [allowedFacultyIds, setAllowedFacultyIds] = useState<string[]>([]);
@@ -81,17 +81,8 @@ export default function SupervisorCreditPointsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: ap.surface }}>
+      <ScreenTopBar lang={lang} onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/administrative_coordinator/administrative_coordinator_dashboard' as any))}
-          style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', marginBottom: 12 }}
-          accessibilityRole="button"
-        >
-          <Text style={{ fontSize: 14, fontWeight: '600', color: ap.primary }}>
-            {isRtl ? '→' : '←'} {lang === 'he' ? 'חזרה' : 'Back'}
-          </Text>
-        </Pressable>
-
         <Text style={{ fontSize: 20, fontWeight: '700', color: ap.onSurface }}>
           💰 {lang === 'he' ? 'נקודות זכות למנחים' : 'Supervisor Credit Points'}
         </Text>

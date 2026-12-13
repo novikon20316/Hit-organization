@@ -9,6 +9,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { apiClient } from '@/src/api/apiClient';
 import { tx, type Lang } from '../components/i18n';
 import { InfoFilesStyles } from '../constants/styles';
+import { ScreenTopBar } from '../components/ScreenTopBar';
 import { FACULTY_COLORS } from '../components/shared';
 import { PERMISSION_FACULTY_IDS, majorsForFaculty, degreeLevelsForFaculty } from '../constants/permissions';
 import { HIT_FACULTIES } from '../constants/faculties';
@@ -106,7 +107,7 @@ function scopeSummary(f: InfoFile, lang: Lang): string {
 }
 
 export default function InfoFilesAdmin() {
-  const [lang] = useState<Lang>('he');
+  const [lang, setLang] = useState<Lang>('he');
   const isRtl = lang === 'he';
 
   const [files, setFiles]             = useState<InfoFile[]>([]);
@@ -433,6 +434,7 @@ export default function InfoFilesAdmin() {
 
   return (
     <SafeAreaView style={styles.root}>
+      <ScreenTopBar lang={lang} onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')} />
       <Text style={[styles.header, isRtl && styles.textRight]}>
         {lang === 'he' ? 'ניהול מסמכים לסטודנטים' : 'Manage Student Info Files'}
       </Text>

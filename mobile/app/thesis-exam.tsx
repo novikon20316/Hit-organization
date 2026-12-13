@@ -13,10 +13,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ActivityIndicator, Pressable, ScrollView, RefreshControl, TextInput, Modal, Alert, Linking, type LayoutChangeEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { apiClient, type ThesisExamCard, type ThesisExamFixVote, type ThesisExamGradeBreakdown, type ThesisExamNomineeInput } from '@/src/api/apiClient';
 import type { Lang } from '@/components/i18n';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { ScreenTopBar } from '@/components/ScreenTopBar';
 import { C, THESIS_EXAM_STEPS, THESIS_EXAM_STATUS_LABEL, formatExamDay, formatExamDeadline, formatExamSlot, thesisExamStepIndex } from '@/components/thesisExam/shared';
 import { AvailabilityPicker, Stepper, daysBetween, todayIso, isShabbat, EXAM_DAY_START, EXAM_MIN_MINUTES, fridayLatestEnd, latestEndFor, shiftTime } from '@/components/thesisExam/AvailabilityPicker';
 import { ThesisExamForm, type ThesisExamFormSource } from '@/components/thesisExam/ThesisExamForm';
@@ -24,7 +25,6 @@ import { ThesisExamForm, type ThesisExamFormSource } from '@/components/thesisEx
 const errText = (err: any, fallback: string) => err?.response?.data?.message ?? fallback;
 
 export default function ThesisExamScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ lang?: string; milestoneId?: string }>();
   const [lang, setLang] = useState<Lang>(params.lang === 'en' ? 'en' : 'he');
   const he = lang === 'he';
@@ -79,14 +79,7 @@ export default function ThesisExamScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
-      <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} accessibilityRole="button" accessibilityLabel={he ? 'חזרה' : 'Back'}>
-          <Text style={{ fontSize: 15, color: C.primary, fontWeight: '600' }}>{he ? 'חזרה →' : '← Back'}</Text>
-        </Pressable>
-        <Pressable onPress={() => setLang(he ? 'en' : 'he')} accessibilityRole="button" accessibilityLabel={he ? 'English' : 'עברית'}>
-          <Text style={{ fontSize: 13, color: C.faint }}>{he ? 'EN' : 'עב'}</Text>
-        </Pressable>
-      </View>
+      <ScreenTopBar lang={lang} onToggleLang={() => setLang(he ? 'en' : 'he')} />
       <Text style={{ fontSize: 20, fontWeight: '700', color: C.ink, marginHorizontal: 16, textAlign: isRtl ? 'right' : 'left' }} accessibilityRole="header">
         {he ? 'בחינת תזה' : 'Thesis Exam'}
       </Text>
