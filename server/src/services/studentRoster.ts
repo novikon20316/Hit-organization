@@ -277,7 +277,7 @@ async function parseInProgressColumns(
       milestoneCountAtImport: milestoneCount,
     },
     ...(pendingEmails.length ? {
-      note: `No account yet for ${pendingEmails.join(', ')} — linked automatically when that supervisor account is created`,
+      note: `No account yet for ${pendingEmails.join(", ")} — an account was created for them (not used yet; they confirm their details at first sign-in)`,
     } : {}),
   };
 }
@@ -299,6 +299,10 @@ export interface RosterImportSummary {
   projectsCreated?: number;
   /** Already-registered students placed in their project by this upload. */
   studentsPlaced?: number;
+  /** Records made for students on this upload who haven't signed up yet. */
+  placeholderStudents?: number;
+  /** Accounts made for supervisor emails that had none. */
+  placeholderStaff?: number;
   imported: number;
   skipped: number;
   failed: number;
@@ -455,12 +459,14 @@ export async function importApprovedStudentsFromBuffer(
   // dashboard now, not only when the student signs up.
   const importedIds = details.filter((d) => d.status === 'imported' && d.docId).map((d) => d.docId!);
   // Registered students among them are placed in their project now.
-  const { created: projectsCreated, studentsPlaced } = await syncPreCreatedProjects(importedIds);
+  const { created: projectsCreated, studentsPlaced, placeholderStudents, placeholderStaff } = await syncPreCreatedProjects(importedIds);
 
   return {
     totalRows: rows.length,
     projectsCreated,
     studentsPlaced,
+    placeholderStudents,
+    placeholderStaff,
     imported: details.filter((d) => d.status === 'imported').length,
     skipped: details.filter((d) => d.status === 'skipped').length,
     failed: details.filter((d) => d.status === 'failed').length,
@@ -490,6 +496,9 @@ export interface RosterEntry {
    *  at upload or when the supervisor's account was created
    *  (importedStudentPlacement.ts ensureImportedProject). */
   preCreatedProjectId?: string;
+  /** The student's placeholder users doc, made before they signed up
+   *  (services/placeholderUsers.ts). Their signup takes it over. */
+  placeholderUid?: string;
 }
 
 /** The roster entry a just-registered student claimed (see syncData). */
@@ -560,8 +569,17 @@ export async function updateApprovedStudentEntry(docId: string, updates: RosterE
     }
   }
 
+  // The placeholder record made for this row (not signed up yet) follows it.
+  const placeholderRef = current.placeholderUid && !current.used ? db.collection('users').doc(current.placeholderUid) : null;
+  const placeholderPatch: Record<string, unknown> = {};
+  if (typeof patch.fullName === 'string') {
+    Object.assign(placeholderPatch, { displayName: patch.fullName, displayNameHe: patch.fullName, displayNameEn: patch.fullName });
+  }
+  if (patch.major !== undefined) placeholderPatch.major = patch.major;
+
   if (!idChanged) {
     if (Object.keys(patch).length) await ref.update(patch);
+    if (placeholderRef && Object.keys(placeholderPatch).length) await placeholderRef.update(placeholderPatch).catch(() => {});
     return;
   }
 
@@ -580,6 +598,13 @@ export async function updateApprovedStudentEntry(docId: string, updates: RosterE
   if (current.preCreatedProjectId) {
     await db.collection('projects').doc(current.preCreatedProjectId).update({ rosterEntryId: newDocId }).catch(() => {});
   }
+  if (placeholderRef) {
+    await placeholderRef.update({
+      ...placeholderPatch,
+      studentId: nextStudentId, facultyId: nextFacultyId, degreeType: nextDegreeType,
+      createdFromRosterEntryId: newDocId,
+    }).catch(() => {});
+  }
 }
 
 export async function deleteApprovedStudentEntry(docId: string): Promise<void> {
@@ -590,6 +615,13 @@ export async function deleteApprovedStudentEntry(docId: string): Promise<void> {
     const pRef = db.collection('projects').doc(entry.preCreatedProjectId);
     const p = (await pRef.get()).data();
     if (p && p.awaitingRosterStudent === true && !(p.enrolledStudentIds ?? []).length) await pRef.delete();
+  }
+  // The placeholder record of a student who never signed up goes too — but
+  // only while it isn't in any project (then it holds real project data).
+  if (entry?.placeholderUid && !entry.used) {
+    const inProject = await db.collection('projects').where('enrolledStudentIds', 'array-contains', entry.placeholderUid).limit(1).get();
+    const pu = db.collection('users').doc(entry.placeholderUid);
+    if (inProject.empty && (await pu.get()).data()?.isPlaceholder === true) await pu.delete();
   }
   await ref.delete();
 }
@@ -639,6 +671,8 @@ export async function createApprovedStudentEntry(data: RosterEntryCreate, upload
     uploadedAt: new Date().toISOString(),
   };
   await ref.set(entry, { merge: true });
+  // Their user record (not signed up yet) exists from now on.
+  await syncPreCreatedProjects([docId]).catch((err) => console.error(`createApprovedStudentEntry: placeholder for ${docId} failed:`, err));
   return { id: docId, ...entry };
 }
 

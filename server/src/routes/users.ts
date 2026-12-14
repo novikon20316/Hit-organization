@@ -20,6 +20,8 @@ import {
   uploadUserPhoto,
   getUserPhotoUrl,
   photoUploadMiddleware,
+  getMyConfirmDetails,
+  confirmMyDetails,
 } from '../controllers/userController.js'
 import { verifyFileSignatures } from '../services/fileSignature.js';
 console.log("🔥 Loading user routes...");
@@ -56,6 +58,9 @@ router.post('/mark-field-guide-seen', verifyToken, markFieldGuideSeen)
 router.post('/me/gender', verifyToken, setMyGender)
 // The caller's own missing details (name, phone, gender) — uid from the token only.
 router.get('/me/profile-fields', verifyToken, getMyProfileFields)
+// First sign-in of a record made before the person signed up (services/placeholderUsers.ts).
+router.get('/me/confirm-details', verifyToken, getMyConfirmDetails)
+router.post('/me/confirm-details', verifyToken, confirmMyDetails)
 router.put('/me/profile-fields', verifyToken, updateMyProfileFields)
 // The user's own phone is saved only after the SMS code is confirmed.
 router.post('/me/phone/request-code', verifyToken, totpLimiter, requestMyPhoneCode)

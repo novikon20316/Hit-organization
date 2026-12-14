@@ -145,11 +145,15 @@ export async function notifyUser(params: NotifyParams): Promise<void> {
   // is never subject to the recipient's settings.
   const prefs = readPrefs(user.notificationPrefs);
   const wantInApp = channels?.inApp !== false;
+  // A record made from the roster that its person never used yet
+  // (services/placeholderUsers.ts): in-app only, waiting for their first
+  // sign-in — no emails/texts about a system they have no way into yet.
+  const unusedAccount = user.isPlaceholder === true && type !== 'account_created';
   const callerWants = {
-    email: channels?.email !== false,
-    push: channels?.push !== false,
-    sms: channels?.sms !== false,
-    whatsapp: channels?.whatsapp !== false,
+    email: !unusedAccount && channels?.email !== false,
+    push: !unusedAccount && channels?.push !== false,
+    sms: !unusedAccount && channels?.sms !== false,
+    whatsapp: !unusedAccount && channels?.whatsapp !== false,
   };
   const optedOut = (channel: OptionalChannel) => callerWants[channel] && !channelAllowed(prefs, type, channel);
   const wantEmail = callerWants.email && !optedOut('email');

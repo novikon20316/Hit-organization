@@ -11,6 +11,7 @@ import { checkStudentEligibility, markRosterEntryUsed, getRosterEntry, normalize
 import type { Options as RateLimitOptions } from 'express-rate-limit';
 import { FirestoreRateLimitStore } from '../middleware/firestoreRateLimitStore.js';
 import { placeImportedStudent } from '../services/importedStudentPlacement.js';
+import { mergedClaimDoc, finishPlaceholderClaim, markPlaceholderUsed, getConfirmDetails, confirmDetails, ConfirmDetailsError } from '../services/placeholderUsers.js';
 import { isAllowedStudentEmailDomain, STUDENT_ALLOWED_EMAIL_DOMAINS } from '../services/emailValidation.js';
 import { hashPassword, getTempPasswordHash, clearTempPasswordHash } from '../services/userImportExport.js';
 import { logAuditEvent } from '../services/auditLog.js';
@@ -338,6 +339,9 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
 
       ...(role === 'examiner' ? { dates: [] } : {}),
       isEligibleForProcess,
+      // Typed in by the person themself — nothing to confirm. (A signup that
+      // takes over a roster-made record is set to false below.)
+      isValidated: true,
       updatedAt: new Date().toISOString(),
       // Student thesis/project track — see config/studentTrack.ts. Bachelors
       // students get no track fields at all (trackPolicy stays null above),
@@ -386,17 +390,26 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
       ) });
     }
 
+    // The record made for this student from the roster before they signed
+    // up (services/placeholderUsers.ts), if any — this signup takes it over.
+    const preRosterEntry = await getRosterEntry(studentId, resolvedFacultyId, degreeType).catch(() => null);
+    const placeholderUid = preRosterEntry?.placeholderUid && !preRosterEntry.used ? preRosterEntry.placeholderUid : null;
+
     const outcome = await db.runTransaction(async (tx) => {
       const existingSnap = await tx.get(userRef);
       if (existingSnap.exists) return { kind: 'exists' as const };
+      const placeholderSnap = placeholderUid ? await tx.get(db.collection('users').doc(placeholderUid)) : null;
       const eligibility = await checkStudentEligibility(studentId, resolvedFacultyId, degreeType, major, tx, [displayName, displayNameHe, displayNameEn]);
       if (!eligibility.eligible) return { kind: 'ineligible' as const, reason: eligibility.reason, nameMismatch: !!eligibility.nameMismatch };
-      tx.create(userRef, firestoreUserDoc);
+      const claiming = !!placeholderSnap?.exists && placeholderSnap.data()?.isPlaceholder === true;
+      tx.create(userRef, claiming
+        ? mergedClaimDoc(placeholderSnap!.data()!, firestoreUserDoc, placeholderUid!, newUid)
+        : firestoreUserDoc);
       // Phone lives server-only in users/{uid}/private/contact
       // (services/privateContact.ts), never on the readable profile.
       writePrivateContact(newUid, { phoneNumber: phoneNumber || null, expoPushToken: null }, tx);
       markRosterEntryUsed(studentId, resolvedFacultyId, degreeType, newUid, tx);
-      return { kind: 'created' as const };
+      return { kind: 'created' as const, claiming };
     });
 
     if (outcome.kind === 'ineligible' && outcome.nameMismatch) {
@@ -422,7 +435,21 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
       return res.status(403).json({ error: outcome.reason || L(req, 'You are not on the approved students list for this faculty and degree.', 'את/ה לא מופיע/ה ברשימת הסטודנטים המאושרים לפקולטה ולתואר אלו.') });
     }
     if (outcome.kind === 'exists') {
+      // A retried signup whose takeover of a roster record stopped half-way.
+      await finishPlaceholderClaim(newUid).catch((err) => console.error(`syncData: finishPlaceholderClaim ${newUid} failed:`, err));
       return res.status(200).json({ success: true, alreadyExists: true });
+    }
+    if (outcome.claiming) {
+      // Everything that pointed at the roster-made record now points at
+      // this login; their project is already in place. They confirm the
+      // details on first sign-in (isValidated: false).
+      await finishPlaceholderClaim(newUid).catch((err) => console.error(`syncData: finishPlaceholderClaim ${newUid} failed:`, err));
+      const rosterEntry = await getRosterEntry(studentId, resolvedFacultyId, degreeType).catch(() => null);
+      // Roster said in-progress but placement never happened (e.g. no
+      // supervisor account then) — place now, as for any signup.
+      const placedProjectId = rosterEntry?.inProgress && !rosterEntry.placedProjectId ? await placeImportedStudent(newUid, rosterEntry) : rosterEntry?.placedProjectId ?? null;
+      const user = (await userRef.get()).data();
+      return res.status(200).json({ success: true, user, claimedRosterRecord: true, ...(placedProjectId ? { placedProjectId } : {}) });
     }
     // Uploaded on the roster as already part-way through a project/thesis →
     // create that project and continue them from where they are, before the
@@ -531,6 +558,8 @@ export const logLogin = async (req: AuthenticatedRequest, res: Response) => {
       lastLoginPlatform: resolvePlatform(req.headers['x-client-platform']),
       loginCount: FieldValue.increment(1),
     });
+    // A roster-made account is in use from now on (services/placeholderUsers.ts).
+    await markPlaceholderUsed(uid).catch((err) => console.error(`logLogin: markPlaceholderUsed ${uid} failed:`, err));
 
     return res.status(200).json({ success: true });
   } catch (error: any) {
@@ -875,5 +904,38 @@ export const setMyGender = async (req: AuthenticatedRequest, res: Response) => {
   } catch (error) {
     console.error('setMyGender error:', error);
     return res.status(500).json({ message: L(req, 'Failed to save.', 'השמירה נכשלה.') });
+  }
+};
+
+
+// ─── GET/POST /api/users/me/confirm-details ──────────────────────────────────
+// A record made for the person before they ever signed in (roster upload —
+// services/placeholderUsers.ts) has isValidated: false. On first sign-in both
+// clients show these details and ask "is this you?"; confirming flips it to true.
+export const getMyConfirmDetails = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: L(req, 'Unauthorized', 'לא מורשה') });
+    const details = await getConfirmDetails(uid);
+    if (!details) return res.status(404).json({ error: L(req, 'User not found.', 'המשתמש לא נמצא.') });
+    return res.status(200).json(details);
+  } catch (error: any) {
+    console.error('getMyConfirmDetails error:', error);
+    return res.status(500).json({ error: L(req, 'Failed to load your details.', 'טעינת הפרטים נכשלה.') });
+  }
+};
+
+export const confirmMyDetails = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: L(req, 'Unauthorized', 'לא מורשה') });
+    await confirmDetails(uid, { displayNameHe: req.body?.displayNameHe, displayNameEn: req.body?.displayNameEn });
+    return res.status(200).json({ success: true });
+  } catch (error: any) {
+    if (error instanceof ConfirmDetailsError) {
+      return res.status(400).json({ error: L(req, error.message, 'יש להזין שם מלא בעברית.') });
+    }
+    console.error('confirmMyDetails error:', error);
+    return res.status(500).json({ error: L(req, 'Failed to confirm your details.', 'אישור הפרטים נכשל.') });
   }
 };

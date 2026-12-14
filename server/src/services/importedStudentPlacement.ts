@@ -38,6 +38,8 @@ import { enrollStudentInProject } from './projectEnrollment.js';
 import { maybeOpenThesisExamForProject } from './thesisExam.js';
 import { notifyUser } from './notify.js';
 import { logAuditEvent } from './auditLog.js';
+import { ensurePlaceholderStudent, createPlaceholderStaff } from './placeholderUsers.js';
+import { linkPendingSupervisorAssignments } from './pendingSupervisorLink.js';
 
 /** A supervisor named on the roster without an account may have one by now
  *  (created through a path that didn't run the link) — look again. */
@@ -199,11 +201,38 @@ export async function ensureImportedProject(entry: RosterEntry, supervisorId: st
  *  longer says in-progress loses a project still awaiting its student. */
 export async function syncPreCreatedProjects(
   entryIds: string[],
-): Promise<{ created: number; failed: number; studentsPlaced: number }> {
+): Promise<{ created: number; failed: number; studentsPlaced: number; placeholderStudents: number; placeholderStaff: number }> {
   let created = 0;
   let failed = 0;
   let studentsPlaced = 0;
+  let placeholderStudents = 0;
+  let placeholderStaff = 0;
   const perSupervisor = new Map<string, number>();
+
+  // A supervisor email with no account gets a (not yet used) account now,
+  // so the projects it supervises exist in full right away
+  // (services/placeholderUsers.ts). linkPendingSupervisorAssignments then
+  // links it wherever the email was waiting, as for any new account.
+  const pendingEmails = new Map<string, string>(); // email → facultyId
+  for (const id of entryIds) {
+    const data = (await db.collection('approvedStudents').doc(id).get()).data();
+    const ip = data?.inProgress;
+    if (!ip || data?.placedProjectId) continue;
+    if (!ip.supervisorId && ip.supervisorEmail) pendingEmails.set(String(ip.supervisorEmail).trim().toLowerCase(), data!.facultyId);
+    if (!ip.secondarySupervisorId && ip.secondarySupervisorEmail) pendingEmails.set(String(ip.secondarySupervisorEmail).trim().toLowerCase(), data!.facultyId);
+  }
+  for (const [email, facultyId] of pendingEmails) {
+    try {
+      const uid = await createPlaceholderStaff(email, facultyId);
+      if (uid) {
+        placeholderStaff++;
+        await linkPendingSupervisorAssignments(uid);
+      }
+    } catch (error) {
+      console.error(`syncPreCreatedProjects: placeholder staff ${email} failed:`, error);
+    }
+  }
+
   for (const id of entryIds) {
     try {
       const snap = await db.collection('approvedStudents').doc(id).get();
@@ -230,6 +259,12 @@ export async function syncPreCreatedProjects(
         : null;
       const awaiting = !!existing?.exists && existing.data()?.awaitingRosterStudent === true
         && !(existing.data()?.enrolledStudentIds ?? []).length;
+
+      // Not signed up yet: their user record exists from now on
+      // (services/placeholderUsers.ts) — taken over when they sign up.
+      const hadPlaceholder = !!entry.placeholderUid;
+      const placeholderUid = await ensurePlaceholderStudent(entry);
+      if (placeholderUid && !hadPlaceholder) placeholderStudents++;
 
       if (!entry.inProgress) {
         if (awaiting) await existing!.ref.delete();
@@ -262,7 +297,6 @@ export async function syncPreCreatedProjects(
           ...(ip.startDate ? {} : { projectStartDate: admin.firestore.FieldValue.delete() }),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        continue;
       }
       const result = await ensureImportedProject(entry, supervisorId);
       if (result.created) {
@@ -270,6 +304,11 @@ export async function syncPreCreatedProjects(
         perSupervisor.set(supervisorId, (perSupervisor.get(supervisorId) ?? 0) + 1);
         const secondary = entry.inProgress.secondarySupervisorId;
         if (secondary) perSupervisor.set(secondary, (perSupervisor.get(secondary) ?? 0) + 1);
+      }
+      // The student's record goes into the project now, milestones and all.
+      if (placeholderUid) {
+        const projectId = await placeImportedStudent(placeholderUid, entry, { placeholder: true });
+        if (projectId) studentsPlaced++;
       }
     } catch (error) {
       failed++;
@@ -279,7 +318,7 @@ export async function syncPreCreatedProjects(
   for (const [recipientId, count] of perSupervisor) {
     await notifyProjectsAdded(recipientId, count);
   }
-  return { created, failed, studentsPlaced };
+  return { created, failed, studentsPlaced, placeholderStudents, placeholderStaff };
 }
 
 /** One heads-up per supervisor for the projects the roster put on their dashboard. */
@@ -289,8 +328,8 @@ export async function notifyProjectsAdded(recipientId: string, count: number): P
     type: 'general',
     titleHe: 'פרויקטים/תזות נוספו ללוח שלך',
     titleEn: 'Projects/theses added to your dashboard',
-    bodyHe: `${count} פרויקטים/תזות של סטודנטים מרשימת הסטודנטים שהועלתה נוספו ללוח הבקרה שלך. אבני הדרך של כל סטודנט/ית ייפתחו כשיירשם/תירשם למערכת.`,
-    bodyEn: `${count} project(s)/thesis(es) of students on the uploaded roster were added to your dashboard. Each student's milestones open when they sign up.`,
+    bodyHe: `${count} פרויקטים/תזות של סטודנטים מרשימת הסטודנטים שהועלתה נוספו ללוח הבקרה שלך.`,
+    bodyEn: `${count} project(s)/thesis(es) of students on the uploaded roster were added to your dashboard.`,
     targetScreen: 'supervisor_projects',
   }).catch((err) => console.error(`notifyProjectsAdded ${recipientId} failed:`, err));
 }
@@ -298,7 +337,9 @@ export async function notifyProjectsAdded(recipientId: string, count: number): P
 export async function placeImportedStudent(
   uid: string,
   entry: RosterEntry,
-  opts: { deferred?: boolean } = {},
+  /** placeholder: `uid` is the record made for a student who hasn't signed
+   *  up yet (services/placeholderUsers.ts) — wording says so. */
+  opts: { deferred?: boolean; placeholder?: boolean } = {},
 ): Promise<string | null> {
   const ip = entry.inProgress;
   if (!ip) return null;
@@ -425,8 +466,8 @@ export async function placeImportedStudent(
           type: 'general',
           titleHe: 'סטודנט/ית הצטרף/ה באמצע הפרויקט — יש להזין ציונים',
           titleEn: 'Student joined mid-project — grades to enter',
-          bodyHe: `${studentName} נרשם/ה למערכת והוצב/ה בפרויקט "${ip.titleHe}" בנקודה שבה הוא/היא נמצא/ת. ${gradesToEnter} אבני דרך שכבר הושלמו ממתינות לציון — יש להזין אותו בכרטיס הפרויקט.`,
-          bodyEn: `${studentName} signed up and was placed in "${ip.titleEn}" where they actually are. ${gradesToEnter} milestone(s) already finished still need a grade — please enter it on the project card.`,
+          bodyHe: `${studentName} ${opts.placeholder ? 'הוסף/ה מרשימת הסטודנטים (טרם נרשם/ה למערכת)' : 'נרשם/ה למערכת'} והוצב/ה בפרויקט "${ip.titleHe}" בנקודה שבה הוא/היא נמצא/ת. ${gradesToEnter} אבני דרך שכבר הושלמו ממתינות לציון — יש להזין אותו בכרטיס הפרויקט.`,
+          bodyEn: `${studentName} ${opts.placeholder ? 'was added from the student roster (not signed up yet)' : 'signed up'} and was placed in "${ip.titleEn}" where they actually are. ${gradesToEnter} milestone(s) already finished still need a grade — please enter it on the project card.`,
           relatedProjectId: projectRef.id,
           targetScreen: 'supervisor_projects',
         }).catch((err) => console.error(`placeImportedStudent: notify ${recipientId} failed:`, err));
@@ -441,7 +482,7 @@ export async function placeImportedStudent(
       entityId: projectRef.id,
       newValue: {
         rosterEntryId: entry.id, supervisorId, secondarySupervisorId: ip.secondarySupervisorId,
-        pendingSecondarySupervisorEmail: pendingSecondaryEmail, deferred: !!opts.deferred,
+        pendingSecondarySupervisorEmail: pendingSecondaryEmail, deferred: !!opts.deferred, placeholder: !!opts.placeholder,
         startDate: ip.startDate, startDateSource: ip.startDateSource ?? 'file', startDateMissing,
         titleIsPlaceholder: !!ip.titleDefaulted,
         completedMilestones: ip.completedMilestones, degreeType, projectType,

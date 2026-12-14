@@ -20,6 +20,7 @@ import { OnboardingTourProvider } from '@/contexts/OnboardingTourContext';
 import { FieldGuideProvider } from '@/contexts/FieldGuideContext';
 import { OnboardingTourOverlay } from '@/components/onboarding/OnboardingTourOverlay';
 import { LiveEventToast } from '@/components/LiveEventToast';
+import { ConfirmDetailsOverlay } from '@/components/ConfirmDetailsOverlay';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
@@ -626,6 +627,7 @@ function RootLayoutInner() {
           <OnboardingTourOverlay />
           <LiveEventToast />
           <OfflineBanner />
+          <ConfirmDetailsOverlay />
         </NotificationsProvider>
       </SafeAreaProvider>
     </ErrorBoundary>

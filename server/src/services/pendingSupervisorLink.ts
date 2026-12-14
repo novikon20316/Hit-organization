@@ -23,6 +23,7 @@ import { db } from '../config/firebase.js';
 import type { RosterEntry } from './studentRoster.js';
 import { placeImportedStudent, ensureImportedProject, notifyProjectsAdded } from './importedStudentPlacement.js';
 import { notifyUser } from './notify.js';
+import { ensurePlaceholderStudent } from './placeholderUsers.js';
 import { logAuditEvent } from './auditLog.js';
 import { allEmailsOf } from './userEmails.js';
 
@@ -61,6 +62,12 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
           const entry = { id: doc.id, ...data, inProgress: { ...data.inProgress, supervisorId: uid, supervisorPending: false } } as RosterEntry;
           const result = await ensureImportedProject(entry, uid);
           if (result.created) createdProjects.push(result.projectId);
+          // The student's own (not yet used) record goes into it now
+          // (services/placeholderUsers.ts); their signup takes it over.
+          if (!data.placedProjectId) {
+            const placeholderUid = await ensurePlaceholderStudent(entry);
+            if (placeholderUid) await placeImportedStudent(placeholderUid, entry, { placeholder: true });
+          }
         } catch (err) {
           console.error(`linkPendingSupervisorAssignments: project for roster ${doc.id} failed:`, err);
         }

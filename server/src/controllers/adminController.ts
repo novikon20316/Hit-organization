@@ -9,7 +9,7 @@ import { enrollStudentInProject } from '../services/projectEnrollment.js';
 import { checkDeletionEligibility, purgeAccount, getEffectiveRoles } from '../services/accountDeletion.js';
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
-import { VALID_ROLES, generateTempPassword, setTempPasswordHash } from '../services/userImportExport.js';
+import { VALID_ROLES, generateTempPassword, setTempPasswordHash, activatePlaceholderStaff } from '../services/userImportExport.js';
 import { blockSignIn } from '../services/accountSignIn.js';
 import { listPendingLockouts, liftLockout, clearStalePendingIncident } from '../services/loginSecurity.js';
 import { getSystemHealth, getDeliveryLog, DELIVERY_CHANNELS, type DeliveryChannel } from '../services/systemHealth.js';
@@ -880,6 +880,29 @@ export const createAdminUser = async (req: AuthenticatedRequest, res: Response) 
     // Already someone's extra email (services/userEmails.ts) — same person,
     // don't create a second account for them.
     const extraEmailOwner = await findUserByAnyEmail(userData.email);
+    // An account made for this email from the student roster and never used
+    // (services/placeholderUsers.ts): activate it with these details.
+    if (extraEmailOwner && extraEmailOwner.data().isPlaceholder === true && userData.role !== 'student'
+      && String(extraEmailOwner.data().email ?? '').toLowerCase() === String(userData.email).toLowerCase()) {
+      const placeholderUid = extraEmailOwner.id;
+      const tempPassword = await activatePlaceholderStaff(placeholderUid, { ...userData, hasSeenOnboardingTour: false, seenFieldGuides: [] });
+      if (tempPassword) {
+        try {
+          await notifyUser({
+            recipientId: placeholderUid,
+            type: 'account_created',
+            titleHe: '🎓 ברוך הבא למערכת',
+            titleEn: '🎓 Welcome to the System',
+            bodyHe: `מנהל המערכת הוסיף אותך למערכת ניהול פרויקטי הגמר. בדוק את תיבת הדוא"ל שלך לפרטי ההתחברות. כניסה למערכת: ${WEBSITE_URL}`,
+            bodyEn: `The system administrator added you to the Projects & Thesis Management System. Check your email for login details. Log in at: ${WEBSITE_URL}`,
+            emailData: { email: userData.email, tempPassword, appLinkIos: APP_LINK_URL_IOS, appLinkAndroid: APP_LINK_URL_ANDROID },
+          });
+        } catch (notifyError) {
+          console.error(`Welcome notification failed for ${userData.email}:`, notifyError);
+        }
+        return res.status(201).json({ success: true, id: placeholderUid, tempPassword, activatedRosterAccount: true, message: 'User created.' });
+      }
+    }
     if (extraEmailOwner) {
       return res.status(409).json({ message: L(
         req,
@@ -928,6 +951,7 @@ export const createAdminUser = async (req: AuthenticatedRequest, res: Response) 
     await db.collection('users').doc(authUser.uid).set({
       ...userData,
       uid: authUser.uid,
+      isValidated: true,
       totp_enabled: false,       // becomes true after they complete setup2fa
       totp_last_verified: null,
       isActive: true,

@@ -2286,6 +2286,12 @@ export const apiClient = {
 
   /** Missing profile details (server/src/controllers/profileFieldsController.ts).
    *  The caller's own — uid comes from the token, never the request. */
+  async getMyConfirmDetails() {
+    return request<MyConfirmDetails>('/api/users/me/confirm-details');
+  },
+  async confirmMyDetails(names: { displayNameHe?: string; displayNameEn?: string }) {
+    return request<{ success: boolean }>('/api/users/me/confirm-details', { method: 'POST', body: names });
+  },
   async getMyProfileFields() {
     return request<MyProfileFieldsResponse>('/api/users/me/profile-fields');
   },
@@ -4708,4 +4714,22 @@ export interface ThesisExamFormView {
   supervisorGrade: ThesisExamSupervisorGrade | null;
   summary: ThesisExamGradeSummary | null;
   all: Array<{ index: number; name: string; submitted: boolean; form: ThesisExamSubmittedForm | null }> | null;
+}
+
+/** GET /api/users/me/confirm-details (server services/placeholderUsers.ts). */
+export interface MyConfirmDetails {
+  needsConfirmation: boolean;
+  isStaff: boolean;
+  displayNameHe: string;
+  displayNameEn: string;
+  editableNames: boolean;
+  email: string;
+  studentId: string | null;
+  facultyId: string | null;
+  facultyLabelHe: string | null;
+  degreeType: string | null;
+  major: string | null;
+  programLabelHe: string | null;
+  roles: string[];
+  projects: Array<{ id: string; titleHe: string; titleEn: string; projectType: string | null; supervisorName: string | null; role: 'student' | 'supervisor' | 'secondary_supervisor' }>;
 }

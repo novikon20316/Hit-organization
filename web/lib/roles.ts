@@ -335,6 +335,9 @@ export interface UserDoc {
   profileComplete: boolean;
   hasActiveProject: boolean;
   mustChangePassword?: boolean;
+  /** false = record made before the person signed in (roster upload);
+   *  they confirm its details at first sign-in (ConfirmDetailsGate). */
+  isValidated?: boolean;
   language: 'he' | 'en';
   expoPushToken: string | null;
   createdAt?: unknown;

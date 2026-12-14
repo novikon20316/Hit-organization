@@ -148,6 +148,7 @@ async function createImportedUserAccount(params: {
     totp_last_verified: null,
     isEligibleForProcess: params.isEligibleForProcess,
     createdViaImport: true,
+    isValidated: true,
     mustChangePassword: true, // enforced in-app on first login — see /api/users/change-password
     createdAt: new Date().toISOString(),
     ...(params.extra ?? {}),
@@ -176,6 +177,32 @@ async function createImportedUserAccount(params: {
   } catch (emailError) {
     console.error(`Welcome email failed for ${params.email}:`, emailError);
   }
+}
+
+/** An account made from the student roster for a supervisor email that had
+ *  none (services/placeholderUsers.ts) and never used since: an admin
+ *  creating / importing that person gives it a temp password and their real
+ *  details instead of failing on "email already exists". The person still
+ *  confirms their details at first sign-in (isValidated stays false).
+ *  Returns the temp password, or null when `uid` isn't such an account. */
+export async function activatePlaceholderStaff(uid: string, profile: Record<string, unknown>): Promise<string | null> {
+  const ref = db.collection('users').doc(uid);
+  const current = (await ref.get()).data();
+  if (!current || current.isPlaceholder !== true || current.role === 'student') return null;
+  const tempPassword = generateTempPassword();
+  const displayName = (profile.displayNameHe as string) || (profile.displayName as string) || current.displayName;
+  await auth.updateUser(uid, { password: tempPassword, displayName, emailVerified: true });
+  const { email: _email, uid: _uid, ...rest } = profile;
+  await ref.update({
+    ...rest,
+    isActive: true,
+    mustChangePassword: true,
+    isPlaceholder: false,
+    activatedFromPlaceholderAt: new Date().toISOString(),
+  });
+  await setTempPasswordHash(uid, tempPassword);
+  await linkPendingSupervisorAssignments(uid);
+  return tempPassword;
 }
 
 // ── Placeholder column template (one row per user) ─────────────────────────────
@@ -365,6 +392,28 @@ export async function importStaffFromBuffer(
 
       const existingAuthUser = await auth.getUserByEmail(email).catch(() => null);
       if (existingAuthUser) {
+        // Made from the student roster and never used: activate it with this file's details.
+        const existingDoc = (await db.collection('users').doc(existingAuthUser.uid).get()).data();
+        if (existingDoc?.isPlaceholder === true && existingDoc.role !== 'student') {
+          const lastNameA  = String(raw['שם משפחה'] ?? '').trim();
+          const firstNameA = String(raw['שם פרטי'] ?? '').trim();
+          const nameHe = `${firstNameA} ${lastNameA}`.trim() || existingDoc.displayName;
+          const nameEn = String(raw['שם באנגלית'] ?? '').trim() || nameHe;
+          const phone  = String(raw['טלפון נייד'] ?? '').trim() || String(raw['טלפון'] ?? '').trim() || null;
+          const tempPassword = await activatePlaceholderStaff(existingAuthUser.uid, {
+            displayName: nameHe, displayNameHe: nameHe, displayNameEn: nameEn,
+            facultyId, staffIdNumber: idNumber, createdViaImport: true,
+          });
+          if (tempPassword) {
+            if (phone) await writePrivateContact(existingAuthUser.uid, { phoneNumber: phone });
+            await sendNotificationEmail({
+              toEmail: email, type: 'account_created', lang,
+              data: { name: nameHe, email, tempPassword, appLinkIos: APP_LINK_URL_IOS, appLinkAndroid: APP_LINK_URL_ANDROID },
+            }).catch((err) => console.error(`Welcome email failed for ${email}:`, err));
+            details.push({ row: rowNumber, email, status: 'created', reason: 'Activated the account made for this email from the student roster' });
+            continue;
+          }
+        }
         details.push({ row: rowNumber, email, status: 'skipped', reason: 'A user with this email already exists' });
         continue;
       }

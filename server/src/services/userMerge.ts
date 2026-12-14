@@ -98,7 +98,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
  *  `to`, or the SAME reference when nothing changed (callers compare by
  *  identity). Non-plain objects (Timestamp, GeoPoint, DocumentReference)
  *  are passed through untouched. */
-function deepReplace(value: unknown, from: string, to: string): unknown {
+export function deepReplace(value: unknown, from: string, to: string): unknown {
   if (value === from) return to;
   if (Array.isArray(value)) {
     let changed = false;
@@ -138,7 +138,7 @@ function deepReplace(value: unknown, from: string, to: string): unknown {
 }
 
 /** Top-level fields of `data` that change, with their new values. */
-function rewriteDoc(data: DocumentData, from: string, to: string): Record<string, unknown> | null {
+export function rewriteDoc(data: DocumentData, from: string, to: string): Record<string, unknown> | null {
   const changes: Record<string, unknown> = {};
   let any = false;
   for (const [key, item] of Object.entries(data)) {

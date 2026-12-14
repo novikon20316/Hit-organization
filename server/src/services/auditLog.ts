@@ -99,6 +99,10 @@ export type AuditAction =
   // A student imported part-way through their project was placed into it at
   // first signup (services/importedStudentPlacement.ts), or placement failed.
   | 'imported_student_placed'
+  | 'placeholder_student_created'
+  | 'placeholder_staff_created'
+  | 'placeholder_student_claimed'
+  | 'user_details_confirmed'
   | 'imported_project_created'
   | 'imported_student_placement_failed'
   | 'imported_student_waiting_for_supervisor'
