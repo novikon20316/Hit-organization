@@ -148,6 +148,9 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
       titleHe: string;
       titleEn: string;
       studentNames: string[];
+      /** Same order as studentNames — lets the faculty table link each
+       *  name to the student detail page. */
+      students: Array<{ id: string; name: string }>;
       supervisorId: string;
       supervisorName: string;
       status: string;
@@ -195,6 +198,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
         titleHe: data.titleHe || data.titleEn || '',
         titleEn: data.titleEn || data.titleHe || '',
         studentNames: (data.enrolledStudentIds ?? []).map((sid: string) => usersById[sid] ?? 'Unknown'),
+        students: (data.enrolledStudentIds ?? []).map((sid: string) => ({ id: sid, name: usersById[sid] ?? 'Unknown' })),
         supervisorId: data.supervisorId ?? '',
         supervisorName: data.supervisorId ? (usersById[data.supervisorId] ?? 'Unknown') : 'Unassigned',
         status: data.status ?? '',

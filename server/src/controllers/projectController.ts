@@ -2164,6 +2164,9 @@ export const getActiveProjects = async(req: AuthenticatedRequest, res: Response)
         // priority over the shared group finalGrade, so members of the same group
         // can show different grades even though the milestone itself is one document.
         const formattedMilestones = studentMilestones.map((m: any) => ({
+          // Lets staff act on this milestone (e.g. add earlier submitted files).
+          id: m.id,
+          fileCount: Array.isArray(m.fileUrls) ? m.fileUrls.length : 0,
           type: m.type,
           // Snapshotted from the workflow template at enrollment — the only
           // real name a custom milestone type has (see

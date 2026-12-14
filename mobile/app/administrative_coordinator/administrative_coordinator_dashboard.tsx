@@ -27,7 +27,6 @@ import DeleteStudentButton from '@/components/DeleteStudentButton';
 import type { PrerequisiteSpec } from '@/components/Prerequisites';
 import { AdministrativeCoordinatorDashboardStyles, AdministrativeCoordinatorModalStyles, adminPanelStyles } from '../../constants/styles';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
-import CreateOwnProjectButton from '@/components/CreateOwnProjectButton';
 import type { AppUser } from '@/types';
 import type { DatePickParticipant } from '@/utils/defenseDatePicks';
 import ChatbotFab from '@/components/ChatbotFab';
@@ -1567,7 +1566,6 @@ export default function ProjectCoordinatorDashboard() {
         ) : !viewingSupervisorKey ? (
         <>
         <FieldGuideOverlay guideKey={GROUPS_TAB_GUIDE_KEY} steps={GROUPS_TAB_FIELD_GUIDE} />
-        <CreateOwnProjectButton lang={lang} isRtl={lang === 'he'} onCreated={() => fetchData()} />
         <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש מנחה...' : 'Search supervisor...'}
           style={s.searchInput}
           value={supervisorSearchText}

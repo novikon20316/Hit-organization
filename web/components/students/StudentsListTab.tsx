@@ -20,6 +20,7 @@
 
 import { Select } from '@/components/ui/Select';
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import { useUsersLiveRefresh } from '@/hooks/useUsersLiveRefresh';
@@ -197,9 +198,15 @@ export interface StudentsListTabProps {
    *  the first place). Not used by grad_school_head, which has no
    *  equivalent per-major restriction today. */
   coordinatorAllowedScopes?: { facultyId: string; majors?: string[] }[];
+  /** 'table' renders one row per student instead of the card grid —
+   *  grad_school_head asked for a table. Defaults to the cards. */
+  layout?: 'cards' | 'table';
+  /** When given, each student's name links here (the shared student detail
+   *  page, app/administrative_coordinator/dashboard/students/[studentId]). */
+  studentDetailHref?: (studentId: string) => string;
 }
 
-export function StudentsListTab({ enablePasswordReset = false, canManageStudents = false, addStudentDegreeType, coordinatorAllowedScopes }: StudentsListTabProps) {
+export function StudentsListTab({ enablePasswordReset = false, canManageStudents = false, addStudentDegreeType, coordinatorAllowedScopes, layout = 'cards', studentDetailHref }: StudentsListTabProps) {
   const { lang, t } = useLanguage();
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -307,12 +314,25 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
 
       {error && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
 
+      {layout === 'table' ? (
+        <StudentsTable
+          students={filtered}
+          enablePasswordReset={enablePasswordReset}
+          canManageStudents={canManageStudents}
+          studentDetailHref={studentDetailHref}
+          onDeleted={refetchStudents}
+        />
+      ) : (
       <div className="grid gap-3 sm:grid-cols-2">
         {filtered.map((s) => (
           <div key={s.id} className="rounded-[var(--radius)] border border-line bg-surface p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">{s.displayName}</p>
+                <p className="truncate text-sm font-semibold text-ink">
+                  {studentDetailHref ? (
+                    <Link href={studentDetailHref(s.id)} className="text-primary hover:underline">{s.displayName}</Link>
+                  ) : s.displayName}
+                </p>
                 <p className="truncate text-xs text-muted" dir="ltr">
                   {s.email}
                 </p>
@@ -365,6 +385,7 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
         ))}
         {filtered.length === 0 && <p className="text-sm text-muted">{t('noData')}</p>}
       </div>
+      )}
 
       {canManageStudents && (
         <NewUserModal
@@ -381,6 +402,76 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** The table layout of the list (see StudentsListTab's `layout`). */
+function StudentsTable({ students, enablePasswordReset, canManageStudents, studentDetailHref, onDeleted }: {
+  students: StudentRecord[];
+  enablePasswordReset: boolean;
+  canManageStudents: boolean;
+  studentDetailHref?: (studentId: string) => string;
+  onDeleted: () => void;
+}) {
+  const { lang, t } = useLanguage();
+  if (students.length === 0) return <p className="text-sm text-muted">{t('noData')}</p>;
+  const th = 'border-b border-line px-3 py-2 text-start font-semibold text-ink';
+  const td = 'border-b border-line px-3 py-2 align-top';
+  const hasActions = enablePasswordReset || canManageStudents;
+  return (
+    <div className="overflow-x-auto rounded-[var(--radius)] border border-line bg-surface">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="bg-paper">
+            <th scope="col" className={th}>{lang === 'he' ? 'שם הסטודנט' : 'Student name'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'מס׳ סטודנט' : 'Student no.'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'אימייל' : 'Email'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'פקולטה' : 'Faculty'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'חוג' : 'Major'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'תואר' : 'Degree'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'מסלול' : 'Track'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'שנה' : 'Year'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'פרויקט פעיל' : 'Active project'}</th>
+            <th scope="col" className={th}>{lang === 'he' ? 'סטטוס' : 'Status'}</th>
+            {hasActions && <th scope="col" className={th}>{lang === 'he' ? 'פעולות' : 'Actions'}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {students.map((s) => (
+            <tr key={s.id} className="hover:bg-paper">
+              <td className={`${td} font-semibold text-ink`}>
+                {studentDetailHref ? (
+                  <Link href={studentDetailHref(s.id)} className="text-primary hover:underline">{s.displayName}</Link>
+                ) : s.displayName}
+              </td>
+              <td className={`${td} text-muted`} dir="ltr">{s.studentId || '—'}</td>
+              <td className={`${td} text-muted`} dir="ltr">{s.email}</td>
+              <td className={`${td} text-muted`}>{facultyLabel(s.facultyId as FacultyId, lang)}</td>
+              <td className={`${td} text-muted`}>{majorLabel(s.facultyId, s.major, lang) ?? '—'}</td>
+              <td className={`${td} text-muted`}>{s.degreeType ? t(s.degreeType as 'bachelors' | 'masters') : '—'}</td>
+              <td className={`${td} text-muted`}>
+                {s.track ? (s.track === 'thesis' ? (lang === 'he' ? 'תזה' : 'Thesis') : lang === 'he' ? 'פרויקט' : 'Project') : '—'}
+              </td>
+              <td className={`${td} text-muted`}>{s.yearOfStudy ?? '—'}</td>
+              <td className={`${td} text-muted`}>{s.hasActiveProject ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No')}</td>
+              <td className={td}>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.isActive === false ? 'bg-danger-bg text-danger' : 'bg-primary/10 text-primary'}`}>
+                  {s.isActive === false ? (lang === 'he' ? 'מושבת' : 'Inactive') : lang === 'he' ? 'פעיל' : 'Active'}
+                </span>
+              </td>
+              {hasActions && (
+                <td className={td}>
+                  <div className="flex flex-wrap items-start gap-2">
+                    {enablePasswordReset && <ResetPasswordAction studentId={s.id} />}
+                    {canManageStudents && <DeleteStudentAction student={s} onDeleted={onDeleted} />}
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

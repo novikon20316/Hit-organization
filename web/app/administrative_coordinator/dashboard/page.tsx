@@ -29,9 +29,6 @@ import { PendingSignoffsWidget } from '@/components/dashboard/PendingSignoffsWid
 import { SendExaminerModal } from './SendExaminerModal';
 import { DefenseLogisticsModal } from './DefenseLogisticsModal';
 import { NewProjectModal } from './NewProjectModal';
-import { CreateOwnProjectButton } from '@/components/CreateOwnProjectButton';
-import { MyApplicationsWidget } from '@/components/MyApplicationsWidget';
-import { MyProjectsWidget } from '@/components/MyProjectsWidget';
 import { StudentsReportTab } from './StudentsReportTab';
 import { GradeOverridesTab } from './GradeOverridesTab';
 import { ThesisOpinionsSection } from './ThesisOpinionsSection';
@@ -39,6 +36,7 @@ import { CommitteeConflictsTab } from './CommitteeConflictsTab';
 import { SeminarsTab } from './SeminarsTab';
 import { UngradedCsMastersTab } from '@/components/students/UngradedCsMastersTab';
 import { StudentsListTab } from '@/components/students/StudentsListTab';
+import { StaffMilestoneFilesButton } from '@/components/StaffMilestoneFilesButton';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import {
   GROUPS_TAB_FIELD_GUIDE, GROUPS_TAB_GUIDE_KEY,
@@ -455,7 +453,6 @@ function AdministrativeCoordinatorDashboardContent() {
             >
               📁 {lang === 'he' ? 'פרסום פרויקט חדש' : 'Post New Project'}
             </button>
-            <CreateOwnProjectButton onCreated={fetchDashboard} />
             <button
               type="button"
               onClick={() => setShowBulkDueDate(true)}
@@ -463,13 +460,6 @@ function AdministrativeCoordinatorDashboardContent() {
             >
               📅 {lang === 'he' ? 'עדכון תאריכי יעד מרוכז' : 'Bulk Update Due Dates'}
             </button>
-          </div>
-
-          <div className="mb-4">
-            <MyApplicationsWidget />
-          </div>
-          <div className="mb-4">
-            <MyProjectsWidget />
           </div>
 
           {!viewingSupervisorKey ? (
@@ -628,6 +618,7 @@ function AdministrativeCoordinatorDashboardContent() {
                               {m.examinerNames.length > 0 && (
                                 <p className="mt-0.5 text-[11px] text-muted">👥 {m.examinerNames.join(', ')}</p>
                               )}
+                              {m.id && <StaffMilestoneFilesButton milestoneId={m.id} onUploaded={fetchDashboard} className="mt-1" />}
                               {m.fileUrls.length > 0 && (
                                 <div className="mt-1 flex flex-wrap gap-1">
                                   {m.fileUrls.map((url, i) => {

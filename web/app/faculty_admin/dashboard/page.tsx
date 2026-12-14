@@ -34,9 +34,6 @@ import type { AdminUserRecord } from '@/app/admin/panel/types';
 import { ProjectCard } from './ProjectCard';
 import { EnrollStudentModal } from './EnrollStudentModal';
 import { NewProjectModal } from './NewProjectModal';
-import { CreateOwnProjectButton } from '@/components/CreateOwnProjectButton';
-import { MyApplicationsWidget } from '@/components/MyApplicationsWidget';
-import { MyProjectsWidget } from '@/components/MyProjectsWidget';
 import { DeadlinesTab } from './DeadlinesTab';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import {
@@ -167,15 +164,6 @@ function FacultyAdminDashboardContent() {
       ) : tab === 'projects' ? (
         <div data-field-guide-id="projectList">
           <FieldGuideOverlay guideKey={PROJECTS_TAB_GUIDE_KEY} steps={PROJECTS_TAB_FIELD_GUIDE} />
-          <div className="mb-3">
-            <CreateOwnProjectButton onCreated={fetchDashboard} />
-          </div>
-          <div className="mb-3">
-            <MyApplicationsWidget />
-          </div>
-          <div className="mb-3">
-            <MyProjectsWidget />
-          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {projects.map((p) => (
               <ProjectCard key={p.id} project={p} onEnroll={setEnrollingProject} />

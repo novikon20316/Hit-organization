@@ -44,9 +44,6 @@ import {
   UNGRADED_TAB_FIELD_GUIDE, UNGRADED_TAB_GUIDE_KEY,
 } from './fieldGuide';
 import { NewProjectModal } from './NewProjectModal';
-import { CreateOwnProjectButton } from '@/components/CreateOwnProjectButton';
-import { MyApplicationsWidget } from '@/components/MyApplicationsWidget';
-import { MyProjectsWidget } from '@/components/MyProjectsWidget';
 import type { AdminUserRecord } from '@/app/admin/panel/types';
 
 const GRAD_SCHOOL_HEAD_ROLES: AppRole[] = ['grad_school_head', 'system_admin'];
@@ -82,6 +79,7 @@ interface FacultyProject {
   titleHe: string;
   titleEn: string;
   studentNames: string[];
+  students?: Array<{ id: string; name: string }>;
   supervisorId: string;
   supervisorName: string;
   status: string;
@@ -390,9 +388,6 @@ function GradSchoolHeadDashboardContent() {
     >
       {!TABS_WITHOUT_SUMMARY.includes(tab) && (
         <>
-          <div className="mb-5">
-            <CreateOwnProjectButton onCreated={fetchDashboard} />
-          </div>
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatCard value={stats.totalMasters} label={t('gradSchoolMastersOverview')} color="#6E5A99" href="/grad_school_head/dashboard?tab=overview" />
             <StatCard value={stats.pendingCount} label={t('gradSchoolPendingApprovals')} color="var(--accent)" href="/grad_school_head/dashboard?tab=approvals" />
@@ -549,12 +544,6 @@ function GradSchoolHeadDashboardContent() {
         />
       ) : tab === 'overview' ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <MyApplicationsWidget />
-          </div>
-          <div className="sm:col-span-2">
-            <MyProjectsWidget />
-          </div>
           {processSummaries.length > 0 && (
             <div className="overflow-x-auto rounded-grad-school-head border border-grad-school-head-outline-variant sm:col-span-2">
               <table className="w-full border-collapse text-sm">
@@ -698,7 +687,12 @@ function GradSchoolHeadDashboardContent() {
       ) : tab === 'students' ? (
         <div data-field-guide-id="studentList">
           <FieldGuideOverlay guideKey={STUDENTS_TAB_GUIDE_KEY} steps={STUDENTS_TAB_FIELD_GUIDE} />
-          <StudentsListTab canManageStudents addStudentDegreeType="masters" />
+          <StudentsListTab
+            canManageStudents
+            addStudentDegreeType="masters"
+            layout="table"
+            studentDetailHref={(id) => `/administrative_coordinator/dashboard/students/${id}`}
+          />
         </div>
       ) : tab === 'ungraded' ? (
         <div data-field-guide-id="ungradedList">
@@ -776,9 +770,9 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
   const countFor = (c: FacultyCategory) => (c === 'all' ? inFaculty.length : inFaculty.filter((p) => p[c]).length);
   const rows = category === 'all' ? inFaculty : inFaculty.filter((p) => p[category]);
   const titleOf = (p: FacultyProject) => (lang === 'he' ? p.titleHe : p.titleEn);
-  // Stuck/overdue lists read best longest-waiting first; the rest by title.
+  // Stuck/overdue lists read best longest-waiting first; the rest by student name.
   const sorted = [...rows].sort((a, b) =>
-    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : titleOf(a).localeCompare(titleOf(b)),
+    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : (a.studentNames[0] ?? '').localeCompare(b.studentNames[0] ?? ''),
   );
   const facultyLabel = summary ? (lang === 'he' ? summary.facultyNameHe : summary.facultyNameEn) : facultyId;
 
@@ -819,9 +813,8 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="bg-grad-school-head-surface-container-low">
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שם הנושא' : 'Topic'}</th>
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שם הסטודנט' : 'Student name'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis'}</th>
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'סטודנטים' : 'Students'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מנחה' : 'Supervisor'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שלב נוכחי' : 'Current stage'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'ימים בשלב' : 'Days in stage'}</th>
@@ -834,13 +827,23 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
                 return (
                   <tr key={p.id} className="bg-grad-school-head-surface-container-lowest hover:bg-grad-school-head-surface-container-low">
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
-                      <Link href={recordHref(p)} className="font-semibold text-grad-school-head-on-surface hover:text-grad-school-head-primary hover:underline">
-                        {titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}
-                      </Link>
+                      {(p.students ?? []).length > 0 ? (
+                        <div className="grid gap-0.5">
+                          {p.students!.map((st) => (
+                            <Link key={st.id} href={`/administrative_coordinator/dashboard/students/${st.id}`} className="font-semibold text-grad-school-head-on-surface hover:text-grad-school-head-primary hover:underline">
+                              {st.name}
+                            </Link>
+                          ))}
+                        </div>
+                      ) : p.studentNames.length > 0 ? (
+                        <span className="font-semibold text-grad-school-head-on-surface">{p.studentNames.join(', ')}</span>
+                      ) : lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students'}
                     </td>
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{trackLabel(p.trackType)}</td>
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
-                      {p.studentNames.length > 0 ? p.studentNames.join(', ') : lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students'}
+                      {/* The project's record stays one click away here, now that the Topic column is gone. */}
+                      <Link href={recordHref(p)} title={titleOf(p) || undefined} className="hover:text-grad-school-head-primary hover:underline">
+                        {trackLabel(p.trackType)}
+                      </Link>
                     </td>
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.supervisorName || '—'}</td>
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{stage || '—'}</td>

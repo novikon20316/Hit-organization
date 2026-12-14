@@ -1347,7 +1347,10 @@ export default function SupervisorHome() {
                             : tp === 'project' ? 'Project' : 'Thesis'))
                           .join('/')}
                         {' · '}
-                        {lang === 'he' ? 'סטודנטים' : 'Students'}: {(p.enrolledStudentIds?.length ?? 0)}/{(p.NumberOfStudents ?? 1)}
+                        {/* Enrolled students by name, not a count (supervisor feedback). */}
+                        {(p.enrolledStudents?.length ?? 0) > 0
+                          ? `👤 ${p.enrolledStudents!.map((st) => st.name || (lang === 'he' ? 'שם לא זמין' : 'Name unavailable')).join(', ')}`
+                          : lang === 'he' ? 'אין סטודנטים רשומים עדיין' : 'No students enrolled yet'}
                       </Text>
                     </View>
 

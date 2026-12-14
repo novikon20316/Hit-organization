@@ -5,18 +5,15 @@
 // role's own /program_head/* tree) without a layout-to-layout circular
 // import — same split as app/coordinator/navSections.ts.
 //
-// "My Projects" is role-gated: it only exists for a program_head who's ALSO
-// a supervisor/secondary_supervisor (see dashboard/page.tsx's
-// canCreateOwnProject) — so this section is built from the caller's full
-// roles list rather than a static top-level const.
+// No "My Projects" item: supervisor content lives only in the supervisor
+// portal (a program_head who also supervises switches roles to reach it).
+// Still a function of the caller's roles so callers needn't change.
 
 import type { SidebarSection } from '@/components/dashboard/SidebarShell';
 
 const DASHBOARD = '/program_head/dashboard';
 
-export function buildProgramHeadNavSections(roles: string[]): SidebarSection[] {
-  const canCreateOwnProject = roles.includes('supervisor') || roles.includes('secondary_supervisor');
-
+export function buildProgramHeadNavSections(_roles: string[]): SidebarSection[] {
   return [
     {
       title: { he: 'ניווט', en: 'Navigation' },
@@ -66,21 +63,6 @@ export function buildProgramHeadNavSections(roles: string[]): SidebarSection[] {
           },
           isActive: (pathname, sp) => pathname === DASHBOARD && sp.get('tab') === 'staff',
         },
-        ...(canCreateOwnProject
-          ? [
-              {
-                key: 'myProjects',
-                icon: '📁',
-                href: `${DASHBOARD}?tab=myProjects`,
-                label: { he: 'הפרויקטים שלי', en: 'My Projects' },
-                description: {
-                  he: 'פרויקטים שאתה מנחה באופן אישי, מכיוון שיש לך גם תפקיד מנחה.',
-                  en: 'Projects you personally supervise, since you also hold a supervisor role.',
-                },
-                isActive: (pathname: string, sp: URLSearchParams) => pathname === DASHBOARD && sp.get('tab') === 'myProjects',
-              },
-            ]
-          : []),
         {
           key: 'workflowTemplates',
           icon: '🧬',

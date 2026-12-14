@@ -18,50 +18,27 @@ import { ProjectStageChain } from '@/components/ProjectStageChain';
 import { EditProjectModal } from './EditProjectModal';
 import { underADayLeftLabel } from '@/lib/timeLeft';
 import { ImportedProjectPills } from '@/components/ImportedProjectFixes';
+import { StaffMilestoneFilesButton } from '@/components/StaffMilestoneFilesButton';
 
 interface InProgressTabProps {
   projects: InProgressProject[];
+  /** Unused since the "My Projects" filter was removed; kept so callers needn't change. */
   currentUserId?: string;
   onChanged?: () => void;
 }
 
-export function InProgressTab({ projects, currentUserId, onChanged }: InProgressTabProps) {
+export function InProgressTab({ projects, onChanged }: InProgressTabProps) {
   const { lang } = useLanguage();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [expandedStudents, setExpandedStudents] = useState<Record<string, boolean>>({});
-  const [scope, setScope] = useState<'all' | 'mine'>('all');
   const [editingProject, setEditingProject] = useState<InProgressProject | null>(null);
 
-  const visibleProjects = scope === 'mine' ? projects.filter((p) => p.supervisorId === currentUserId) : projects;
-
-  const scopeToggle = (
-    <div className="mb-3 flex gap-1 rounded-full bg-paper p-0.5" style={{ width: 'fit-content' }}>
-      {(['all', 'mine'] as const).map((s) => (
-        <button
-          key={s}
-          type="button"
-          onClick={() => setScope(s)}
-          className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-            scope === s ? 'bg-primary text-primary-ink' : 'text-muted'
-          }`}
-        >
-          {s === 'all' ? (lang === 'he' ? 'כל הפרויקטים' : 'All Projects') : lang === 'he' ? 'הפרויקטים שלי' : 'My Projects'}
-        </button>
-      ))}
-    </div>
-  );
+  // No "My Projects" filter here: a coordinator who also supervises sees
+  // their own projects in the supervisor portal (switch roles), not here.
+  const visibleProjects = projects;
 
   if (projects.length === 0) {
     return <p className="text-sm text-muted">📁 {lang === 'he' ? 'אין פרויקטים פעילים' : 'No projects in progress'}</p>;
-  }
-
-  if (visibleProjects.length === 0) {
-    return (
-      <div>
-        {scopeToggle}
-        <p className="text-sm text-muted">📁 {lang === 'he' ? 'אין פרויקטים משלך' : 'No projects of your own'}</p>
-      </div>
-    );
   }
 
   const isMilestoneDone = (status: string) => status === 'coordinator_approved' || status === 'completed';
@@ -130,7 +107,6 @@ export function InProgressTab({ projects, currentUserId, onChanged }: InProgress
 
   return (
     <div>
-      {scopeToggle}
       <div className="grid gap-3 sm:grid-cols-2">
       {visibleProjects.map((p) => {
         const facultyColor = getFacultyColor(p.facultyId);
@@ -272,6 +248,14 @@ export function InProgressTab({ projects, currentUserId, onChanged }: InProgress
                                           </div>
                                         )}
                                       </div>
+                                      {m.id && (
+                                        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line/60 pt-2">
+                                          {(m.fileCount ?? 0) > 0 && (
+                                            <span className="text-[11px] text-muted">📎 {lang === 'he' ? (m.fileCount === 1 ? 'קובץ אחד הוגש' : `${m.fileCount} קבצים הוגשו`) : `${m.fileCount} file${m.fileCount === 1 ? '' : 's'} submitted`}</span>
+                                          )}
+                                          <StaffMilestoneFilesButton milestoneId={m.id} onUploaded={onChanged} />
+                                        </div>
+                                      )}
                                     </div>
                                   );
                                 });

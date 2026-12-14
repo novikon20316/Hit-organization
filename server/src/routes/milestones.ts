@@ -19,6 +19,7 @@ import { getMilestoneStudentContacts } from '../controllers/studentContactsContr
 import { contactSeminarCoordinator, recordSeminarOutcome } from '../controllers/seminarController.js';
 import { setImportedMilestoneGrade } from '../controllers/importedGradeController.js';
 import { getMilestoneFileUrl } from '../controllers/milestoneFileController.js';
+import { uploadStaffMilestoneFiles } from '../controllers/staffMilestoneFilesController.js';
 const router = Router();
 
 // GET /api/milestones  — fetch milestones by query params
@@ -43,6 +44,10 @@ router.post('/:milestoneId/seminar-contact', verifyToken, contactSeminarCoordina
 router.post('/:milestoneId/seminar-outcome', verifyToken, recordSeminarOutcome)
 // Grade for a milestone finished before the student was imported (importedAsDone).
 router.post('/:milestoneId/imported-grade', verifyToken, setImportedMilestoneGrade)
+// Files the student already handed in earlier (e.g. before a roster import),
+// attached by the project's supervisor or a coordinator in scope — stored
+// like the student's own submission files (staffMilestoneFilesController.ts).
+router.post('/:milestoneId/staff-files', verifyToken, uploadMiddleware, handleUploadError, verifyFileSignatures, uploadStaffMilestoneFiles)
 // GET /api/milestones/:id/committee-review — submission + votes so far, for a committee member/chairman
 // GET /api/milestones/:id/student-contacts — teammates' details for the
 // student forms (phones are server-only, see services/privateContact.ts).

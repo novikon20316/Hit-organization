@@ -15,7 +15,9 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, ScrollView, ActivityIndicator, Pressable } from 'react-native';
+import { useRouter } from 'expo-router';
 import { apiClient } from '../src/api/apiClient';
+import DataTable, { Cell } from './ui/DataTable';
 import { useUsersLiveRefresh } from '../hooks/useUsersLiveRefresh';
 import { facultyLabel, type FacultyId } from './i18n';
 import { majorsForFaculty } from '../constants/permissions';
@@ -48,6 +50,10 @@ interface Props {
    *  faculty_admin, who also renders this section but doesn't get this
    *  feature per the current rollout. */
   canManageStudents?: boolean;
+  /** 'table' shows one row per student instead of cards, and each name
+   *  opens the shared student detail page (app/administrative_coordinator/
+   *  students/[studentId].tsx) — grad_school_head asked for both. */
+  layout?: 'cards' | 'table';
 }
 
 const s = adminPanelStyles;
@@ -58,7 +64,8 @@ function majorLabel(facultyId: string, major: string | null, lang: 'he' | 'en'):
   return match?.label[lang] ?? major;
 }
 
-export default function StudentsListSection({ lang, isRtl, canManageStudents = false }: Props) {
+export default function StudentsListSection({ lang, isRtl, canManageStudents = false, layout = 'cards' }: Props) {
+  const router = useRouter();
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -135,6 +142,56 @@ export default function StudentsListSection({ lang, isRtl, canManageStudents = f
         </View>
       )}
 
+      {layout === 'table' ? (
+        <View>
+          <DataTable<StudentRecord>
+            isRtl={isRtl}
+            rows={visible}
+            keyOf={(u) => u.id}
+            onRowPress={(u) => router.push(`/administrative_coordinator/students/${u.id}` as any)}
+            emptyText={lang === 'he' ? 'לא נמצאו סטודנטים' : 'No students found'}
+            columns={[
+              {
+                key: 'name', title: lang === 'he' ? 'שם הסטודנט' : 'Student name', width: 150,
+                render: (u) => (
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF', textDecorationLine: 'underline', textAlign: isRtl ? 'right' : 'left' }}>{u.displayName}</Text>
+                ),
+              },
+              { key: 'sid', title: lang === 'he' ? 'מס׳ סטודנט' : 'Student no.', width: 100, render: (u) => <Cell isRtl={isRtl} muted>{u.studentId || '—'}</Cell> },
+              { key: 'email', title: lang === 'he' ? 'אימייל' : 'Email', width: 190, render: (u) => <Cell isRtl={isRtl} muted>{u.email}</Cell> },
+              { key: 'major', title: lang === 'he' ? 'חוג' : 'Major', width: 130, render: (u) => <Cell isRtl={isRtl} muted>{majorLabel(u.facultyId, u.major, lang) ?? facultyLabel(u.facultyId as FacultyId, lang)}</Cell> },
+              { key: 'track', title: lang === 'he' ? 'מסלול' : 'Track', width: 80, render: (u) => <Cell isRtl={isRtl} muted>{getTrackAccent(u.track)?.label[lang] ?? '—'}</Cell> },
+              { key: 'year', title: lang === 'he' ? 'שנה' : 'Year', width: 55, render: (u) => <Cell isRtl={isRtl} muted>{u.yearOfStudy ?? '—'}</Cell> },
+              { key: 'active', title: lang === 'he' ? 'פרויקט פעיל' : 'Active project', width: 90, render: (u) => <Cell isRtl={isRtl} muted>{u.hasActiveProject ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No')}</Cell> },
+              ...(canManageStudents ? [{
+                key: 'delete', title: lang === 'he' ? 'פעולות' : 'Actions', width: 110,
+                render: (u: StudentRecord) => (
+                  <DeleteStudentButton
+                    lang={lang}
+                    studentId={u.id}
+                    studentName={u.displayName}
+                    onDeleted={() => fetchStudents({ silent: true })}
+                    textStyle={{ fontSize: 12, fontWeight: '600', color: '#EF4444' }}
+                  />
+                ),
+              }] : []),
+            ]}
+          />
+          {filtered.length > visibleCount && (
+            <Pressable
+              onPress={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              style={{ paddingVertical: 12, alignItems: 'center' }}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: '#2E86FF', fontWeight: '600', fontSize: 13 }}>
+                {lang === 'he'
+                  ? `טען עוד (${filtered.length - visibleCount} נוספים)`
+                  : `Load more (${filtered.length - visibleCount} more)`}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      ) : (
       <ScrollView>
         {visible.map((u) => (
           <View key={u.id} style={s.projectMilestoneCard}>
@@ -207,6 +264,7 @@ export default function StudentsListSection({ lang, isRtl, canManageStudents = f
           </Pressable>
         )}
       </ScrollView>
+      )}
     </View>
   );
 }

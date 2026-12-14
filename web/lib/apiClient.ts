@@ -3796,6 +3796,15 @@ export const apiClient = {
     return request<{ success: boolean }>(`/api/milestones/${milestoneId}/imported-grade`, { method: 'POST', body: { grade, comment } });
   },
 
+  /** POST /api/milestones/:id/staff-files — supervisor/coordinator attaches
+   *  files the student already handed in earlier; added to the milestone's
+   *  submitted files (staffMilestoneFilesController.ts). */
+  async uploadStaffMilestoneFiles(milestoneId: string, files: File[]) {
+    const formData = new FormData();
+    files.forEach((f) => formData.append('files', f));
+    return request<{ success: boolean; fileUrls: string[] }>(`/api/milestones/${encodeURIComponent(milestoneId)}/staff-files`, { method: 'POST', body: formData, raw: true });
+  },
+
   async submitCommitteeVote(milestoneId: string, vote: 'approve' | 'reject', comment: string) {
     return request<{ success: boolean }>(`/api/milestones/${milestoneId}/committee-vote`, { method: 'POST', body: { vote, comment } });
   },

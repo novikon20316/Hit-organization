@@ -3,6 +3,7 @@
 import type { DefenseMode, DefenseZoomMeeting } from '@/lib/defenseDisplay';
 import type { DatePickParticipant } from '@/lib/defenseDatePicks';
 export interface MemberMilestoneGrade {
+  id?: string;
   type: string;
   /** Snapshotted from the workflow template at enrollment — the only real
    *  name a custom milestone type has. See lib/milestoneLabel.ts's

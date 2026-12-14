@@ -23,8 +23,6 @@ import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { TrackChangeControl } from '@/components/TrackChangeControl';
 import ManagedStaffSection, { type ManagedStaffRecord } from '@/components/ManagedStaffSection';
 import { DELEGATE_MANAGEABLE_ROLES } from '@/firebase/roles';
-import { useActiveRole } from '@/contexts/ActiveRoleContext';
-import CreateOwnProjectButton from '@/components/CreateOwnProjectButton';
 import ChatbotFab from '@/components/ChatbotFab';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import {
@@ -84,7 +82,6 @@ interface DashboardData {
 
 export default function ProgramHeadDashboard() {
   const router              = useRouter();
-  const { roles }           = useActiveRole();
   const [lang, setLang]     = useState<Lang>('he');
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,19 +89,14 @@ export default function ProgramHeadDashboard() {
   // Lets a notification's "Go to dashboard" deep-link land on a specific tab
   // (?tab=...) instead of always opening on Students — same convention the
   // web dashboard already supports.
-  type ProgramHeadTab = 'students' | 'approvals' | 'supervisors' | 'staff' | 'myProjects';
-  const PROGRAM_HEAD_TABS: ProgramHeadTab[] = ['students', 'approvals', 'supervisors', 'staff', 'myProjects'];
+  // No "My Projects" tab — supervisor content stays in the supervisor
+  // portal; a program_head who also supervises switches roles to reach it.
+  type ProgramHeadTab = 'students' | 'approvals' | 'supervisors' | 'staff';
+  const PROGRAM_HEAD_TABS: ProgramHeadTab[] = ['students', 'approvals', 'supervisors', 'staff'];
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab]   = useState<ProgramHeadTab>(
     PROGRAM_HEAD_TABS.includes(tabParam as ProgramHeadTab) ? (tabParam as ProgramHeadTab) : 'students'
   );
-  // A program_head who's ALSO a supervisor/secondary_supervisor otherwise
-  // has no way to reach the supervisor dashboard's own "New Project" button
-  // — program_head always outranks supervisor, so that's never their
-  // landing screen (see firebase/roles.ts's highestRankedRole). This tab
-  // exists only for that overlap; a plain program_head never sees it.
-  const canCreateOwnProject = roles.includes('supervisor') || roles.includes('secondary_supervisor');
-  const [myProjects, setMyProjects] = useState<Array<{ id: string; titleHe: string; titleEn: string; degreeType: string; projectType: string; degreeTypes?: string[]; projectTypes?: string[]; enrolledStudentIds?: string[]; NumberOfStudents?: number }>>([]);
   // Own-faculty staff this role can now manage directly (see
   // server/src/config/permissionScopes.ts's DELEGATE_ADMIN_ROLES) — a
   // separate endpoint from the read-only dashboard data above, since
@@ -158,20 +150,10 @@ export default function ProgramHeadDashboard() {
     }
   }, []);
 
-  const fetchMyProjects = useCallback(async () => {
-    try {
-      const res = await apiClient.get('/api/supervisor/dashboard');
-      setMyProjects(res.data.myProjects ?? []);
-    } catch (e) {
-      // Non-fatal — the tab just shows an empty list if this fails.
-    }
-  }, []);
-
   useEffect(() => {
     fetchData(); fetchStaff();
-    if (canCreateOwnProject) fetchMyProjects();
-  }, [fetchData, fetchStaff, canCreateOwnProject, fetchMyProjects]);
-  const onRefresh = () => { setRefreshing(true); fetchData(); fetchStaff(); if (canCreateOwnProject) fetchMyProjects(); };
+  }, [fetchData, fetchStaff]);
+  const onRefresh = () => { setRefreshing(true); fetchData(); fetchStaff(); };
   useLiveRefresh(() => fetchData(true));
 
   // See server/src/controllers/coordinatorController.ts's
@@ -269,9 +251,6 @@ export default function ProgramHeadDashboard() {
     { key: 'approvals'  as const, he: 'ממתין לאישור',   en: 'Approvals',   badge: data?.pendingApprovals.length ?? 0 },
     { key: 'supervisors'as const, he: 'מנחים',          en: 'Supervisors', badge: 0 },
     { key: 'staff'       as const, he: 'סגל',            en: 'Staff',       badge: 0 },
-    ...(canCreateOwnProject
-      ? [{ key: 'myProjects' as const, he: 'הפרויקטים שלי', en: 'My Projects', badge: myProjects.length }]
-      : []),
   ];
 
   return (
@@ -553,36 +532,6 @@ export default function ProgramHeadDashboard() {
               lang={lang}
               isRtl={lang === 'he'}
             />
-          </>
-        )}
-
-        {/* ── MY PROJECTS TAB (only for a program_head who's also a supervisor) ── */}
-        {activeTab === 'myProjects' && (
-          <>
-            <CreateOwnProjectButton lang={lang} isRtl={lang === 'he'} onCreated={fetchMyProjects} />
-            {myProjects.length === 0 ? (
-              <EmptyState emoji="📭" text={lang === 'he' ? 'טרם פרסמת פרויקטים' : 'No projects posted yet'} />
-            ) : (
-              myProjects.map((p) => (
-                <View key={p.id} style={[s.card, { borderLeftColor: fc.primary }]}>
-                  <Text style={s.cardTitle}>
-                    {lang === 'he' ? p.titleHe : p.titleEn}
-                  </Text>
-                  <Text style={s.cardSub}>
-                    🎓 {(p.degreeTypes?.length ? p.degreeTypes : [p.degreeType])
-                      .map((d) => (d === 'bachelors' ? (lang === 'he' ? 'תואר ראשון' : "Bachelor's") : (lang === 'he' ? 'תואר שני' : "Master's")))
-                      .join('/')}
-                    {' · '}
-                    {(p.projectTypes?.length ? p.projectTypes : [p.projectType])
-                      .map((tp) => (tp === 'project' ? (lang === 'he' ? 'פרויקט' : 'Project') : (lang === 'he' ? 'תזה' : 'Thesis')))
-                      .join('/')}
-                  </Text>
-                  <Text style={s.cardSub}>
-                    👥 {lang === 'he' ? 'סטודנטים' : 'Students'}: {p.enrolledStudentIds?.length ?? 0}/{p.NumberOfStudents ?? 1}
-                  </Text>
-                </View>
-              ))
-            )}
           </>
         )}
 

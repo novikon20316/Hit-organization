@@ -55,7 +55,6 @@ import type { PrerequisiteSpec } from '@/components/Prerequisites';
 import FloatingActionMenu from '@/components/FloatingActionMenu';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { ArchivedProjectsSection } from '@/components/ArchivedProjectsSection';
-import CreateOwnProjectButton from '@/components/CreateOwnProjectButton';
 import { isCompletedStatus } from '@/components/MilestoneRoadmap';
 
 // Mirrors server/src/services/studentRoster.ts's importApprovedStudentsFromBuffer
@@ -1874,7 +1873,6 @@ export default function PanelScreen() {
 
         {activeTab === 'projects' && (
           <>
-            <CreateOwnProjectButton lang={lang} isRtl={isRtl} onCreated={fetchAllDashboardData} />
             {filteredProjects.length === 0 && (
               <Text style={styles.projectMeta}>
                 {lang === 'he' ? 'לא נמצאו פרויקטים' : 'No projects found'}

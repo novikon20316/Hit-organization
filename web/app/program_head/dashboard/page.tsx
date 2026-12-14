@@ -33,18 +33,15 @@ import {
   SUPERVISORS_TAB_FIELD_GUIDE, SUPERVISORS_TAB_GUIDE_KEY,
   STAFF_TAB_FIELD_GUIDE, STAFF_TAB_GUIDE_KEY,
 } from './fieldGuide';
-import { CreateOwnProjectButton } from '@/components/CreateOwnProjectButton';
-import { MyApplicationsWidget } from '@/components/MyApplicationsWidget';
-import { ProjectCard } from '@/app/supervisor/dashboard/ProjectCard';
-import { EditProjectModal } from '@/app/supervisor/dashboard/EditProjectModal';
-import { GradeMilestoneModal } from '@/app/supervisor/dashboard/GradeMilestoneModal';
 import type { AdminUserRecord } from '@/app/admin/panel/types';
-import type { MyProject, SupervisorPendingMilestone } from '@/app/supervisor/dashboard/types';
 
 const PROGRAM_HEAD_ROLES: AppRole[] = ['program_head', 'system_admin'];
 
-type ProgramHeadTab = 'students' | 'approvals' | 'supervisors' | 'staff' | 'myProjects';
-const PROGRAM_HEAD_TABS: ProgramHeadTab[] = ['students', 'approvals', 'supervisors', 'staff', 'myProjects'];
+// No "My Projects" tab: a program_head who's also a supervisor reaches their
+// own projects by switching to the Supervisor role — supervisor content
+// stays in the supervisor portal only.
+type ProgramHeadTab = 'students' | 'approvals' | 'supervisors' | 'staff';
+const PROGRAM_HEAD_TABS: ProgramHeadTab[] = ['students', 'approvals', 'supervisors', 'staff'];
 const isProgramHeadTab = (v: string | null): v is ProgramHeadTab => !!v && (PROGRAM_HEAD_TABS as string[]).includes(v);
 
 interface StudentRow {
@@ -85,27 +82,15 @@ interface SupervisorLoad {
 
 function ProgramHeadDashboardContent() {
   const { loading: guardLoading, isAllowed } = useRequireRole(PROGRAM_HEAD_ROLES);
-  const { firebaseUser, roles, activeRole } = useAuth();
+  const { firebaseUser, activeRole } = useAuth();
   const { lang, t } = useLanguage();
   const searchParams = useSearchParams();
 
-  // A program_head who's ALSO a supervisor/secondary_supervisor otherwise
-  // has no way to reach /supervisor/dashboard's own "New Project" button —
-  // program_head always outranks supervisor, so that's never their landing
-  // dashboard (see lib/roles.ts's resolveActiveRole). This tab exists only
-  // for that overlap; a plain program_head never sees it.
-  const canCreateOwnProject = roles.includes('supervisor') || roles.includes('secondary_supervisor');
-
   // The URL's `?tab=` is the single source of truth for which tab is open —
   // no separate mirrored state — so the sidebar's links actually switch
-  // tabs even when this page is already mounted. Guards against someone
-  // hand-editing the URL to `myProjects` when they're not eligible for it.
+  // tabs even when this page is already mounted.
   const paramTab = searchParams.get('tab');
-  const tab: ProgramHeadTab = isProgramHeadTab(paramTab) && (paramTab !== 'myProjects' || canCreateOwnProject) ? paramTab : 'students';
-  const [myProjects, setMyProjects] = useState<MyProject[]>([]);
-  const [pendingGrades, setPendingGrades] = useState<SupervisorPendingMilestone[]>([]);
-  const [editingProject, setEditingProject] = useState<MyProject | null>(null);
-  const [gradingTarget, setGradingTarget] = useState<SupervisorPendingMilestone | null>(null);
+  const tab: ProgramHeadTab = isProgramHeadTab(paramTab) ? paramTab : 'students';
   const [headName, setHeadName] = useState('');
   const [facultyId, setFacultyId] = useState('');
   const [students, setStudents] = useState<StudentRow[]>([]);
@@ -248,24 +233,11 @@ function ProgramHeadDashboardContent() {
     }
   }, []);
 
-  // Only relevant to the overlap this tab exists for (see
-  // canCreateOwnProject above) — a plain program_head skips this fetch.
-  const fetchMyProjects = useCallback(async () => {
-    try {
-      const data = await apiClient.getSupervisorDashboard();
-      setMyProjects(data.myProjects as unknown as MyProject[]);
-      setPendingGrades((data.pendingGrades ?? []) as unknown as SupervisorPendingMilestone[]);
-    } catch {
-      // Non-fatal — the tab just shows an empty list if this fails.
-    }
-  }, []);
-
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount; setState calls happen after the awaited network call resolves, not synchronously in this effect
     if (isAllowed) fetchDashboard();
     if (isAllowed) fetchStaff();
-    if (isAllowed && canCreateOwnProject) fetchMyProjects();
-  }, [isAllowed, fetchDashboard, fetchStaff, canCreateOwnProject, fetchMyProjects]);
+  }, [isAllowed, fetchDashboard, fetchStaff]);
   // A submission/approval that reaches this program head notifies them —
   // refresh the queues in place.
   useLiveRefresh(() => { if (isAllowed) fetchDashboard(); });
@@ -527,42 +499,7 @@ function ProgramHeadDashboardContent() {
           <FieldGuideOverlay guideKey={STAFF_TAB_GUIDE_KEY} steps={STAFF_TAB_FIELD_GUIDE} />
           <ManagedStaffTab staff={staff} onRefresh={fetchStaff} scope={{ selectableRoles: DELEGATE_MANAGEABLE_ROLES, lockedFacultyId: facultyId }} />
         </div>
-      ) : (
-        <div>
-          <div className="mb-4">
-            <CreateOwnProjectButton onCreated={fetchMyProjects} />
-          </div>
-          <div className="mb-4">
-            <MyApplicationsWidget />
-          </div>
-          <div className="grid gap-3">
-            {myProjects.map((p) => (
-              <ProjectCard
-                key={p.id}
-                project={p}
-                onEdit={setEditingProject}
-                onChanged={fetchMyProjects}
-                pendingGrades={pendingGrades}
-                onGrade={setGradingTarget}
-              />
-            ))}
-            {myProjects.length === 0 && (
-              <p className="text-sm text-program-head-on-surface-variant">{lang === 'he' ? 'טרם פרסמת פרויקטים' : 'No projects posted yet'}</p>
-            )}
-          </div>
-          {editingProject && (
-            <EditProjectModal project={editingProject} onClose={() => setEditingProject(null)} onSaved={fetchMyProjects} />
-          )}
-          {gradingTarget && (
-            <GradeMilestoneModal
-              key={gradingTarget.id}
-              milestone={gradingTarget}
-              onClose={() => setGradingTarget(null)}
-              onGraded={fetchMyProjects}
-            />
-          )}
-        </div>
-      )}
+      ) : null}
     </DashboardShell>
   );
 }

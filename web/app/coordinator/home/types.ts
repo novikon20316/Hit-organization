@@ -95,6 +95,9 @@ export interface Project {
 
 // ── In Progress tab ──────────────────────────────────────────────────────────
 export interface InProgressStudentMilestone {
+  id?: string;
+  /** How many submitted files the milestone holds. */
+  fileCount?: number;
   type: string;
   /** Snapshotted from the workflow template at enrollment — the only real
    *  name a custom milestone type has. See lib/milestoneLabel.ts's

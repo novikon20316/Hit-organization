@@ -112,6 +112,7 @@ export type AuditAction =
   // Staff entered/changed the grade of a milestone the student had finished
   // before being brought into the system (importedAsDone).
   | 'imported_milestone_grade_set'
+  | 'milestone_staff_files_uploaded'
   // Staff revoked a student's final report link(s) and sent a fresh one
   // (services/finalReport.ts's revokeAndReissueFinalReportLinks).
   | 'final_report_link_revoked'

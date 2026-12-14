@@ -28,6 +28,7 @@ import SeminarOutcomeEntry from './SeminarOutcomeEntry';
 import { ProjectRemindersPanel, type ReminderMilestoneOption } from './ProjectRemindersPanel';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import type { OpenMilestoneRequest } from '@/types';
+import StaffMilestoneFilesButton from './StaffMilestoneFilesButton';
 
 // Attachment URLs carry no separate filename field — derive a human-readable
 // one from the URL itself, same approach as app/student/milestones.tsx's own
@@ -726,6 +727,12 @@ export default function ProjectWorkflowSection({ lang, projectId, project, openR
                           </Pressable>
                         )}
                       </View>
+                    )}
+
+                    {/* Files the student already handed in earlier (e.g. before a
+                        roster import) — added to this milestone's submitted files. */}
+                    {m.id && (
+                      <StaffMilestoneFilesButton milestoneId={m.id} lang={lang} onUploaded={() => fetchDetail({ silent: true })} />
                     )}
 
                     {/* Staff record action (research_proposal/progress_report only). */}

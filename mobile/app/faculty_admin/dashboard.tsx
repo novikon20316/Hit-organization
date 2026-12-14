@@ -47,7 +47,6 @@ import {
   SIGNOFFS_TAB_FIELD_GUIDE, SIGNOFFS_TAB_GUIDE_KEY,
   STUDENTS_TAB_FIELD_GUIDE, STUDENTS_TAB_GUIDE_KEY,
 } from '@/constants/facultyAdminFieldGuide';
-import CreateOwnProjectButton from '@/components/CreateOwnProjectButton';
 import ChatbotFab from '@/components/ChatbotFab';
 import { TourTarget } from '@/components/onboarding/TourTarget';
 import { TabBadge } from '@/components/TabBadge';
@@ -439,8 +438,6 @@ export default function PanelScreen() {
       >
         <Text style={localStyles.tabLabel}>📁 {lang === 'he' ? 'פרויקט חדש' : 'New Project'}</Text>
       </Pressable>
-
-      <CreateOwnProjectButton lang={lang} isRtl={isRtl} onCreated={fetchAdminDashboard} />
 
       <ScrollView>
         {activeTab === 'staff' ? (

@@ -50,9 +50,6 @@ import { BulkImportModal } from '@/components/BulkImportModal';
 import { PendingSignoffsWidget } from '@/components/dashboard/PendingSignoffsWidget';
 import { CoordinatorStatisticsTab } from '@/components/dashboard/CoordinatorStatisticsTab';
 import { ArchivedProjectsTab } from '@/components/ArchivedProjectsTab';
-import { CreateOwnProjectButton } from '@/components/CreateOwnProjectButton';
-import { MyApplicationsWidget } from '@/components/MyApplicationsWidget';
-import { MyProjectsWidget } from '@/components/MyProjectsWidget';
 import { useNotifications } from '@/contexts/NotificationsContext';
 import { formatTaskDeadline, thesisExamTaskLabel } from '@/lib/thesisExamTasks';
 import type { CoordinatorDeadline, CoordinatorPendingMilestone, ExaminerRecommendation, ExaminerUser, InProgressProject, Project } from './types';
@@ -603,13 +600,6 @@ function CoordinatorHomeContent() {
       ) : tab === 'inProgress' ? (
         <div data-field-guide-id="projectList">
           <FieldGuideOverlay guideKey={IN_PROGRESS_TAB_GUIDE_KEY} steps={IN_PROGRESS_TAB_FIELD_GUIDE} />
-          <CreateOwnProjectButton onCreated={fetchAll} />
-          <div className="mt-3">
-            <MyApplicationsWidget />
-          </div>
-          <div className="mt-3">
-            <MyProjectsWidget />
-          </div>
           <div className="mt-3">
             <InProgressTab projects={inProgressProjects} currentUserId={firebaseUser?.uid} onChanged={fetchAll} />
           </div>

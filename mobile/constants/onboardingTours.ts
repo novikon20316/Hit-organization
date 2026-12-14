@@ -226,7 +226,7 @@ export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = 
   ],
 
   // mobile/app/program_head/program_head_dashboard.tsx — tabs: students,
-  // approvals, supervisors, staff, myProjects (conditional)
+  // approvals, supervisors, staff
   program_head: [
     {
       key: 'students',
@@ -258,14 +258,6 @@ export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = 
       body: {
         he: 'חשבונות הסגל בתוכנית שלך.',
         en: 'Staff accounts within your program.',
-      },
-    },
-    {
-      key: 'myProjects',
-      title: { he: 'הפרויקטים שלי', en: 'My Projects' },
-      body: {
-        he: 'פרויקטים שאתה מנחה באופן אישי, מכיוון שיש לך גם תפקיד מנחה.',
-        en: 'Projects you personally supervise, since you also hold a supervisor role.',
       },
     },
   ],

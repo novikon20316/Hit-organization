@@ -108,9 +108,16 @@ function formatDate(iso: string | null, lang: 'he' | 'en'): string {
 
 export default function StudentDetailPage() {
   const { loading: guardLoading, isAllowed } = useRequireRole(ADMIN_COORDINATOR_ROLES);
-  const { userData } = useAuth();
+  const { userData, activeRole } = useAuth();
   const { lang } = useLanguage();
   const params = useParams<{ studentId: string }>();
+  // Back goes to whichever portal's list opened this page.
+  const back =
+    activeRole === 'grad_school_head'
+      ? { href: '/grad_school_head/dashboard?tab=students', he: '← חזרה לרשימת הסטודנטים', en: '← Back to Students List' }
+      : activeRole === 'program_head'
+        ? { href: '/program_head/dashboard?tab=students', he: '← חזרה לרשימת הסטודנטים', en: '← Back to Students' }
+        : { href: '/administrative_coordinator/dashboard?tab=students', he: '← חזרה לדוח הסטודנטים', en: '← Back to Students Report' };
   const studentId = params.studentId;
   const role = userData?.role as AppRole | undefined;
   const canSetAverage = !!role && THESIS_AVERAGE_ROLES.includes(role);
@@ -257,8 +264,8 @@ export default function StudentDetailPage() {
       title={lang === 'he' ? 'פרטי סטודנט' : 'Student Detail'}
       subtitle={student?.name || ''}
     >
-      <Link href="/administrative_coordinator/dashboard?tab=students" className="text-sm font-medium text-administrative-coordinator-primary hover:underline">
-        {lang === 'he' ? '← חזרה לדוח הסטודנטים' : '← Back to Students Report'}
+      <Link href={back.href} className="text-sm font-medium text-administrative-coordinator-primary hover:underline">
+        {lang === 'he' ? back.he : back.en}
       </Link>
 
       {loadingData && <p className="mt-4 text-sm text-administrative-coordinator-on-surface-variant" role="status" aria-live="polite">{lang === 'he' ? 'טוען…' : 'Loading…'}</p>}

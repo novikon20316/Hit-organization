@@ -35,6 +35,7 @@ import { isThesisExamStep } from './types';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
 import { milestoneFileUrl } from '@/lib/openMilestoneFile';
+import { StaffMilestoneFilesButton } from '@/components/StaffMilestoneFilesButton';
 
 interface ProjectWorkflowSectionProps {
   project: MyProject;
@@ -1090,6 +1091,11 @@ export function ProjectWorkflowSection({ project, pendingGrades, onGrade, openRe
                             </div>
                           )}
 
+                          {/* Files the student already handed in earlier (e.g. before a
+                              roster import) — added to this milestone's submitted files. */}
+                          {m.id && (
+                            <StaffMilestoneFilesButton milestoneId={m.id} onUploaded={refreshDetailSilently} className="mt-1" />
+                          )}
 
                           {/* Staff record action (research_proposal/progress_report only). */}
                           {!m.importedAsDone && m.staffRecordMode === 'upload_or_form' && m.id && (

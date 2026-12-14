@@ -260,6 +260,8 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         const studentMilestones = projectMilestones
           .filter((m) => Array.isArray(m.studentIds) && m.studentIds.includes(sid))
           .map((m) => ({
+            // Lets staff act on this milestone (e.g. add earlier submitted files).
+            id: m.id,
             type: m.type,
             // Snapshotted from the workflow template at enrollment — the
             // only real name a custom milestone type has (see

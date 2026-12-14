@@ -24,7 +24,6 @@ import DataTable, { Cell } from '@/components/ui/DataTable';
 import StudentsListSection from '@/components/StudentsListSection';
 import { DELEGATE_MANAGEABLE_ROLES } from '@/firebase/roles';
 import { NewProjectModal } from '@/components/modals';
-import CreateOwnProjectButton from '@/components/CreateOwnProjectButton';
 import type { PrerequisiteSpec } from '@/components/Prerequisites';
 import type { AppUser } from '@/types';
 import ChatbotFab from '@/components/ChatbotFab';
@@ -72,6 +71,7 @@ interface FacultyProject {
   titleHe:            string;
   titleEn:            string;
   studentNames:       string[];
+  students?:          Array<{ id: string; name: string }>;
   supervisorId:       string;
   supervisorName:     string;
   status:             string;
@@ -532,19 +532,6 @@ export default function GradSchoolHeadDashboard() {
           moved into the TopBar's ☰ menu (extraMenuItems above) — same
           routes, no functionality dropped, just decluttered off the header. */}
 
-      {/* Self-service "create my own project" entry point for a
-          grad_school_head who also holds supervisor/secondary_supervisor
-          among their full roles — separate from the admin "Post New
-          Project" menu item above (which creates a project on behalf of
-          another supervisor). Renders nothing if the signed-in user
-          doesn't qualify. */}
-      {/* Progress tiles and the create button aren't about people: hidden on
-          the staff and students tabs (staff feedback). */}
-      {!showsPeople && (
-      <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
-        <CreateOwnProjectButton lang={lang} isRtl={lang === 'he'} onCreated={fetchData} />
-      </View>
-      )}
 
       {/* Stats strip */}
       {!showsPeople && (
@@ -798,6 +785,7 @@ export default function GradSchoolHeadDashboard() {
             onChangeCategory={category => setFacultyDrill({ facultyId: facultyDrill.facultyId, category })}
             onBack={() => setFacultyDrill(null)}
             onOpenProject={projectId => router.push({ pathname: '/records/[projectId]', params: { projectId, lang } } as any)}
+            onOpenStudent={studentId => router.push(`/administrative_coordinator/students/${studentId}` as any)}
           />
         )}
         {activeTab === 'overview' && !facultyDrill && (
@@ -968,7 +956,7 @@ export default function GradSchoolHeadDashboard() {
         {activeTab === 'students' && (
           <>
             <FieldGuideOverlay guideKey={STUDENTS_TAB_GUIDE_KEY} steps={STUDENTS_TAB_FIELD_GUIDE} />
-            <StudentsListSection lang={lang} isRtl={lang === 'he'} canManageStudents />
+            <StudentsListSection lang={lang} isRtl={lang === 'he'} canManageStudents layout="table" />
           </>
         )}
 
@@ -1021,7 +1009,7 @@ export default function GradSchoolHeadDashboard() {
 // The list a per-faculty Overview box drills into: that faculty's master's
 // projects narrowed to the tapped category, with chips to switch category
 // in place. Each row opens the shared read-only project record screen.
-function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChangeCategory, onBack, onOpenProject }: {
+function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChangeCategory, onBack, onOpenProject, onOpenStudent }: {
   facultyId: string;
   category: FacultyCategory;
   summary: ProcessSummary | undefined;
@@ -1030,14 +1018,14 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChan
   onChangeCategory: (c: FacultyCategory) => void;
   onBack: () => void;
   onOpenProject: (projectId: string) => void;
+  onOpenStudent: (studentId: string) => void;
 }) {
   const inFaculty = projects.filter(p => p.facultyId === facultyId);
   const countFor = (c: FacultyCategory) => (c === 'all' ? inFaculty.length : inFaculty.filter(p => p[c]).length);
   const rows = category === 'all' ? inFaculty : inFaculty.filter(p => p[category]);
-  const titleOf = (p: FacultyProject) => (lang === 'he' ? p.titleHe : p.titleEn);
-  // Stuck/overdue read best longest-waiting first; the rest by title.
+  // Stuck/overdue read best longest-waiting first; the rest by student name.
   const sorted = [...rows].sort((a, b) =>
-    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : titleOf(a).localeCompare(titleOf(b)),
+    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : (a.studentNames[0] ?? '').localeCompare(b.studentNames[0] ?? ''),
   );
   const facultyLabel = summary ? (lang === 'he' ? summary.facultyNameHe : summary.facultyNameEn) : facultyId;
   const isRtl = lang === 'he';
@@ -1075,10 +1063,22 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChan
           keyOf={p => p.id}
           onRowPress={p => onOpenProject(p.id)}
           columns={[
-            { key: 'title', title: lang === 'he' ? 'שם הנושא' : 'Topic', width: 180, render: p => <Cell isRtl={isRtl} bold>{titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}</Cell> },
+            // Student name in place of the old Topic column — each name opens
+            // that student's detail page; the rest of the row opens the project.
+            {
+              key: 'student', title: lang === 'he' ? 'שם הסטודנט' : 'Student name', width: 160,
+              render: p => (p.students ?? []).length > 0 ? (
+                <View>
+                  {p.students!.map(st => (
+                    <Pressable key={st.id} onPress={() => onOpenStudent(st.id)} accessibilityRole="link" hitSlop={4}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF', textDecorationLine: 'underline', textAlign: isRtl ? 'right' : 'left' }}>{st.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : <Cell isRtl={isRtl} bold>{p.studentNames.join(', ') || (lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students')}</Cell>,
+            },
             // Server trackTypeOf: 'thesis' | 'masters_project'.
             { key: 'track', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 100, render: p => <Cell isRtl={isRtl} muted>{p.trackType === 'thesis' ? 'Thesis' : 'Final project'}</Cell> },
-            { key: 'students', title: lang === 'he' ? 'סטודנטים' : 'Students', width: 140, render: p => <Cell isRtl={isRtl}>{p.studentNames.join(', ') || '—'}</Cell> },
             { key: 'supervisor', title: lang === 'he' ? 'מנחה' : 'Supervisor', width: 120, render: p => <Cell isRtl={isRtl} muted>{p.supervisorName || '—'}</Cell> },
             { key: 'stage', title: lang === 'he' ? 'שלב נוכחי' : 'Current stage', width: 130, render: p => <Cell isRtl={isRtl} muted>{(lang === 'he' ? p.currentMilestoneHe : p.currentMilestone) || '—'}</Cell> },
             { key: 'days', title: lang === 'he' ? 'ימים בשלב' : 'Days', width: 70, render: p => <Cell isRtl={isRtl}>{p.daysInStage}</Cell> },

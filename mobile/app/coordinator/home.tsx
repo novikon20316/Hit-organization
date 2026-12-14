@@ -27,6 +27,7 @@ import { DatePicksSummary } from '@/components/DatePicksSummary';
 import FloatingActionMenu from '@/components/FloatingActionMenu';
 import ChatbotFab from '@/components/ChatbotFab';
 import DefenseBuildingPicker from '@/components/DefenseBuildingPicker';
+import StaffMilestoneFilesButton from '@/components/StaffMilestoneFilesButton';
 import { milestoneDisplayName } from '@/utils/milestoneLabel';
 import { formatTaskDeadline, thesisExamTaskLabel } from '@/utils/thesisExamTasks';
 import { BulkDueDateModal } from '@/components/modals';
@@ -37,7 +38,6 @@ import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { ArchivedProjectsSection } from '@/components/ArchivedProjectsSection';
 import { useNotifications } from '@/src/context/NotificationsContext';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
-import CreateOwnProjectButton from '@/components/CreateOwnProjectButton';
 import { TourTarget } from '@/components/onboarding/TourTarget';
 import { ap } from '@/constants/theme';
 import { InfoTooltip } from '@/components/InfoTooltip';
@@ -339,7 +339,6 @@ export default function CoordinatorHome() {
     projectsRef.current = projects;
   }, [projects]);
   const [inProgressProjects, setInProgressProjects] = useState<InProgressProject[]>([]);
-  const [inProgressScope, setInProgressScope] = useState<'all' | 'mine'>('all');
   const [defenseSetups,    setDefenseSetups]    = useState<PendingMilestone[]>([]);
   const [allExaminers,     setAllExaminers]     = useState<ExaminerUser[]>([]);
 
@@ -2134,7 +2133,6 @@ export default function CoordinatorHome() {
         {activeTab === 'inProgress' && (
           <>
             <FieldGuideOverlay guideKey={IN_PROGRESS_TAB_GUIDE_KEY} steps={IN_PROGRESS_TAB_FIELD_GUIDE} />
-            <CreateOwnProjectButton lang={lang} isRtl={isRtl} onCreated={() => fetchCoordinatorDashboard()} />
             {inProgressProjects.length === 0 ? (
               <View style={styles.empty}>
                 <Text style={styles.emptyEmoji}>📁</Text>
@@ -2144,25 +2142,8 @@ export default function CoordinatorHome() {
               </View>
             ) : (
               <>
-                <View style={styles.sortRow}>
-                  {([
-                    { key: 'all' as const, heLabel: 'כל הפרויקטים', enLabel: 'All Projects' },
-                    { key: 'mine' as const, heLabel: 'הפרויקטים שלי', enLabel: 'My Projects' },
-                  ]).map((opt) => (
-                    <Pressable
-                      key={opt.key}
-                      style={[styles.sortChip, inProgressScope === opt.key && styles.sortChipActive]}
-                      onPress={() => setInProgressScope(opt.key)}
-                      accessibilityRole="button"
-                    >
-                      <Text style={[styles.sortChipText, inProgressScope === opt.key && styles.sortChipTextActive]}>
-                        {lang === 'he' ? opt.heLabel : opt.enLabel}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                {/* No "My Projects" filter: own supervised projects live in the supervisor portal. */}
                 {inProgressProjects
-                  .filter((p) => inProgressScope === 'all' || p.supervisorId === coordinatorId)
                   .map((p) => (
         <View
           key={p.id}
@@ -2285,22 +2266,32 @@ export default function CoordinatorHome() {
                             return (
                               <View
                                 key={mIdx}
-                                style={[{
-                                  flexDirection: isRtl ? 'row-reverse' : 'row',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'center',
+                                style={{
                                   paddingVertical: 6,
                                   borderBottomWidth: mIdx < milestones.length - 1 ? 1 : 0,
                                   borderBottomColor: ap.surfaceContainer,
-                                }]}
+                                }}
                               >
-                                <Text style={[{ fontSize: 13, fontWeight: '500', color: ap.onSurface }, !isRtl && styles.textRight]}>
-                                  {milestoneDisplayName(m, lang, MILESTONE_LABEL)}
-                                </Text>
-                                
-                                <Text style={[{ fontSize: 13, fontWeight: '700', color: statusColor }, isRtl && styles.textRight]}>
-                                  {displayStatus}
-                                </Text>
+                                <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <Text style={[{ fontSize: 13, fontWeight: '500', color: ap.onSurface }, !isRtl && styles.textRight]}>
+                                    {milestoneDisplayName(m, lang, MILESTONE_LABEL)}
+                                  </Text>
+
+                                  <Text style={[{ fontSize: 13, fontWeight: '700', color: statusColor }, isRtl && styles.textRight]}>
+                                    {displayStatus}
+                                  </Text>
+                                </View>
+                                {/* Files the student already handed in earlier (e.g. before a roster import). */}
+                                {m.id && (
+                                  <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    {(m.fileCount ?? 0) > 0 && (
+                                      <Text style={{ marginTop: 6, fontSize: 11, color: ap.onSurfaceVariant }}>
+                                        📎 {lang === 'he' ? (m.fileCount === 1 ? 'קובץ אחד הוגש' : `${m.fileCount} קבצים הוגשו`) : `${m.fileCount} file${m.fileCount === 1 ? '' : 's'} submitted`}
+                                      </Text>
+                                    )}
+                                    <StaffMilestoneFilesButton milestoneId={m.id} lang={lang} isRtl={isRtl} onUploaded={() => fetchCoordinatorDashboard()} />
+                                  </View>
+                                )}
                               </View>
                             );
                           })
