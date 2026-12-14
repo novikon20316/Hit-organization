@@ -326,6 +326,9 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
         // (e.g. courses still needed) alongside the sign button.
         routing: data.routing ?? null,
         currentStageIndex: data.currentStageIndex ?? 0,
+        // Approved by signing a form (services/proposalApprovalForm.ts) —
+        // the dashboards open the form instead of the grade/approve modal.
+        signedForm: data.signedForm ?? null,
         // Independent parallel signoffs gating this milestone's grade — see
         // workflowTemplates.ts's preGradeSignoffs doc comment.
         preGradeSignoffs: data.preGradeSignoffs ?? null,
@@ -526,6 +529,9 @@ export const getSupervisorProjectDetail = async (req: AuthenticatedRequest, res:
             perStudentEvaluation: !!m?.finalGradeComponents?.perStudent,
             // Thesis examiner opinion form (see services/examinerOpinion.ts).
             hasExaminerOpinionForm: !!m?.examinerOpinionForm,
+            // Approved by signing a form (services/proposalApprovalForm.ts)
+            // — the card links to the form instead of a grade/approve button.
+            signedForm: m?.signedForm ?? null,
             opinionOutcome: m?.opinionOutcome?.result ?? null,
             autoCalculatedFinalGradeByStudent: m?.autoCalculatedFinalGradeByStudent ?? null,
             // The supervisor's own last-submitted score — distinct from

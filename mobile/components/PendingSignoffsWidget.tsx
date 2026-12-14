@@ -52,6 +52,9 @@ interface PendingSignoffItem {
   formKind?: 'evaluation' | 'opinion';
   formRoleLabelHe?: string;
   formRoleLabelEn?: string;
+  /** A chain_stage approved by signing a form (proposalApprovalForm.ts) —
+   *  opens the form screen instead of approving here. */
+  signedForm?: string;
 }
 
 const TYPE_LABEL: Record<SignoffType, { he: string; en: string }> = {
@@ -188,7 +191,7 @@ export function PendingSignoffsWidget({ lang, showEmptyState = false, onlyTypes 
             </Text>
           )}
 
-          {item.type === 'chain_stage' && item.stageRole === 'supervisor' && (
+          {item.type === 'chain_stage' && item.stageRole === 'supervisor' && !item.signedForm && (
             <Pressable
               onPress={() => setConfirmedReadIds((v) => ({ ...v, [item.id]: !v[item.id] }))}
               style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 10 }}
@@ -245,7 +248,17 @@ export function PendingSignoffsWidget({ lang, showEmptyState = false, onlyTypes 
               )}
             </View>
           ))}
-          {item.type === 'form_signature' || item.type === 'form_final_approval' ? (
+          {item.type === 'chain_stage' && item.signedForm ? (
+            <Pressable
+              style={{ backgroundColor: '#D1FAE5', borderRadius: 8, padding: 10, alignItems: 'center', marginTop: 10 }}
+              onPress={() => router.push(`/proposal-approval-form?milestoneId=${encodeURIComponent(item.id)}&lang=${lang}` as any)}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: '#065F46', fontWeight: '700', fontSize: 13 }}>
+                📄 {lang === 'he' ? 'פתח/י את טופס האישור וחתום/י' : 'Open the approval form and sign'}
+              </Text>
+            </Pressable>
+          ) : item.type === 'form_signature' || item.type === 'form_final_approval' ? (
             <Pressable
               style={{ backgroundColor: '#D1FAE5', borderRadius: 8, padding: 10, alignItems: 'center', marginTop: 10 }}
               onPress={() => (item.type === 'form_signature'

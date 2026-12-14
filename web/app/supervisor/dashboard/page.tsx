@@ -106,6 +106,14 @@ function SupervisorDashboardContent() {
   const [loadError, setLoadError] = useState('');
 
   const [gradingTarget, setGradingTarget] = useState<SupervisorPendingMilestone | null>(null);
+  // A milestone approved by signing a form is signed on its own page.
+  const openGrading = (m: SupervisorPendingMilestone) => {
+    if (m.signedForm) {
+      window.location.href = `/proposal-approval-form?milestoneId=${encodeURIComponent(m.id)}`;
+      return;
+    }
+    setGradingTarget(m);
+  };
   const [inboxOpen, setInboxOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [openMilestoneRequest, setOpenMilestoneRequest] = useState<OpenMilestoneRequest | null>(null);
@@ -445,7 +453,7 @@ function SupervisorDashboardContent() {
                     onEdit={setEditingProject}
                     onChanged={fetchDashboard}
                     pendingGrades={pendingGrades}
-                    onGrade={setGradingTarget}
+                    onGrade={openGrading}
                     onRecommendExaminers={(project) => setRecommendExaminersTarget(project)}
                     openRequest={openMilestoneRequest?.projectId === p.id ? openMilestoneRequest : null}
                   />
@@ -484,7 +492,7 @@ function SupervisorDashboardContent() {
       {compareOpen && <CompareApplicantsModal applications={applications} onClose={() => setCompareOpen(false)} />}
 
       {inboxOpen && (
-        <GradingInboxModal pendingGrades={pendingGrades} onGrade={setGradingTarget} onClose={() => setInboxOpen(false)} />
+        <GradingInboxModal pendingGrades={pendingGrades} onGrade={openGrading} onClose={() => setInboxOpen(false)} />
       )}
 
       {gradingTarget && (

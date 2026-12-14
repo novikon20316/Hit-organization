@@ -379,6 +379,59 @@ interface SupervisorDashboardResponse {
 let supervisorDashboardInFlight: Promise<SupervisorDashboardResponse> | null = null;
 
 // ── Electrical M.Sc. thesis closing form ("טופס מעקב בסיום תזה") ──────────
+// Research proposal approval form (server: services/proposalApprovalForm.ts).
+export type ProposalApprovalSectionRole = 'supervisor' | 'program_head' | 'grad_school_head';
+export interface ProposalApprovalAutoFill {
+  studentFirstName: string;
+  studentLastName: string;
+  studentIdNumber: string;
+  academicUnitHe: string;
+  titleHe: string;
+  titleEn: string;
+  workType: 'thesis';
+  supervisorName: string;
+  coSupervisorName: string | null;
+}
+export interface ProposalApprovalSupervisorAnswers {
+  rank: string;
+  affiliation: string;
+  coSupervisorRank: string;
+  coSupervisorAffiliation: string;
+  agreed: boolean;
+}
+export interface ProposalApprovalProgramHeadAnswers { revisedPerReviewers: boolean }
+export interface ProposalApprovalGradSchoolHeadAnswers { comments: string }
+export interface ProposalApprovalSignature {
+  signerName: string;
+  role: string;
+  positionHe: string;
+  positionEn: string;
+  facultyId: string;
+  facultyNameHe: string;
+  facultyNameEn: string;
+  signedAt: string;
+  code: string;
+}
+export interface ProposalApprovalFormView {
+  milestoneId: string;
+  projectId: string | null;
+  milestoneName: { he: string; en: string };
+  status: string;
+  approved: boolean;
+  /** Whose section is awaiting a signature now (null: nobody's yet / done). */
+  currentRole: ProposalApprovalSectionRole | null;
+  canSign: boolean;
+  autoFill: ProposalApprovalAutoFill;
+  sections: {
+    supervisor?: { answers: ProposalApprovalSupervisorAnswers; signature: ProposalApprovalSignature };
+    program_head?: { answers: ProposalApprovalProgramHeadAnswers; signature: ProposalApprovalSignature };
+    grad_school_head?: { answers: ProposalApprovalGradSchoolHeadAnswers; signature: ProposalApprovalSignature };
+  };
+  validity: Partial<Record<ProposalApprovalSectionRole, boolean>>;
+  lastReturn: { byRole: ProposalApprovalSectionRole; byName: string; reason: string; at: string } | null;
+  finalApprovalDate: string | null;
+}
+
 export type ThesisClosingPublicationOutcome = 'published' | 'accepted' | 'under_review' | 'other_output' | 'none';
 export interface ThesisClosingAutoFill {
   studentNames: string[];
@@ -3708,6 +3761,17 @@ export const apiClient = {
 
   // ── CS M.Sc. thesis exam (server's services/thesisExam.ts) ──────────────
   // Electrical M.Sc. thesis closing form (server: services/thesisClosingForm.ts).
+  async getProposalApprovalForm(milestoneId: string) {
+    return request<ProposalApprovalFormView>(`/api/proposal-approval-forms/${encodeURIComponent(milestoneId)}`, { method: 'GET' });
+  },
+  /** Signing IS the chain approval of the current stage — see
+   *  coordinatorController.ts's approveChainMilestone signedFormSection. */
+  async signProposalApprovalForm(
+    milestoneId: string,
+    section: Partial<ProposalApprovalSupervisorAnswers> | ProposalApprovalProgramHeadAnswers | ProposalApprovalGradSchoolHeadAnswers,
+  ) {
+    return request<{ success: boolean; message: string }>(`/api/coordinator/${milestoneId}/approve`, { method: 'POST', body: { signedFormSection: section } });
+  },
   async getThesisClosingForm(projectId: string) {
     return request<ThesisClosingFormView>(`/api/thesis-closing-forms/${encodeURIComponent(projectId)}`, { method: 'GET' });
   },

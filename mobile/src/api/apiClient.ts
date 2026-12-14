@@ -84,6 +84,48 @@ export function getApiBaseUrl(): string {
 }
 
 
+// Research proposal approval form (server: services/proposalApprovalForm.ts).
+export type ProposalApprovalSectionRole = 'supervisor' | 'program_head' | 'grad_school_head';
+export interface ProposalApprovalSignature {
+  signerName: string;
+  role: string;
+  positionHe: string;
+  positionEn: string;
+  facultyId: string;
+  facultyNameHe: string;
+  facultyNameEn: string;
+  signedAt: string;
+  code: string;
+}
+export interface ProposalApprovalFormView {
+  milestoneId: string;
+  projectId: string | null;
+  milestoneName: { he: string; en: string };
+  status: string;
+  approved: boolean;
+  currentRole: ProposalApprovalSectionRole | null;
+  canSign: boolean;
+  autoFill: {
+    studentFirstName: string;
+    studentLastName: string;
+    studentIdNumber: string;
+    academicUnitHe: string;
+    titleHe: string;
+    titleEn: string;
+    workType: 'thesis';
+    supervisorName: string;
+    coSupervisorName: string | null;
+  };
+  sections: {
+    supervisor?: { answers: { rank: string; affiliation: string; coSupervisorRank: string; coSupervisorAffiliation: string; agreed: boolean }; signature: ProposalApprovalSignature };
+    program_head?: { answers: { revisedPerReviewers: boolean }; signature: ProposalApprovalSignature };
+    grad_school_head?: { answers: { comments: string }; signature: ProposalApprovalSignature };
+  };
+  validity: Partial<Record<ProposalApprovalSectionRole, boolean>>;
+  lastReturn: { byRole: ProposalApprovalSectionRole; byName: string; reason: string; at: string } | null;
+  finalApprovalDate: string | null;
+}
+
 export type ThesisClosingPublicationOutcome = 'published' | 'accepted' | 'under_review' | 'other_output' | 'none';
 export interface ThesisClosingAnswers {
   workSteps: string[];
@@ -757,6 +799,22 @@ class ApiClient {
   // someone other than the student; that person is responsible for passing
   // the outcome on, tracked here until they mark it done ──────────────────
   // Electrical M.Sc. thesis closing form (server: services/thesisClosingForm.ts).
+  async getProposalApprovalForm(milestoneId: string) {
+    const response = await this.api.get(`/api/proposal-approval-forms/${encodeURIComponent(milestoneId)}`);
+    return response.data as ProposalApprovalFormView;
+  }
+
+  /** Signing IS the chain approval of the current stage. */
+  async signProposalApprovalForm(milestoneId: string, section: Record<string, unknown>) {
+    const response = await this.api.post(`/api/coordinator/${milestoneId}/approve`, { signedFormSection: section });
+    return response.data as { success: boolean; message: string };
+  }
+
+  async returnProposalApprovalForm(milestoneId: string, reason: string) {
+    const response = await this.api.post(`/api/coordinator/${milestoneId}/reject`, { reason });
+    return response.data as { success: boolean; message: string };
+  }
+
   async getThesisClosingForm(projectId: string) {
     const response = await this.api.get(`/api/thesis-closing-forms/${encodeURIComponent(projectId)}`);
     return response.data as ThesisClosingFormView;

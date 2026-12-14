@@ -506,6 +506,8 @@ export function validateMilestones(input: any, why?: MilestoneProblem): Workflow
     if (m.thesisExamFlow === true && spec.requiresExaminers) spec.thesisExamFlow = true;
     // Script-authored too (defenseScheduling.ts's coordinator-picks mode).
     if (m.coordinatorPicksDefenseDate === true && spec.type === 'defense') spec.coordinatorPicksDefenseDate = true;
+    // Script-authored too (addElectricalProposalApprovalMilestone.ts).
+    if (m.signedForm === 'ee_proposal_approval') spec.signedForm = 'ee_proposal_approval';
     // Script-authored too (addElectricalMscThesisForms.ts) — the blank form a
     // student downloads, fills and submits. Only kept on a milestone that
     // asks for a file, since the check reads the uploaded files.

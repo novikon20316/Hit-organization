@@ -22,7 +22,7 @@ import { facultyName } from './studentProgress.js';
 export interface EvaluationSignature {
   signerUid: string;
   signerName: string;
-  role: 'supervisor' | 'examiner' | 'coordinator' | 'grad_school_head';
+  role: 'supervisor' | 'examiner' | 'coordinator' | 'grad_school_head' | 'program_head';
   positionHe: string;
   positionEn: string;
   facultyId: string;
@@ -132,7 +132,7 @@ export async function signEvaluation(params: {
   milestoneId: string;
   signerUid: string;
   signerName: string;
-  role: 'supervisor' | 'examiner' | 'coordinator' | 'grad_school_head';
+  role: 'supervisor' | 'examiner' | 'coordinator' | 'grad_school_head' | 'program_head';
   positionHe: string;
   positionEn: string;
   facultyId: string;

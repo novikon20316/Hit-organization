@@ -98,6 +98,9 @@ export interface StudentMilestoneRow {
   perStudentEvaluation?: boolean;
   /** Thesis examiner opinion form — see components/ExaminerOpinionForm.tsx. */
   hasExaminerOpinionForm?: boolean;
+  /** Approved by signing a form (e.g. 'ee_proposal_approval') — the card
+   *  links to /proposal-approval-form instead of grading/approving here. */
+  signedForm?: string | null;
   /** CS thesis exam milestone — in its exam_* steps the work happens on
    *  /thesis-exam, not in this card. */
   thesisExamFlow?: boolean;
@@ -966,7 +969,21 @@ export function ProjectWorkflowSection({ project, pendingGrades, onGrade, openRe
                               three-rubric defense workflow below handles its own,
                               and research_proposal is handled by the sign-off
                               block above. */}
-                          {!m.importedAsDone && !m.hasFinalGradeComponents && m.type !== 'research_proposal' && m.id && (() => {
+                          {/* Signed-form milestone (research proposal approval form):
+                              the supervisor signs on the form itself, which also
+                              shows who else has signed. */}
+                          {!m.importedAsDone && m.signedForm && m.id && m.status !== 'pending' && (
+                            <a
+                              href={`/proposal-approval-form?milestoneId=${encodeURIComponent(m.id)}`}
+                              className="mt-1 inline-block text-xs font-medium text-[#00236f] hover:underline"
+                            >
+                              📝 {(m.status === 'submitted' || m.status === 'supervisor_graded') && m.routing?.[m.currentStageIndex ?? 0]?.role === 'supervisor'
+                                ? (lang === 'he' ? 'מילוי וחתימה על טופס האישור' : 'Fill in and sign the approval form')
+                                : (lang === 'he' ? 'צפייה בטופס האישור' : 'View the approval form')}
+                            </a>
+                          )}
+
+                          {!m.importedAsDone && !m.signedForm && !m.hasFinalGradeComponents && m.type !== 'research_proposal' && m.id && (() => {
                             const pending = pendingGrades.find((pg) => pg.id === m.id);
                             if (m.finalGrade != null) {
                               return (

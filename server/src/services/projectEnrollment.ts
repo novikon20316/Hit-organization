@@ -413,6 +413,7 @@ export async function enrollStudentInProject(
         stageScores: {},
         stageEnteredAt: admin.firestore.FieldValue.serverTimestamp(),
         ...(t.seminarScheduling ? { seminarScheduling: true } : {}),
+        ...(t.signedForm ? { signedForm: t.signedForm } : {}),
         // See thesisExam.ts — opened when the previous milestone is approved.
         ...(t.thesisExamFlow ? { thesisExamFlow: true } : {}),
         // See defenseScheduling.ts — examiners + supervisor pick 3 dates each,

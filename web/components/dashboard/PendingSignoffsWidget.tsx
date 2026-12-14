@@ -55,6 +55,9 @@ interface PendingSignoffItem {
   formKind?: 'evaluation' | 'opinion';
   formRoleLabelHe?: string;
   formRoleLabelEn?: string;
+  /** A chain_stage approved by signing a form (proposalApprovalForm.ts) —
+   *  opens the form instead of approving here. */
+  signedForm?: string;
 }
 
 const TYPE_LABEL: Record<SignoffType, { he: string; en: string }> = {
@@ -209,7 +212,7 @@ export function PendingSignoffsWidget({ showEmptyState = false, onlyTypes }: Pen
               <p className="mt-0.5 text-xs text-muted">{lang === 'he' ? `נדרשת חתימתך כ${item.formRoleLabelHe ?? ''}` : `Your signature is needed as ${item.formRoleLabelEn ?? ''}`}</p>
             )}
 
-            {item.type === 'chain_stage' && item.stageRole === 'supervisor' && (
+            {item.type === 'chain_stage' && item.stageRole === 'supervisor' && !item.signedForm && (
               <label className="mt-2 flex items-start gap-1.5 text-[11px] text-ink">
                 <input
                   type="checkbox"
@@ -268,7 +271,14 @@ export function PendingSignoffsWidget({ showEmptyState = false, onlyTypes }: Pen
                 ))}
               </div>
             )}
-            {item.type === 'form_signature' ? (
+            {item.type === 'chain_stage' && item.signedForm ? (
+              <a
+                href={`/proposal-approval-form?milestoneId=${encodeURIComponent(item.id)}`}
+                className="mt-3 block w-full rounded-lg bg-success px-3 py-2 text-center text-xs font-semibold text-white hover:opacity-90"
+              >
+                📄 {lang === 'he' ? 'פתח/י את טופס האישור וחתום/י' : 'Open the approval form and sign'}
+              </a>
+            ) : item.type === 'form_signature' ? (
               <button
                 type="button"
                 onClick={() => setOpenForm({ id: item.id, kind: item.formKind ?? 'evaluation' })}

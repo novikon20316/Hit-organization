@@ -35,6 +35,7 @@ import { targetScreenFor } from '../services/notificationTargets.js';
 import { L } from '../utils/localize.js';
 import { isCsPilotMajor } from '../config/csPilot.js';
 import { onSeminarChainComplete, seminarHandoffFields } from '../services/seminarScheduling.js';
+import { formRef as proposalFormRef, isProposalApprovalMilestone, isSectionRole, prepareSignedSection, recordReturnToSupervisor } from '../services/proposalApprovalForm.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -933,6 +934,10 @@ async function approveChainMilestone(
   // approve/reject stage of theirs on a research_proposal milestone is
   // accepted. Meaningless (ignored) for every other role/milestone type.
   confirmedProposalRead?: boolean,
+  // The signer's section of a milestone's signed form (see
+  // proposalApprovalForm.ts) — required, and only read, when the milestone
+  // has signedForm set.
+  signedFormSection?: unknown,
 ): Promise<Response> {
   const routing: ChainStage[] = milestone.routing;
   const currentStageIndex: number = milestone.currentStageIndex ?? 0;
@@ -960,6 +965,30 @@ async function approveChainMilestone(
   const projectSupervisorIds = [milestone.supervisorId, milestone.secondarySupervisorId].filter(Boolean);
   const authorized = await authorizeStageActor(req.user, stage, resource, projectSupervisorIds, milestone.examinerIds ?? []);
   if (!authorized) return res.status(403).json({ message: scopeMismatchMessage(stage, resource) });
+
+  // Signed-form milestone: this approval IS the signer's signature on their
+  // section of the form — refused without it (e.g. from a generic approve
+  // button), so nobody can pass the stage without signing.
+  let signedForm: Awaited<ReturnType<typeof prepareSignedSection>> | null = null;
+  if (isProposalApprovalMilestone(milestone)) {
+    if (!isSectionRole(stage.role)) {
+      return res.status(400).json({ message: L(req, 'This form has no section for this approval stage.', 'לשלב אישור זה אין חלק בטופס.') });
+    }
+    // The form has one supervisor signature line — the responsible
+    // supervisor's. The co-supervisor is named on it but never signs.
+    if (stage.role === 'supervisor' && milestone.supervisorId && actorId !== milestone.supervisorId) {
+      return res.status(403).json({ message: L(req, 'Only the responsible supervisor signs this form.', 'רק המנחה האחראי/ת חותם/ת על טופס זה.') });
+    }
+    if (signedFormSection === undefined || signedFormSection === null) {
+      return res.status(400).json({
+        code: 'SIGNED_FORM_REQUIRED',
+        message: L(req, 'This milestone is approved by filling in and signing the research proposal approval form — open the form to sign.', 'אבן דרך זו מאושרת במילוי וחתימה על טופס אישור הצעת המחקר — יש לפתוח את הטופס ולחתום.'),
+        formMilestoneId: milestoneId,
+      });
+    }
+    signedForm = await prepareSignedSection({ milestoneId, milestone, role: stage.role, signerUid: actorId, body: signedFormSection });
+    if (!signedForm.ok) return res.status(400).json({ message: L(req, signedForm.en, signedForm.he) });
+  }
   const attachmentUrls = (await getAttachmentUrls?.()) ?? [];
 
   // Same required/non-locked rule milestoneController.ts's submitMilestone
@@ -1137,6 +1166,9 @@ async function approveChainMilestone(
         if (recommendation) update.coordinatorRecommendation = recommendation;
         finalized = true;
         finalizedMilestone = { ...fresh, ...update };
+      }
+      if (signedForm?.ok) {
+        transaction.set(proposalFormRef(milestoneId), { ...signedForm.doc, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
       }
       transaction.update(milestoneRef, update);
     });
@@ -1405,6 +1437,8 @@ export const coordinatorApproveMilestone = async (req: AuthenticatedRequest, res
   // See approveChainMilestone's own doc comment — only meaningful for a
   // research_proposal milestone's supervisor stage, validated there.
   const confirmedProposalRead = req.body?.confirmedProposalRead === true || req.body?.confirmedProposalRead === 'true';
+  // See approveChainMilestone's signedFormSection param.
+  const signedFormSection: unknown = req.body?.signedFormSection ?? undefined;
 
   if (!milestoneId || typeof milestoneId !== 'string') {
     return res.status(400).json({ message: L(req, 'Invalid or missing milestoneId.', 'מזהה אבן הדרך לא תקין או חסר.') });
@@ -1448,7 +1482,7 @@ export const coordinatorApproveMilestone = async (req: AuthenticatedRequest, res
   if (!preSnap.exists) return res.status(404).json({ message: L(req, 'Milestone not found.', 'אבן הדרך לא נמצאה.') });
   const preData = preSnap.data()!;
   if (isChainDriven(preData)) {
-    return approveChainMilestone(req, res, milestoneId, preData, coordinatorId, comment, recommendation, stageFormData, getAttachmentUrls, confirmedProposalRead);
+    return approveChainMilestone(req, res, milestoneId, preData, coordinatorId, comment, recommendation, stageFormData, getAttachmentUrls, confirmedProposalRead, signedFormSection);
   }
 
   if (!req.user || !hasAnyRole(req.user, LEGACY_MILESTONE_APPROVAL_ROLES)) {
@@ -1747,6 +1781,11 @@ async function rejectChainMilestone(
     // inside db.runTransaction" rule the legacy path already follows.
     if (!rejectsToStudent && rejectedMilestone) {
       const targetStage = routing[targetIndex]!;
+      // Signed form sent back to the supervisor: keep why on the form itself,
+      // shown at the top of the form until the supervisor signs again.
+      if (isProposalApprovalMilestone(rejectedMilestone) && isSectionRole(stage.role)) {
+        await recordReturnToSupervisor({ milestoneId, byRole: stage.role, byName: req.user?.displayName ?? '', reason });
+      }
       // A committee target has no broadly-held 'committee' role to resolve
       // via resolveStaffForScope (it'd just return empty) — needs its own
       // resolve+notify, same as the approve path above.

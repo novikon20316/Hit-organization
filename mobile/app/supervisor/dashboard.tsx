@@ -107,6 +107,8 @@ interface PendingMilestone {
   // server/src/services/workflowTemplates.ts.
   routing?: RoutingStage[] | null;
   currentStageIndex?: number;
+  /** Approved by signing a form (proposalApprovalForm.ts) — opens the form. */
+  signedForm?: string | null;
   // Independent parallel signoffs gating this milestone's grade — see
   // server/src/services/workflowTemplates.ts's preGradeSignoffs doc comment.
   preGradeSignoffs?: { committee?: boolean; examinerOne?: boolean } | null;
@@ -1871,7 +1873,15 @@ export default function SupervisorHome() {
                             sign-off ('approve'), not a numeric grade — see
                             addResearchProposalStudentForm.ts — so it gets its
                             own button instead of opening GradeMilestoneModal. */}
-                        {m.type === 'research_proposal' ? (
+                        {m.signedForm ? (
+                          <Pressable
+                            style={[styles.gradeBtn, { backgroundColor: fc.primary, marginTop: 4 }]}
+                            onPress={(e) => { e.stopPropagation(); router.push(`/proposal-approval-form?milestoneId=${encodeURIComponent(m.id)}&lang=${lang}` as any); }}
+                            accessibilityRole="button"
+                          >
+                            <Text style={styles.gradeBtnText}>📝 {lang === 'he' ? 'מילוי וחתימה על טופס האישור' : 'Fill in and sign the approval form'}</Text>
+                          </Pressable>
+                        ) : m.type === 'research_proposal' ? (
                           signingId === m.id ? (
                             <View style={{ marginTop: 4 }}>
                               {(() => {

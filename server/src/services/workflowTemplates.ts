@@ -625,6 +625,12 @@ export interface WorkflowMilestoneSpec {
    *  carried through an editor save by validateMilestones. Omitted: a
    *  normal milestone. */
   studentFormTemplate?: StudentFormTemplateSpec;
+  /** A structured form the chain's signers fill and sign instead of a plain
+   *  approve. Today only 'ee_proposal_approval' (see proposalApprovalForm.ts):
+   *  the Electrical M.Sc. thesis "אישור סופי של הצעת המחקר". Script-authored
+   *  (addElectricalProposalApprovalMilestone.ts), carried through an editor
+   *  save by validateMilestones. Omitted: a normal milestone. */
+  signedForm?: 'ee_proposal_approval';
 }
 
 export interface StudentFormTemplateSpec {

@@ -11,6 +11,7 @@
 // resolveStaffForScope(role, resource, ids).includes(uid) idiom every
 // sign-off endpoint already uses for its own authorization check.
 
+import { PROPOSAL_APPROVAL_FORM } from './proposalApprovalForm.js';
 import { db } from '../config/firebase.js';
 import { resolveStaffForScope, type AuthUser, type ResourceScope } from './scopeAuthorization.js';
 import { deriveProcessType, resolveFinalGradeSignoffRole, type ChainRole, type ChainStage, type FormFieldSpec } from './workflowTemplates.js';
@@ -48,7 +49,12 @@ export interface PendingSignoffItem {
   /** Only for 'form_signature' — the line the viewer signs. */
   formRoleLabelHe?: string;
   formRoleLabelEn?: string;
+  /** Only for a chain_stage whose milestone is approved by signing a form
+   *  (proposalApprovalForm.ts) — the widget opens the form instead. */
+  signedForm?: string;
 }
+
+const SIGNED_FORM_AWAITING = new Set(['submitted', 'supervisor_graded']);
 
 /** Chain roles with no approve/reject queue of their own — their chain stages
  *  are only ever actionable from this widget. */
@@ -64,7 +70,7 @@ function resourceScopeOf(project: FirebaseFirestore.DocumentData, fallbackFacult
 }
 
 export async function resolveMyPendingSignoffs(user: AuthUser): Promise<PendingSignoffItem[]> {
-  const [examinerRecsSnap, defenseMilestonesSnap, researchProposalsSnap, pendingFormsSnap, approvedThesesSnap, approveStageSnap] = await Promise.all([
+  const [examinerRecsSnap, defenseMilestonesSnap, researchProposalsSnap, pendingFormsSnap, approvedThesesSnap, approveStageSnap, signedFormSnap] = await Promise.all([
     db.collection('examinerRecommendations').where('status', '==', 'coordinator_approved').get(),
     db.collection('milestones').where('type', '==', 'defense').where('status', '==', 'graded').get(),
     // Chain-driven 'approve' stages on the research_proposal milestone (the
@@ -83,6 +89,10 @@ export async function resolveMyPendingSignoffs(user: AuthUser): Promise<PendingS
     // grad_school_head. Filtered below to head roles only: coordinator-tier
     // stages already have their own Pending tab on coordinator/home.
     db.collection('milestones').where('status', '==', 'supervisor_graded').get(),
+    // Signed-form milestones (proposalApprovalForm.ts) — every stage of
+    // theirs, the supervisor's included, is signed from the form, so they
+    // are listed here whoever's turn it is.
+    db.collection('milestones').where('signedForm', '==', PROPOSAL_APPROVAL_FORM).get(),
   ]);
 
   // Every cache below is scoped to this one call — avoids re-fetching the
@@ -186,9 +196,11 @@ export async function resolveMyPendingSignoffs(user: AuthUser): Promise<PendingS
     const data = doc.data();
     if (data.type === 'research_proposal') return false; // already in researchProposalsSnap
     const stage: ChainStage | undefined = (data.routing ?? [])[data.currentStageIndex ?? 0];
+    if (data.signedForm) return false; // in signedFormDocs below
     return !!stage && HEAD_CHAIN_ROLES.has(stage.role);
   });
-  for (const doc of [...researchProposalsSnap.docs, ...otherChainDocs]) {
+  const signedFormDocs = signedFormSnap.docs.filter((doc) => SIGNED_FORM_AWAITING.has(doc.data().status));
+  for (const doc of [...researchProposalsSnap.docs, ...otherChainDocs, ...signedFormDocs]) {
     const data = doc.data();
     if (!isChainDriven(data)) continue;
     // A finished chain's currentStageIndex is left pointing at its own last
@@ -220,6 +232,7 @@ export async function resolveMyPendingSignoffs(user: AuthUser): Promise<PendingS
       stageId: stage.id,
       stageFormFields: stage.formFields ?? [],
       stageRole: stage.role,
+      ...(data.signedForm ? { signedForm: data.signedForm } : {}),
     });
   }
 

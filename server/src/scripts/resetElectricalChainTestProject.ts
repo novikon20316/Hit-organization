@@ -93,6 +93,7 @@ async function main() {
       stageScores: {},
       stageEnteredAt: FV.serverTimestamp(),
       ...(t.seminarScheduling ? { seminarScheduling: true } : {}),
+      ...(t.signedForm ? { signedForm: t.signedForm } : {}),
       ...(t.thesisExamFlow ? { thesisExamFlow: true } : {}),
       updatedAt: FV.serverTimestamp(),
     };

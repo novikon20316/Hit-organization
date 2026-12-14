@@ -30,6 +30,7 @@ interface MatchingProject {
   id: string;
   facultyId: string;
   supervisorId?: string;
+  secondarySupervisorId?: string;
   enrolledStudentIds: string[];
 }
 
@@ -91,6 +92,7 @@ async function findMatchingInProgressProjects(
     id: p.id,
     facultyId: p.facultyId,
     supervisorId: p.supervisorId,
+    secondarySupervisorId: p.secondarySupervisorId,
     enrolledStudentIds: p.enrolledStudentIds ?? [],
   }));
 }
@@ -302,6 +304,8 @@ export async function applyTemplateRetroactively(
         queueOp((b) => b.update(current.ref, {
           nameHe: spec.nameHe,
           nameEn: spec.nameEn,
+          // A milestone inserted earlier in the template renumbers the rest.
+          order: spec.order,
           dueDate: admin.firestore.Timestamp.fromDate(dueDate),
           ...(spec.gradingComponents ? { gradingComponents: spec.gradingComponents } : {}),
           ...(spec.staffRecordMode === 'upload_or_form' ? { staffRecordMode: spec.staffRecordMode, staffFormFields: spec.staffFormFields ?? [] } : {}),
@@ -314,6 +318,7 @@ export async function applyTemplateRetroactively(
           // not — see projectEnrollment.ts's identical comment.
           routing: resolveMilestoneRouting(spec, templateDefaultRouting),
           seminarScheduling: spec.seminarScheduling ? true : admin.firestore.FieldValue.delete(),
+          signedForm: spec.signedForm ?? admin.firestore.FieldValue.delete(),
           // Still pending, so the exam flow hasn't opened yet — safe to switch.
           thesisExamFlow: spec.thesisExamFlow ? true : admin.firestore.FieldValue.delete(),
           ...(spec.examinerOpinionForm ? { examinerOpinionForm: spec.examinerOpinionForm, examinerOpinionRound: 1 } : {}),
@@ -329,9 +334,13 @@ export async function applyTemplateRetroactively(
           studentIds: project.enrolledStudentIds,
           supervisorId: project.supervisorId ?? null,
           facultyId: project.facultyId,
+          ...(project.secondarySupervisorId ? { secondarySupervisorId: project.secondarySupervisorId } : {}),
           type: spec.type,
           nameHe: spec.nameHe,
           nameEn: spec.nameEn,
+          // Without order a created milestone sorts last (resolveMilestoneOrder).
+          order: spec.order,
+          ...(spec.submissionRequirement ? { submissionRequirement: spec.submissionRequirement } : {}),
           status: 'pending',
           dueDate: admin.firestore.Timestamp.fromDate(dueDate),
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -351,6 +360,7 @@ export async function applyTemplateRetroactively(
           ...(spec.seminarScheduling ? { seminarScheduling: true } : {}),
           ...(spec.examinerOpinionForm ? { examinerOpinionForm: spec.examinerOpinionForm, examinerOpinionRound: 1 } : {}),
           ...(spec.thesisExamFlow ? { thesisExamFlow: true } : {}),
+          ...(spec.signedForm ? { signedForm: spec.signedForm } : {}),
         }));
         touched = true;
       }

@@ -206,6 +206,9 @@ export interface SupervisorPendingMilestone {
    *  "grade", matching today's only behavior. */
   routing?: Array<{ id: string; role: string; action: 'grade' | 'approve' | 'notify' }> | null;
   currentStageIndex?: number;
+  /** Approved by signing a form (proposalApprovalForm.ts) — "grading" it
+   *  opens /proposal-approval-form instead of GradeMilestoneModal. */
+  signedForm?: string | null;
 }
 
 export const MILESTONE_LABEL: Record<string, { he: string; en: string }> = {
