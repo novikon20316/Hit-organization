@@ -45,7 +45,7 @@ import { downloadReportExport } from './downloadExport';
 import { ReportColumnPicker } from './ReportColumnPicker';
 import { ReportView, type OpenReport } from './ReportView';
 import { SavedChoicesBar, rememberChoice } from './SavedChoicesBar';
-import { PROCESS_STATUS_LABEL, PROJECT_TYPE_LABEL } from './reportFilterOptions';
+import { PROCESS_STATUS_LABEL } from './reportFilterOptions';
 import { chosenColumns, type ReportRow } from './reportTable';
 import { useSavedPreferences } from './useSavedPreferences';
 
@@ -354,10 +354,10 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
                   />
                 </th>
                 {[
+                  lang === 'he' ? 'שם הנושא' : 'Topic',
                   lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis',
                   lang === 'he' ? 'סטודנטים' : 'Students',
                   lang === 'he' ? 'מנחה' : 'Advisor',
-                  lang === 'he' ? 'מסלול' : 'Track',
                   lang === 'he' ? 'סטטוס' : 'Status',
                   lang === 'he' ? 'שנת התחלה' : 'Start Year',
                 ].map((h) => (
@@ -383,9 +383,9 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
                     />
                   </td>
                   <td className="border-b border-line px-3 py-2 font-medium text-ink">{projectLabel(p) || '—'}</td>
+                  <td className="border-b border-line px-3 py-2 text-ink">{p.projectType ? (p.projectType === 'thesis' ? 'Thesis' : 'Final project') : '—'}</td>
                   <td className="border-b border-line px-3 py-2 text-ink">{(p.studentNames ?? []).join(', ') || '—'}</td>
                   <td className="border-b border-line px-3 py-2 text-ink">{p.advisorName || '—'}</td>
-                  <td className="border-b border-line px-3 py-2 text-ink">{(p.projectType && PROJECT_TYPE_LABEL[p.projectType]?.[lang]) || p.projectType || '—'}</td>
                   <td className="border-b border-line px-3 py-2 text-ink">{(p.projectStatus && PROCESS_STATUS_LABEL[p.projectStatus]?.[lang]) || p.projectStatus || '—'}</td>
                   <td className="border-b border-line px-3 py-2 text-ink">{p.startYearHebrew || '—'}</td>
                 </tr>
