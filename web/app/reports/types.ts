@@ -78,8 +78,8 @@ export const REPORTS: ReportDef[] = [
     key: 'full-status',
     he: 'דוח סטטוס מלא',
     en: 'Full Status Report',
-    heDesc: 'כל הסטודנטים הפעילים, השלב הנוכחי שלהם וכמה זמן הם נמצאים בו',
-    enDesc: 'Every active student, their current stage, and how long they’ve been there',
+    heDesc: 'כל הסטודנטים — כולל הלא פעילים ומי שטרם בחר מנחה/פרויקט או תזה — והשלב שלהם',
+    enDesc: 'Every student — inactive ones and those without a supervisor/project yet included — and where they stand',
   },
   {
     key: 'no-advisor',

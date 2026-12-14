@@ -21,6 +21,17 @@ import { ScreenTopBar } from '@/components/ScreenTopBar';
 import { C, THESIS_EXAM_STEPS, THESIS_EXAM_STATUS_LABEL, formatExamDay, formatExamDeadline, formatExamSlot, thesisExamStepIndex } from '@/components/thesisExam/shared';
 import { AvailabilityPicker, Stepper, daysBetween, todayIso, isShabbat, EXAM_DAY_START, EXAM_MIN_MINUTES, fridayLatestEnd, latestEndFor, shiftTime } from '@/components/thesisExam/AvailabilityPicker';
 import { ThesisExamForm, type ThesisExamFormSource } from '@/components/thesisExam/ThesisExamForm';
+import DataTable, { Cell } from '@/components/ui/DataTable';
+
+type DoneFilter = 'all' | 'open' | 'done';
+const isExamDone = (e: ThesisExamCard) => e.status === 'exam_completed';
+// Buttons that only show something; any other action means it's waiting on the viewer.
+const VIEW_ONLY_ACTIONS = new Set<string>(['view_forms', 'form']);
+const DONE_FILTERS: Array<{ key: DoneFilter; he: string; en: string }> = [
+  { key: 'all', he: 'הכל', en: 'All' },
+  { key: 'open', he: 'טרם הושלמו', en: 'Not completed' },
+  { key: 'done', he: 'הושלמו', en: 'Completed' },
+];
 
 const errText = (err: any, fallback: string) => err?.response?.data?.message ?? fallback;
 
@@ -34,6 +45,10 @@ export default function ThesisExamScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [formFor, setFormFor] = useState<{ id: string; as?: 'supervisor' } | null>(null);
+  // The table's filters, and the exam whose card is open under it.
+  const [doneFilter, setDoneFilter] = useState<DoneFilter>('all');
+  const [search, setSearch] = useState('');
+  const [openId, setOpenId] = useState<string | null>(typeof params.milestoneId === 'string' ? params.milestoneId : null);
 
   const load = useCallback(async () => {
     try {
@@ -57,16 +72,19 @@ export default function ThesisExamScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const focusId = typeof params.milestoneId === 'string' ? params.milestoneId : null;
   const [ringId, setRingId] = useState<string | null>(focusId);
-  const scrolledRef = useRef(false);
+  // The card to scroll to once it lays out: the deep link's, then each opened row's.
+  const [scrollToId, setScrollToId] = useState<string | null>(focusId);
   useEffect(() => {
     if (!ringId) return;
     const t = setTimeout(() => setRingId(null), 5000);
     return () => clearTimeout(t);
   }, [ringId]);
   const onExamLayout = (id: string) => (e: LayoutChangeEvent) => {
-    if (id !== focusId || scrolledRef.current) return;
-    scrolledRef.current = true;
+    if (id !== scrollToId) return;
+    setScrollToId(null);
     const y = e.nativeEvent.layout.y;
+    // Read in a timeout after layout, not during render.
+    // eslint-disable-next-line react-hooks/refs
     setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }), 0);
   };
 
@@ -76,6 +94,24 @@ export default function ThesisExamScreen() {
     sign: () => apiClient.signThesisExamForm(formFor.id),
     submitSupervisor: (research) => apiClient.submitThesisExamSupervisorGrade(formFor.id, research),
   } : null, [formFor]);
+
+  const counts: Record<DoneFilter, number> = {
+    all: exams.length,
+    open: exams.filter((e) => !isExamDone(e)).length,
+    done: exams.filter(isExamDone).length,
+  };
+  const q = search.trim().toLowerCase();
+  const shownExams = exams.filter((e) =>
+    (doneFilter === 'all' || (doneFilter === 'done') === isExamDone(e))
+    && (!q || [e.projectTitleHe, e.projectTitleEn, e.supervisorName, ...e.studentNames, ...e.examinerNames].some((v) => v?.toLowerCase().includes(q))));
+  // One exam needs no table: its card is shown as before.
+  const single = exams.length === 1;
+  const openExam = single ? exams[0] : exams.find((e) => e.milestoneId === openId) ?? null;
+  const toggleOpen = (id: string) => {
+    if (id === openId) { setOpenId(null); return; }
+    setScrollToId(id);
+    setOpenId(id);
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
@@ -99,9 +135,70 @@ export default function ThesisExamScreen() {
           {!!loadError && <Text style={{ color: C.danger, backgroundColor: C.dangerBg, padding: 10, borderRadius: 8 }} accessibilityRole="alert">{loadError}</Text>}
           {exams.length === 0 ? (
             <Text style={{ textAlign: 'center', color: C.faint, marginTop: 24 }}>{he ? 'אין בחינות תזה שבהן את/ה משתתף/ת כרגע.' : "You're not part of any thesis exam right now."}</Text>
-          ) : exams.map((exam) => (
-            <ExamCard key={exam.milestoneId} exam={exam} lang={lang} highlighted={exam.milestoneId === ringId} onLayout={onExamLayout(exam.milestoneId)} onChanged={load} onOpenForm={(as) => setFormFor({ id: exam.milestoneId, as })} />
-          ))}
+          ) : (
+            <>
+              {!single && (
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {DONE_FILTERS.map((f) => {
+                      const on = doneFilter === f.key;
+                      return (
+                        <Pressable
+                          key={f.key}
+                          onPress={() => setDoneFilter(f.key)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: on }}
+                          style={{ borderWidth: 1.5, borderColor: on ? C.primary : '#D0DEFF', backgroundColor: on ? C.primary : '#fff', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: on ? '#fff' : C.primary }}>{f[lang]} · {counts[f.key]}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder={he ? 'חיפוש סטודנט, תזה, מנחה או בוחן...' : 'Search student, thesis, supervisor or examiner...'}
+                    accessibilityLabel={he ? 'חיפוש' : 'Search'}
+                    style={{ borderWidth: 1.5, borderColor: '#D0DEFF', borderRadius: 10, backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, textAlign: isRtl ? 'right' : 'left' }}
+                  />
+                  <DataTable<ThesisExamCard>
+                    isRtl={isRtl}
+                    rows={shownExams}
+                    keyOf={(e) => e.milestoneId}
+                    onRowPress={(e) => toggleOpen(e.milestoneId)}
+                    isRowSelected={(e) => e.milestoneId === openExam?.milestoneId}
+                    emptyText={he ? 'אין בחינות שמתאימות לסינון.' : 'No exams match the filter.'}
+                    columns={[
+                      { key: 'student', title: he ? 'סטודנט/ית' : 'Student', width: 130, render: (e) => <Cell isRtl={isRtl} bold>{e.studentNames.join(', ') || '—'}</Cell> },
+                      { key: 'thesis', title: he ? 'תזה' : 'Thesis', width: 170, render: (e) => <Cell isRtl={isRtl}>{(he ? e.projectTitleHe || e.projectTitleEn : e.projectTitleEn || e.projectTitleHe) || '—'}</Cell> },
+                      { key: 'supervisor', title: he ? 'מנחה' : 'Supervisor', width: 120, render: (e) => <Cell isRtl={isRtl} muted>{e.supervisorName || '—'}</Cell> },
+                      {
+                        key: 'stage', title: he ? 'שלב' : 'Stage', width: 170,
+                        render: (e) => (
+                          <Cell isRtl={isRtl}>
+                            {THESIS_EXAM_STATUS_LABEL[e.status][lang]}
+                            {e.actions.some((a) => !VIEW_ONLY_ACTIONS.has(a)) ? (he ? ' · ממתין לך' : ' · waiting on you') : ''}
+                          </Cell>
+                        ),
+                      },
+                      { key: 'date', title: he ? 'מועד הבחינה' : 'Exam date', width: 150, render: (e) => <Cell isRtl={isRtl} muted>{e.schedule ? formatExamSlot(e.schedule, lang) : '—'}</Cell> },
+                      { key: 'grade', title: he ? 'ציון סופי' : 'Final grade', width: 80, render: (e) => <Cell isRtl={isRtl}>{finalGradeText(e)}</Cell> },
+                      { key: 'done', title: he ? 'הושלם' : 'Completed', width: 80, render: (e) => <Cell isRtl={isRtl}>{isExamDone(e) ? (he ? '✓ הושלם' : '✓ Done') : (he ? 'בתהליך' : 'In progress')}</Cell> },
+                    ]}
+                  />
+                  {!openExam && shownExams.length > 0 && (
+                    <Text style={{ fontSize: 11, color: C.muted, textAlign: isRtl ? 'right' : 'left' }}>
+                      {he ? 'לחיצה על שורה פותחת את פרטי הבחינה והפעולות.' : 'Tap a row to open the exam details and actions.'}
+                    </Text>
+                  )}
+                </View>
+              )}
+              {openExam && (
+                <ExamCard key={openExam.milestoneId} exam={openExam} lang={lang} highlighted={openExam.milestoneId === ringId} onLayout={onExamLayout(openExam.milestoneId)} onChanged={load} onOpenForm={(as) => setFormFor({ id: openExam.milestoneId, as })} />
+              )}
+            </>
+          )}
         </ScrollView>
       )}
 

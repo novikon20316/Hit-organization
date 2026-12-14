@@ -1,13 +1,14 @@
 // components/reports/ReportView.tsx
-// An open report — mirrors web's ReportView.tsx, with one card per row
-// instead of a table: search, a filter and sorting on every column, and an
+// An open report — mirrors web's ReportView.tsx, as a table that scrolls
+// sideways: search, a filter and sorting on every column, and an
 // Excel export of exactly what's on screen.
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { exportReportView, type ReportType } from '../../src/api/reports';
 import ColumnFilterModal from './ColumnFilterModal';
+import DataTable, { Cell } from '../ui/DataTable';
 import {
   cellText, isCustomKey, visibleRows,
   type ColumnFilters, type ReportColumn, type ReportLang, type ReportRow, type ReportSort,
@@ -189,13 +190,9 @@ export default function ReportView({ lang, report, onBack }: Props) {
 
   return (
     <>
-      <FlatList
-        data={shown}
-        keyExtractor={(_, idx) => String(idx)}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
-        ListHeaderComponent={header}
-        ListEmptyComponent={
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
+        {header}
+        {shown.length === 0 ? (
           <View style={{ alignItems: 'center', paddingVertical: 30 }}>
             <Text style={{ fontSize: 36, marginBottom: 8 }}>📭</Text>
             <Text style={{ fontSize: 13, color: '#5B6B8C' }}>
@@ -204,20 +201,20 @@ export default function ReportView({ lang, report, onBack }: Props) {
                 : (isRtl ? 'אין שורות שמתאימות לסינון' : 'No rows match the filters')}
             </Text>
           </View>
-        }
-        renderItem={({ item }) => (
-          <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#E0E8FF' }}>
-            {columns.map((c) => (
-              <View key={c.key} style={{ flexDirection: row, justifyContent: 'space-between', gap: 12, paddingVertical: 3 }}>
-                <Text style={{ fontSize: 12, color: '#5B6B8C' }}>{c[lang]}</Text>
-                <Text style={{ fontSize: 13, color: '#111', fontWeight: '600', flexShrink: 1, textAlign: isRtl ? 'left' : 'right' }}>
-                  {cellText(c, item, lang)}
-                </Text>
-              </View>
-            ))}
-          </View>
+        ) : (
+          <DataTable<{ item: ReportRow; idx: number }>
+            isRtl={isRtl}
+            rows={shown.map((item, idx) => ({ item, idx }))}
+            keyOf={(r) => String(r.idx)}
+            columns={columns.map((c) => ({
+              key: c.key,
+              title: c[lang],
+              width: c.type === 'boolean' || c.type === 'number' ? 90 : c.type === 'date' ? 100 : 150,
+              render: (r) => <Cell isRtl={isRtl}>{cellText(c, r.item, lang)}</Cell>,
+            }))}
+          />
         )}
-      />
+      </ScrollView>
 
       {filtering && (
         <ColumnFilterModal

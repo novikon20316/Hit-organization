@@ -89,6 +89,10 @@ export interface ReportProject {
   projectTitleEn: string;
   advisorName: string;
   startYearHebrew: string | null;
+  /** Absent from servers older than the project table. */
+  studentNames?: string[];
+  projectType?: string;
+  projectStatus?: string;
 }
 
 function buildQuery(filters: ReportFilters & { columns?: string; lang?: ReportLang }): string {

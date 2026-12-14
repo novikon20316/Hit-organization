@@ -1,7 +1,7 @@
 // components/ManagedStaffSection.tsx
 //
 // Shared "Staff" tab body for faculty_admin/program_head/grad_school_head's
-// own dashboards — list + search, "+ New Staff", per-row Edit
+// own dashboards — a table + search, "+ New Staff", per-row Edit
 // (role/faculty/permissions) and active-toggle. Reuses the exact same
 // modals system_admin's own panel already has (components/modals/
 // NewUserModal, EditUserModal — both now accept optional scope-narrowing
@@ -19,6 +19,7 @@ import { ROLE_LABELS } from '../constants';
 import { FACULTY_COLORS } from './shared';
 import { facultyLabel, type FacultyId } from './i18n';
 import { adminPanelStyles } from '../constants/styles';
+import DataTable, { Cell } from './ui/DataTable';
 import NewUserModal from './modals/NewUserModal';
 import EditUserModal from './modals/EditUserModal';
 import { staffFacultyMajorLabel, type ScopeRule, type CoordinatorScope, type ActionType } from '../constants/permissions';
@@ -207,26 +208,52 @@ export default function ManagedStaffSection({ staff, onRefresh, scope, lang, isR
       </Pressable>
 
       <ScrollView>
-        {visible.map((u) => (
-          <View key={u.id} style={s.projectMilestoneCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.projectTitle}>{u.displayName}</Text>
-                <Text style={s.projectMeta}>{u.email}</Text>
-              </View>
-              <Switch value={u.isActive} onValueChange={() => handleToggleActive(u)} disabled={togglingId === u.id} />
-            </View>
-            <Text style={s.projectMeta}>{(ROLE_LABELS as Record<string, { he: string; en: string }>)[u.role]?.[lang] ?? u.role}</Text>
-            {u.role !== 'system_admin' && (
-              <Text style={[s.projectMeta, { marginTop: 0 }]}>
-                {staffFacultyMajorLabel(u.facultyId, u.assignedMajors, lang, (id) => facultyLabel(id as FacultyId, lang))}
-              </Text>
-            )}
-            <Pressable style={[s.submitBtn, { marginTop: 10 }]} onPress={() => openEdit(u)} accessibilityRole="button">
-              <Text style={s.submitBtnText}>✏️ {lang === 'he' ? 'ערוך' : 'Edit'}</Text>
-            </Pressable>
-          </View>
-        ))}
+        <DataTable<ManagedStaffRecord>
+          isRtl={isRtl}
+          rows={visible}
+          keyOf={(u) => u.id}
+          columns={[
+            { key: 'name', title: lang === 'he' ? 'שם' : 'Name', width: 140, render: (u) => <Cell isRtl={isRtl} bold>{u.displayName}</Cell> },
+            { key: 'email', title: lang === 'he' ? 'אימייל' : 'Email', width: 190, render: (u) => <Cell isRtl={isRtl} muted>{u.email}</Cell> },
+            {
+              key: 'role', title: lang === 'he' ? 'תפקיד' : 'Role', width: 150,
+              render: (u) => (
+                <Cell isRtl={isRtl}>
+                  {[...new Set([u.role, ...(u.roles ?? [])].filter(Boolean))]
+                    .map((r) => (ROLE_LABELS as Record<string, { he: string; en: string }>)[r]?.[lang] ?? r).join(', ')}
+                </Cell>
+              ),
+            },
+            {
+              key: 'faculty', title: lang === 'he' ? 'פקולטה / חוג' : 'Faculty / Major', width: 150,
+              render: (u) => (
+                <Cell isRtl={isRtl} muted>
+                  {u.role !== 'system_admin' ? staffFacultyMajorLabel(u.facultyId, u.assignedMajors, lang, (id) => facultyLabel(id as FacultyId, lang)) : '—'}
+                </Cell>
+              ),
+            },
+            {
+              key: 'active', title: lang === 'he' ? 'פעיל' : 'Active', width: 70,
+              render: (u) => (
+                <Switch
+                  value={u.isActive}
+                  onValueChange={() => handleToggleActive(u)}
+                  disabled={togglingId === u.id}
+                  accessibilityLabel={`${lang === 'he' ? 'פעיל' : 'Active'}: ${u.displayName}`}
+                />
+              ),
+            },
+            {
+              key: 'edit', title: '', width: 80,
+              render: (u) => (
+                <Pressable onPress={() => openEdit(u)} accessibilityRole="button" accessibilityLabel={`${lang === 'he' ? 'ערוך' : 'Edit'}: ${u.displayName}`}
+                  style={{ borderWidth: 1, borderColor: '#D0DEFF', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 12, color: '#2E86FF', fontWeight: '600' }}>✏️ {lang === 'he' ? 'ערוך' : 'Edit'}</Text>
+                </Pressable>
+              ),
+            },
+          ]}
+        />
         {filtered.length === 0 && <Text style={s.projectMeta}>{lang === 'he' ? 'לא נמצא סגל' : 'No staff found'}</Text>}
         {filtered.length > visibleCount && (
           <Pressable

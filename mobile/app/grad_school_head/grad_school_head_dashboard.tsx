@@ -20,6 +20,7 @@ import { ap } from '../../constants/theme';
 import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import ManagedStaffSection, { type ManagedStaffRecord } from '@/components/ManagedStaffSection';
+import DataTable, { Cell } from '@/components/ui/DataTable';
 import StudentsListSection from '@/components/StudentsListSection';
 import { DELEGATE_MANAGEABLE_ROLES } from '@/firebase/roles';
 import { NewProjectModal } from '@/components/modals';
@@ -497,6 +498,9 @@ export default function GradSchoolHeadDashboard() {
     );
   }
 
+  const showsPeople = activeTab === 'staff' || activeTab === 'students';
+  const isRtl = lang === 'he';
+
   const tabs = [
     { key: 'overview'  as const, he: 'סקירה כללית',     en: 'Overview',  badge: 0 },
     { key: 'approvals' as const, he: 'ממתין לאישורי',   en: 'Pending',   badge: data?.pendingApprovals.length ?? 0 },
@@ -534,11 +538,16 @@ export default function GradSchoolHeadDashboard() {
           Project" menu item above (which creates a project on behalf of
           another supervisor). Renders nothing if the signed-in user
           doesn't qualify. */}
+      {/* Progress tiles and the create button aren't about people: hidden on
+          the staff and students tabs (staff feedback). */}
+      {!showsPeople && (
       <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
         <CreateOwnProjectButton lang={lang} isRtl={lang === 'he'} onCreated={fetchData} />
       </View>
+      )}
 
       {/* Stats strip */}
+      {!showsPeople && (
       <View style={s.statsStrip}>
         {[
           { label: tx('gradSchoolMastersOverview', lang), value: data?.stats.totalMasters ?? 0, color: '#7C3AED' },
@@ -552,6 +561,7 @@ export default function GradSchoolHeadDashboard() {
           </View>
         ))}
       </View>
+      )}
 
       {/* Tab bar */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabBar}>
@@ -795,36 +805,37 @@ export default function GradSchoolHeadDashboard() {
             {(data?.processSummaries.length ?? 0) === 0 ? (
               <EmptyState emoji="📊" text={lang === 'he' ? 'אין נתוני פקולטות' : 'No faculty data'} />
             ) : (
-              data!.processSummaries.map(f => (
-                <View key={f.facultyId} style={[s.card, { borderLeftColor: '#7C3AED' }]}>
-                  <Pressable
-                    onPress={() => setFacultyDrill({ facultyId: f.facultyId, category: 'all' })}
-                    accessibilityRole="link"
-                    accessibilityHint={lang === 'he' ? 'הצג את הפרויקטים של הפקולטה' : "Show this faculty's projects"}
-                  >
-                    <Text style={[s.cardTitle, s.facultyLink]}>{lang === 'he' ? f.facultyNameHe : f.facultyNameEn} ›</Text>
-                  </Pressable>
-                  <View style={s.statsRow}>
-                    {FACULTY_CATEGORIES.map(c => {
+              <DataTable<ProcessSummary>
+                isRtl={isRtl}
+                rows={data!.processSummaries}
+                keyOf={f => f.facultyId}
+                columns={[
+                  {
+                    key: 'faculty', title: lang === 'he' ? 'פקולטה' : 'Faculty', width: 150,
+                    render: f => (
+                      <Pressable onPress={() => setFacultyDrill({ facultyId: f.facultyId, category: 'all' })} accessibilityRole="link">
+                        <Text style={[s.facultyLink, { fontSize: 12, fontWeight: '700' }]}>{lang === 'he' ? f.facultyNameHe : f.facultyNameEn} ›</Text>
+                      </Pressable>
+                    ),
+                  },
+                  ...FACULTY_CATEGORIES.map(c => ({
+                    key: c, title: FACULTY_CATEGORY_LABEL[c][lang], width: 70,
+                    render: (f: ProcessSummary) => {
                       const value = c === 'all' ? f.total : f[c];
-                      const label = FACULTY_CATEGORY_LABEL[c][lang];
                       return (
                         <Pressable
-                          key={c}
-                          style={s.miniStat}
                           onPress={() => setFacultyDrill({ facultyId: f.facultyId, category: c })}
                           accessibilityRole="button"
-                          accessibilityLabel={`${label}: ${value}`}
+                          accessibilityLabel={`${FACULTY_CATEGORY_LABEL[c][lang]}: ${value}`}
                           hitSlop={6}
                         >
-                          <Text style={[s.miniStatValue, { color: FACULTY_CATEGORY_COLOR[c] }]}>{value}</Text>
-                          <Text style={s.miniStatLabel}>{label}</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: FACULTY_CATEGORY_COLOR[c] ?? '#111' }}>{value}</Text>
                         </Pressable>
                       );
-                    })}
-                  </View>
-                </View>
-              ))
+                    },
+                  })),
+                ]}
+              />
             )}
           </>
         )}
@@ -1029,6 +1040,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChan
     category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : titleOf(a).localeCompare(titleOf(b)),
   );
   const facultyLabel = summary ? (lang === 'he' ? summary.facultyNameHe : summary.facultyNameEn) : facultyId;
+  const isRtl = lang === 'he';
 
   return (
     <>
@@ -1057,42 +1069,31 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChan
       {sorted.length === 0 ? (
         <EmptyState emoji="📭" text={lang === 'he' ? 'אין פרויקטים בקטגוריה הזו' : 'No projects in this category'} />
       ) : (
-        sorted.map(p => {
-          const railColor = p.stuck ? '#EF4444' : p.overdue ? '#F59E0B' : p.completed ? '#10B981' : '#7C3AED';
-          const stage = lang === 'he' ? p.currentMilestoneHe : p.currentMilestone;
-          return (
-            <Pressable
-              key={p.id}
-              style={[s.card, { borderLeftColor: railColor }]}
-              onPress={() => onOpenProject(p.id)}
-              accessibilityRole="button"
-            >
-              <Text style={s.cardTitle}>{titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}</Text>
-              <Text style={s.cardSub}>
-                👤 {p.studentNames.length > 0 ? p.studentNames.join(', ') : lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students'}
-              </Text>
-              <Text style={s.cardSub}>👨‍🏫 {p.supervisorName}</Text>
-              {!!stage && (
-                <Text style={s.cardSub}>📍 {lang === 'he' ? 'שלב נוכחי:' : 'Current stage:'} {stage}</Text>
-              )}
-              {p.stuck && (
-                <View style={s.stuckBadge}>
-                  <Text style={s.stuckBadgeText}>⏱ {p.daysInStage} {lang === 'he' ? 'ימים בשלב' : 'days in stage'}</Text>
-                </View>
-              )}
-              {p.overdue && (
-                <View style={[s.stuckBadge, { backgroundColor: '#FEF3C7' }]}>
-                  <Text style={[s.stuckBadgeText, { color: '#92400E' }]}>{lang === 'he' ? 'באיחור' : 'Overdue'}</Text>
-                </View>
-              )}
-              {p.completed && (
-                <View style={[s.stuckBadge, { backgroundColor: '#D1FAE5' }]}>
-                  <Text style={[s.stuckBadgeText, { color: '#065F46' }]}>✅ {lang === 'he' ? 'הסתיים' : 'Completed'}</Text>
-                </View>
-              )}
-            </Pressable>
-          );
-        })
+        <DataTable<FacultyProject>
+          isRtl={isRtl}
+          rows={sorted}
+          keyOf={p => p.id}
+          onRowPress={p => onOpenProject(p.id)}
+          columns={[
+            { key: 'title', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 180, render: p => <Cell isRtl={isRtl} bold>{titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}</Cell> },
+            { key: 'students', title: lang === 'he' ? 'סטודנטים' : 'Students', width: 140, render: p => <Cell isRtl={isRtl}>{p.studentNames.join(', ') || '—'}</Cell> },
+            { key: 'supervisor', title: lang === 'he' ? 'מנחה' : 'Supervisor', width: 120, render: p => <Cell isRtl={isRtl} muted>{p.supervisorName || '—'}</Cell> },
+            { key: 'stage', title: lang === 'he' ? 'שלב נוכחי' : 'Current stage', width: 130, render: p => <Cell isRtl={isRtl} muted>{(lang === 'he' ? p.currentMilestoneHe : p.currentMilestone) || '—'}</Cell> },
+            { key: 'days', title: lang === 'he' ? 'ימים בשלב' : 'Days', width: 70, render: p => <Cell isRtl={isRtl}>{p.daysInStage}</Cell> },
+            {
+              key: 'status', title: lang === 'he' ? 'מצב' : 'Status', width: 90,
+              render: p => (
+                <Cell isRtl={isRtl}>
+                  {[
+                    p.stuck && (lang === 'he' ? 'תקוע' : 'Stuck'),
+                    p.overdue && (lang === 'he' ? 'באיחור' : 'Overdue'),
+                    p.completed && (lang === 'he' ? '✅ הסתיים' : '✅ Done'),
+                  ].filter(Boolean).join(' · ') || (p.active ? (lang === 'he' ? 'פעיל' : 'Active') : '—')}
+                </Cell>
+              ),
+            },
+          ]}
+        />
       )}
     </>
   );
