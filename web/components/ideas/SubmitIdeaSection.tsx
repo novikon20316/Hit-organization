@@ -60,6 +60,7 @@ export function SubmitIdeaSection() {
   const [formError, setFormError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const close = useCallback(() => {
     if (submitting) return;
@@ -315,10 +316,31 @@ export function SubmitIdeaSection() {
                   )}
                 </fieldset>
 
-                <label className="mt-4 block text-sm font-medium text-student-on-surface" htmlFor="idea-file">
-                  {he ? 'קובץ הרעיון (לא חובה)' : 'Idea document (optional)'}
-                </label>
-                <input id="idea-file" type="file" accept={ACCEPTED_FILE_TYPES} onChange={onFile} className="mt-1 block w-full text-sm" />
+                <p className="mt-4 text-sm font-medium text-student-on-surface">{he ? 'קובץ הרעיון (לא חובה)' : 'Idea document (optional)'}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                  <input id="idea-file" ref={fileInputRef} type="file" accept={ACCEPTED_FILE_TYPES} onChange={onFile} className="peer sr-only" />
+                  <label
+                    htmlFor="idea-file"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-student-primary px-3.5 py-2 text-sm font-semibold text-student-primary hover:bg-student-surface-container-low peer-focus-visible:ring-2 peer-focus-visible:ring-student-primary"
+                  >
+                    📎 {file ? (he ? 'החלפת קובץ' : 'Change file') : (he ? 'בחירת קובץ' : 'Choose file')}
+                  </label>
+                  {file ? (
+                    <span className="flex min-w-0 items-center gap-1.5 text-sm text-student-on-surface">
+                      <span className="truncate">📄 {file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => { setFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
+                        aria-label={he ? 'הסרת הקובץ' : 'Remove file'}
+                        className="text-student-on-surface-variant hover:text-danger"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="text-sm text-student-on-surface-variant">{he ? 'לא נבחר קובץ' : 'No file chosen'}</span>
+                  )}
+                </div>
                 <p className="mt-1 text-xs text-student-on-surface-variant">PDF / Word, {he ? 'עד' : 'up to'} 10MB</p>
 
                 <label className="mt-4 block text-sm font-medium text-student-on-surface" htmlFor="idea-explanation">

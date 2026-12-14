@@ -56,14 +56,20 @@ const nameEnOf = (u: FirebaseFirestore.DocumentData | undefined): string =>
   (u?.displayNameEn ?? u?.displayName ?? u?.displayNameHe ?? '').toString();
 
 // ─── Which types the student may propose (respects config/studentTrack.ts) ───
-// A locked track or a project-only program → exactly that one; a
-// coordinator-gated student approved for thesis, or a signup-choice student
-// whose pick somehow isn't locked yet, may still choose either.
+// - project_only → project.
+// - coordinator_gated (CS M.Sc.): once the coordinator approved them for
+//   thesis, either type — even if they already picked thesis on the track
+//   screen, a thesis-eligible CS student may still go for a final project.
+//   Not approved → project only.
+// - signup_choice (e.g. EE): the track picked at signup is final → that one,
+//   unless it somehow was never locked.
 export function allowedIdeaTypes(student: FirebaseFirestore.DocumentData): StudentTrack[] {
   const policy = resolveTrackPolicy(student.degreeType, student.major);
   if (policy === 'project_only') return ['project'];
+  if (policy === 'coordinator_gated') {
+    return student.thesisEligibility?.eligible === true ? ['project', 'thesis'] : ['project'];
+  }
   if (student.trackLocked) return [student.track === 'thesis' ? 'thesis' : 'project'];
-  if (policy === 'coordinator_gated' && student.thesisEligibility?.eligible !== true) return ['project'];
   return ['project', 'thesis'];
 }
 
@@ -515,7 +521,27 @@ export const decideIdea = async (req: AuthenticatedRequest, res: Response) => {
 
     // Fix the student's track to the accepted type when they still had the
     // choice (it would be locked at enrolment anyway).
-    if (!student.trackLocked && resolveTrackPolicy(student.degreeType, student.major) !== 'project_only') {
+    const policy = resolveTrackPolicy(student.degreeType, student.major);
+    if (policy === 'coordinator_gated' && (student.track !== projectType || !student.trackLocked)) {
+      // A thesis-eligible CS student may take either type (see
+      // allowedIdeaTypes), even over an earlier locked pick — the accepted
+      // idea decides the track.
+      await studentRef.update({
+        track: projectType,
+        trackLocked: true,
+        trackLockedReason: 'idea_accepted',
+        trackLockedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      await logAuditEvent({
+        userId: uid,
+        userRole: 'supervisor',
+        action: 'student_track_chosen',
+        entityType: 'user',
+        entityId: idea.studentId,
+        oldValue: { track: student.track ?? null },
+        newValue: { track: projectType, via: 'idea_accepted', ideaId: id },
+      }).catch(() => undefined);
+    } else if (policy === 'signup_choice' && !student.trackLocked) {
       try {
         await chooseStudentTrack(idea.studentId, projectType, uid, 'supervisor');
       } catch (e) {
