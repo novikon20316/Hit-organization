@@ -38,6 +38,16 @@ type SchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades'
 const SCHOOL_HEAD_TABS: SchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'students'];
 const isSchoolHeadTab = (v: string | null): v is SchoolHeadTab => !!v && (SCHOOL_HEAD_TABS as string[]).includes(v);
 
+// The line under "Hello, <name>": what the open tab is about.
+const TAB_SUBTITLE: Record<SchoolHeadTab, { he: string; en: string }> = {
+  overview: { he: 'סקירה כללית', en: 'Overview' },
+  approvals: { he: 'החלטות הממתינות לאישורך', en: 'Decisions waiting on your approval' },
+  stuck: { he: 'סטודנטים שנתקעו בשלב הנוכחי', en: 'Students stalled at their current stage' },
+  examiners: { he: 'עומס העבודה של הבוחנים', en: "Examiners' current workload" },
+  grades: { he: 'ציונים סופיים שאושרו', en: 'Approved final grades' },
+  students: { he: 'רשימת הסטודנטים', en: 'The students list' },
+};
+
 type ApprovalType = 'examiners' | 'final_grade' | 'template';
 
 interface PendingApproval {
@@ -336,8 +346,8 @@ function SchoolHeadDashboardContent() {
       title={headName ? `${lang === 'he' ? 'שלום' : 'Hello'}, ${headName}` : lang === 'he' ? 'ראש בית ספר' : 'School Head'}
       subtitle={
         majorNames
-          ? (lang === 'he' ? `אחראי/ת על: ${majorNames}` : `Responsible for: ${majorNames}`)
-          : lang === 'he' ? 'אישורים, תקועים ועומס בוחנים' : 'Approvals, stuck students, and examiner load'
+          ? `${TAB_SUBTITLE[tab][lang]} · ${lang === 'he' ? `אחראי/ת על: ${majorNames}` : `Responsible for: ${majorNames}`}`
+          : TAB_SUBTITLE[tab][lang]
       }
       showBackButton={tab !== 'overview'}
     >
