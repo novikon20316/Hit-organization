@@ -23,7 +23,7 @@
 // fully visible to everyone, matching "forms tied to the supervisor are
 // visible to the student and the supervisor too."
 
-const STAFF_ROLES_WITH_FULL_VISIBILITY = [
+export const STAFF_ROLES_WITH_FULL_VISIBILITY = [
   'administrative_secretary',
   'grad_school_head',
   'program_head',

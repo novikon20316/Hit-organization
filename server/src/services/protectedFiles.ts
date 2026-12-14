@@ -15,7 +15,7 @@
 // Files uploaded before this change are public `…/raw/upload/…` URLs and are
 // returned unchanged everywhere — nothing here migrates them.
 //
-// NOTE: like chat files, this uses cloudinary.url(..., { sign_url: true }).
+// NOTE: links come from expiringAuthenticatedUrl below, which really expires.
 // The Node SDK does not put `expires_at` into a delivery URL (it isn't one of
 // its URL options), so the signed link itself does not expire — what's
 // protected is that the stored/denormalized value alone no longer opens the
@@ -24,6 +24,31 @@
 import { v2 as cloudinary } from 'cloudinary';
 
 // https://res.cloudinary.com/<cloud>/raw/authenticated/[s--sig--/][v123/]<path>
+/** How long a signed file link works. Short: the link is fetched right
+ *  after the access check that issued it. */
+export const FILE_LINK_TTL_SECONDS = 5 * 60;
+
+/**
+ * A link to an `authenticated` Cloudinary asset that really stops working
+ * after `ttlSeconds`. cloudinary.url(..., { sign_url, expires_at }) — what
+ * chat files, examiner documents, student photos and CVs used — silently
+ * drops `expires_at`: tested live 2026-12-14, a link "expired" 10 minutes
+ * earlier still returned 200, so any leaked link worked forever.
+ * private_download_url signs expires_at into an API download link that
+ * Cloudinary refuses (401) once it passes, and serves inline with the real
+ * content type. Raw public_ids already include their extension.
+ */
+export function expiringAuthenticatedUrl(
+  publicId: string,
+  opts: { resourceType: 'raw' | 'image' | 'video'; format?: string; ttlSeconds?: number },
+): string {
+  return cloudinary.utils.private_download_url(publicId, opts.format ?? '', {
+    resource_type: opts.resourceType,
+    type: 'authenticated',
+    expires_at: Math.floor(Date.now() / 1000) + (opts.ttlSeconds ?? FILE_LINK_TTL_SECONDS),
+  });
+}
+
 const AUTHENTICATED_RAW_RE = /^https:\/\/res\.cloudinary\.com\/[^/]+\/raw\/authenticated\/(?:s--[^/]+--\/)?(?:v(\d+)\/)?(.+)$/;
 
 export function isAuthenticatedCloudinaryUrl(url: unknown): url is string {
@@ -44,13 +69,7 @@ export function authenticatedPathOf(url: unknown): string | null {
 export function signedUrlForStoredFile(url: string): string {
   const m = AUTHENTICATED_RAW_RE.exec(url.split('?')[0] ?? '');
   if (!m) return url;
-  return cloudinary.url(decodeURIComponent(m[2]!), {
-    resource_type: 'raw',
-    type: 'authenticated',
-    sign_url: true,
-    secure: true,
-    ...(m[1] ? { version: m[1] } : {}),
-  });
+  return expiringAuthenticatedUrl(decodeURIComponent(m[2]!), { resourceType: 'raw' });
 }
 
 /** The upload response's secure_url can already carry a `s--sig--/`

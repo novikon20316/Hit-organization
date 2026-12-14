@@ -18,6 +18,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Clipboard from 'expo-clipboard';
 import { auth } from '../../src/firebase/firebase';
 import { apiClient } from '@/src/api/apiClient';
+import { openMilestoneFile } from '@/src/api/milestoneFiles';
 import { TopBar, getFacultyColor, FACULTY_COLORS } from '../../components/shared';
 import { t, tx, type Lang } from '../../components/i18n';
 import DefenseBuildingPicker from '@/components/DefenseBuildingPicker';
@@ -261,7 +262,9 @@ interface EligibleMember {
   role: string;
 }
 
-function FileLinksRow({ label, urls }: { label: string; urls: string[] }) {
+// L8: these files are private on Cloudinary — each tap gets a signed link
+// from the API (openMilestoneFile) instead of opening the stored URL.
+function FileLinksRow({ label, urls, milestoneId, lang }: { label: string; urls: string[]; milestoneId: string; lang: 'he' | 'en' }) {
   if (urls.length === 0) return null;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 }}>
@@ -269,7 +272,7 @@ function FileLinksRow({ label, urls }: { label: string; urls: string[] }) {
       {urls.map((url, i) => (
         <Pressable
           key={i}
-          onPress={() => Linking.openURL(url)}
+          onPress={() => { openMilestoneFile(milestoneId, url).catch(() => Alert.alert(lang === 'he' ? 'לא ניתן לפתוח את הקובץ' : 'Could not open the file')); }}
           style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}
           accessibilityRole="link"
           accessibilityLabel={`${label} ${i + 1}`}
@@ -1210,10 +1213,10 @@ export default function ProjectCoordinatorDashboard() {
                     </View>
                   )}
 
-                  <FileLinksRow label={lang === 'he' ? '📎 מנחה:' : '📎 Supervisor:'} urls={r.supervisorEvaluationFileUrls} />
-                  <FileLinksRow label={lang === 'he' ? '📎 בוחן — עבודה:' : '📎 Examiner — project:'} urls={r.examinerProjectFileUrls} />
-                  <FileLinksRow label={lang === 'he' ? '📎 בוחן — הגנה:' : '📎 Examiner — defense:'} urls={r.examinerDefenseFileUrls} />
-                  <FileLinksRow label={lang === 'he' ? '📎 טופס הציון הסופי:' : '📎 Final-grade form:'} urls={r.gradeOverrideFileUrls} />
+                  <FileLinksRow label={lang === 'he' ? '📎 מנחה:' : '📎 Supervisor:'} urls={r.supervisorEvaluationFileUrls} milestoneId={r.milestoneId} lang={lang} />
+                  <FileLinksRow label={lang === 'he' ? '📎 בוחן — עבודה:' : '📎 Examiner — project:'} urls={r.examinerProjectFileUrls} milestoneId={r.milestoneId} lang={lang} />
+                  <FileLinksRow label={lang === 'he' ? '📎 בוחן — הגנה:' : '📎 Examiner — defense:'} urls={r.examinerDefenseFileUrls} milestoneId={r.milestoneId} lang={lang} />
+                  <FileLinksRow label={lang === 'he' ? '📎 טופס הציון הסופי:' : '📎 Final-grade form:'} urls={r.gradeOverrideFileUrls} milestoneId={r.milestoneId} lang={lang} />
 
                   {r.kind === 'override' ? (
                     <>

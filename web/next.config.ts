@@ -21,7 +21,7 @@ const cspHeader = `
   default-src 'self';
   script-src 'self' 'unsafe-inline' https://apis.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/${isDev ? " 'unsafe-eval'" : ""};
   style-src 'self' 'unsafe-inline';
-  img-src 'self' blob: data:;
+  img-src 'self' blob: data: https://res.cloudinary.com https://api.cloudinary.com;
   font-src 'self';
   connect-src 'self' https://*.googleapis.com https://www.google.com/recaptcha/ https://api.cloudinary.com https://hit-organization.web.app https://api-432175584982.us-central1.run.app${isDev ? " http://localhost:* ws://localhost:*" : ""};
   frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com;

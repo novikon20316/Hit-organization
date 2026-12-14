@@ -27,6 +27,7 @@ import {
 import { WEBSITE_URL } from '../config/links.js';
 import { nextFormSignoffRole, notifyFormSignoffDue } from '../services/formSignoffs.js';
 import { L } from '../utils/localize.js';
+import { uploadPrivateMilestoneFile } from '../services/milestoneFiles.js';
 import { THESIS_CLOSING_COLLECTION, isElectricalThesisProject } from '../services/thesisClosingForm.js';
 
 const db = admin.firestore();
@@ -1407,10 +1408,8 @@ export const submitStaffRecord = async (req: AuthenticatedRequest, res: Response
     if (files.length > 0) {
       const fileUrls: string[] = [];
       for (const file of files) {
-        const base64 = file.buffer.toString('base64');
-        const dataUri = `data:${file.mimetype};base64,${base64}`;
-        const result = await cloudinary.uploader.upload(dataUri, { resource_type: 'raw', folder: 'staffRecords' });
-        fileUrls.push(result.secure_url);
+        // L8: private (authenticated), see services/milestoneFiles.ts.
+        fileUrls.push(await uploadPrivateMilestoneFile(file, 'staffRecords'));
       }
       await milestoneRef.update({
         staffRecord: { mode: 'upload', fileUrls, submittedBy: supervisorId, submittedAt: admin.firestore.FieldValue.serverTimestamp() },
@@ -1581,10 +1580,8 @@ export const decideFinalGrade = async (req: AuthenticatedRequest, res: Response)
     const files = ((req as any).files as Express.Multer.File[]) ?? [];
     const fileUrls: string[] = [];
     for (const file of files) {
-      const base64 = file.buffer.toString('base64');
-      const dataUri = `data:${file.mimetype};base64,${base64}`;
-      const result = await cloudinary.uploader.upload(dataUri, { resource_type: 'raw', folder: 'evaluationRecords' });
-      fileUrls.push(result.secure_url);
+      // L8: private (authenticated), see services/milestoneFiles.ts.
+      fileUrls.push(await uploadPrivateMilestoneFile(file, 'evaluationRecords'));
     }
 
     // Transaction, not a plain get()-then-update(): a double-click or client

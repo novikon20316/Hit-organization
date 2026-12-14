@@ -29,6 +29,7 @@ import crypto from 'crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../config/firebase.js';
 import { storedExtensionFor } from './fileSignature.js';
+import { expiringAuthenticatedUrl } from './protectedFiles.js';
 
 export function hashExaminerEmail(email: string): string {
   return crypto.createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
@@ -153,14 +154,7 @@ async function uploadAuthenticatedDocument(
  *  how long the link is usable, so a URL handed to a browser tab isn't
  *  fetchable indefinitely if it leaks (forwarded, cached, browser history). */
 export function resolveExaminerDocumentUrl(publicId: string, format?: string): string {
-  return cloudinary.url(publicId, {
-    resource_type: 'raw',
-    type: 'authenticated',
-    sign_url: true,
-    secure: true,
-    ...(format ? { format } : {}),
-    expires_at: Math.floor(Date.now() / 1000) + 5 * 60, // 5 minutes
-  });
+  return expiringAuthenticatedUrl(publicId, { resourceType: 'raw', ...(format ? { format } : {}) });
 }
 
 /** Write-once, mirroring createExaminerBankAccount. */

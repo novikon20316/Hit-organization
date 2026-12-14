@@ -33,6 +33,7 @@ import type { MyProject, SupervisorPendingMilestone, OpenMilestoneRequest } from
 import { isThesisExamStep } from './types';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
+import { milestoneFileUrl } from '@/lib/openMilestoneFile';
 
 interface ProjectWorkflowSectionProps {
   project: MyProject;
@@ -209,6 +210,39 @@ async function downloadFile(url: string, fileName: string) {
     URL.revokeObjectURL(objectUrl);
   } catch {
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+// L8: a grade file uploaded since the private-files change is an
+// authenticated Cloudinary URL that 401s on its own — the download goes
+// through a signed link from the API. A tab is opened first, synchronously
+// (popup blockers), and used only if the blob download fails; a legacy
+// public URL keeps the plain downloadFile path above.
+async function downloadGradeFile(milestoneId: string, storedUrl: string, fileName: string) {
+  if (!storedUrl.includes('/authenticated/')) return downloadFile(storedUrl, fileName);
+  const tab = window.open('about:blank', '_blank');
+  let signed: string;
+  try {
+    signed = await milestoneFileUrl(milestoneId, storedUrl);
+  } catch {
+    tab?.close();
+    return;
+  }
+  try {
+    const res = await fetch(signed);
+    if (!res.ok) throw new Error(String(res.status));
+    const objectUrl = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objectUrl);
+    tab?.close();
+  } catch {
+    if (tab) tab.location.replace(signed);
+    else window.location.assign(signed);
   }
 }
 
@@ -957,7 +991,7 @@ export function ProjectWorkflowSection({ project, pendingGrades, onGrade, openRe
                                           <button
                                             key={i}
                                             type="button"
-                                            onClick={() => downloadFile(url, fileName)}
+                                            onClick={() => { if (m.id) void downloadGradeFile(m.id, url, fileName); }}
                                             title={lang === 'he' ? 'הורדת הקובץ שצורף לציון' : 'Download the file attached to the grade'}
                                             className="flex items-center gap-1 rounded-md border border-[#c5c5d3] bg-[#f4f3fa] px-2 py-1 text-[11px] text-[#1a1b21] hover:border-[#00236f] hover:text-[#00236f]"
                                           >

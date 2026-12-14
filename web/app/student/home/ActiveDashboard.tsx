@@ -41,6 +41,7 @@ import {
   type Milestone,
 } from './types';
 import { underADayLeftLabel } from '@/lib/timeLeft';
+import { openMilestoneFile } from '@/lib/openMilestoneFile';
 
 interface ActiveDashboardProps {
   project: ActiveProject;
@@ -716,10 +717,11 @@ export function ActiveDashboard({ project, milestones, progress, onChanged, tab 
                         <p className="font-semibold">{lang === 'he' ? 'רשומת מנחה' : "Supervisor's record"}</p>
                         {m.staffRecord.mode === 'upload' ? (
                           <div className="mt-1 flex flex-wrap gap-2">
+                            {/* L8: private file — signed link from the API on click. */}
                             {(m.staffRecord.fileUrls ?? []).map((url, i) => (
-                              <a key={url} href={url} target="_blank" rel="noreferrer" className="text-[11px] text-accent underline">
+                              <button key={url} type="button" onClick={() => { void openMilestoneFile(m.id, url); }} className="text-[11px] text-accent underline">
                                 📎 {lang === 'he' ? `קובץ ${i + 1}` : `File ${i + 1}`}
-                              </a>
+                              </button>
                             ))}
                           </div>
                         ) : (

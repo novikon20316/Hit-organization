@@ -10,6 +10,7 @@ import { logProjectRecordEntry } from "../services/projectRecords.js";
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
 import { isValidDocId } from '../services/idValidation.js';
+import { expiringAuthenticatedUrl } from '../services/protectedFiles.js';
 
 // Chat has no projectId of its own (see this file's own header context) —
 // resolves one for the project record feature by finding whichever of the
@@ -371,14 +372,7 @@ export const getChatFileUrl = async (req: AuthenticatedRequest, res: Response) =
     const data = fileSnap.data();
     // Only files actually sent in a message — not a stray upload.
     if (!data?.publicId || !data.messageId) return res.status(404).json({ message: L(req, 'File not found.', 'הקובץ לא נמצא.') });
-    const url = cloudinary.url(data.publicId, {
-      resource_type: 'raw',
-      type: 'authenticated',
-      sign_url: true,
-      secure: true,
-      format: data.format,
-      expires_at: Math.floor(Date.now() / 1000) + 5 * 60,
-    });
+    const url = expiringAuthenticatedUrl(data.publicId, { resourceType: 'raw', format: data.format });
     return res.status(200).json({ url, name: data.name });
   } catch (error) {
     console.error('getChatFileUrl error:', error);

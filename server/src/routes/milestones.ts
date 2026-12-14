@@ -18,6 +18,7 @@ import { isCsPilotMajor } from '../config/csPilot.js';
 import { getMilestoneStudentContacts } from '../controllers/studentContactsController.js';
 import { contactSeminarCoordinator } from '../controllers/seminarController.js';
 import { setImportedMilestoneGrade } from '../controllers/importedGradeController.js';
+import { getMilestoneFileUrl } from '../controllers/milestoneFileController.js';
 const router = Router();
 
 // GET /api/milestones  — fetch milestones by query params
@@ -51,6 +52,9 @@ router.post('/:id/committee-vote', verifyToken, submitCommitteeVote)
 router.post('/:id/committee-decision', verifyToken, submitCommitteeDecision)
 // GET /api/milestones/:id/committee-decision-recipients — chairman-only, powers the "send the decision back to" picker
 router.get('/:id/committee-decision-recipients', verifyToken, getCommitteeDecisionRecipients)
+// POST /api/milestones/:id/file-url { url } — L8: signed link to a private
+// grade file / evaluation record / staff record, after an access check.
+router.post('/:id/file-url', verifyToken, getMilestoneFileUrl)
 
 // See workflowTemplates.ts's preGradeSignoffs — independent, parallel
 // signoffs unlocked at student-submission time, decoupled from the routing

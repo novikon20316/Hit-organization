@@ -6,7 +6,6 @@ import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
 import admin from 'firebase-admin';
-import { v2 as cloudinary } from 'cloudinary';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
@@ -31,6 +30,7 @@ import { onMilestoneNeedsParallelSignoffs } from '../services/parallelSignoffs.j
 import { notifyExaminersOfResubmission } from '../services/examinerOpinion.js';
 import { resolveEffectiveTrack } from '../config/studentTrack.js';
 import { notifyMilestoneApprovalComplete } from './coordinatorController.js';
+import { uploadPrivateMilestoneFile } from '../services/milestoneFiles.js';
 
 const db = admin.firestore();
 
@@ -197,12 +197,9 @@ export const submitMilestoneGrade = async (req: AuthenticatedRequest, res: Respo
     let gradeFileUrlsPromise: Promise<string[]> | null = null;
     const getGradeFileUrls = (): Promise<string[]> => {
       if (!gradeFileUrlsPromise) {
-        gradeFileUrlsPromise = Promise.all(gradeFiles.map(async (file) => {
-          const base64 = file.buffer.toString('base64');
-          const dataUri = `data:${file.mimetype};base64,${base64}`;
-          const result = await cloudinary.uploader.upload(dataUri, { resource_type: 'raw', folder: 'gradeFiles' });
-          return result.secure_url;
-        }));
+        // L8: private (authenticated) — opened through POST
+        // /api/milestones/:id/file-url, see services/milestoneFiles.ts.
+        gradeFileUrlsPromise = Promise.all(gradeFiles.map((file) => uploadPrivateMilestoneFile(file, 'gradeFiles')));
       }
       return gradeFileUrlsPromise;
     };
@@ -1151,10 +1148,8 @@ export const submitSupervisorEvaluation = async (req: AuthenticatedRequest, res:
     const files = ((req as any).files as Express.Multer.File[]) ?? [];
     const fileUrls: string[] = [];
     for (const file of files) {
-      const base64 = file.buffer.toString('base64');
-      const dataUri = `data:${file.mimetype};base64,${base64}`;
-      const result = await cloudinary.uploader.upload(dataUri, { resource_type: 'raw', folder: 'evaluationRecords' });
-      fileUrls.push(result.secure_url);
+      // L8: private (authenticated), see services/milestoneFiles.ts.
+      fileUrls.push(await uploadPrivateMilestoneFile(file, 'evaluationRecords'));
     }
 
     await milestoneRef.update({
@@ -1273,10 +1268,8 @@ export const submitExaminerEvaluation = async (req: AuthenticatedRequest, res: R
     const files = ((req as any).files as Express.Multer.File[]) ?? [];
     const fileUrls: string[] = [];
     for (const file of files) {
-      const base64 = file.buffer.toString('base64');
-      const dataUri = `data:${file.mimetype};base64,${base64}`;
-      const result = await cloudinary.uploader.upload(dataUri, { resource_type: 'raw', folder: 'evaluationRecords' });
-      fileUrls.push(result.secure_url);
+      // L8: private (authenticated), see services/milestoneFiles.ts.
+      fileUrls.push(await uploadPrivateMilestoneFile(file, 'evaluationRecords'));
     }
 
     await milestoneRef.update({

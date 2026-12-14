@@ -32,6 +32,7 @@ import { milestoneDisplayName } from '@/utils/milestoneLabel';
 import { waitingText } from '@/utils/milestoneWaiting';
 import { gradeTabState } from '@/utils/milestoneDecision';
 import { underADayLeftLabel, underADayParts } from '@/utils/timeLeft';
+import { openMilestoneFile } from '@/src/api/milestoneFiles';
 
 interface Props {
   project:       ActiveProject;
@@ -821,7 +822,8 @@ export default function ActiveDashboard({
                               <Text
                                 key={url}
                                 style={{ fontSize: 12, color: '#2E86FF', marginTop: 4 }}
-                                onPress={() => Linking.openURL(url)}
+                                // L8: private file — signed link from the API.
+                                onPress={() => { openMilestoneFile(m.id, url).catch(() => Alert.alert(lang === 'he' ? 'לא ניתן לפתוח את הקובץ' : 'Could not open the file')); }}
                               >
                                 📎 {lang === 'he' ? `קובץ ${i + 1}` : `File ${i + 1}`}
                               </Text>

@@ -1620,6 +1620,13 @@ export const apiClient = {
     return request<{ url: string }>(`/api/applications/${encodeURIComponent(applicationId)}/document-url?kind=${kind}`, { method: 'GET' });
   },
 
+  /** A signed link to one of a milestone's grade files / evaluation records /
+   *  staff records, after a server-side access check (L8 — new uploads are
+   *  stored privately). A legacy public file's URL comes back unchanged. */
+  async getMilestoneFileUrl(milestoneId: string, url: string) {
+    return request<{ url: string }>(`/api/milestones/${encodeURIComponent(milestoneId)}/file-url`, { method: 'POST', body: { url } });
+  },
+
   async applyToProject(payload: { projectId: string; transcriptUrl: string; cvUrl: string; notes: string; selectedProjectType?: 'project' | 'thesis' }) {
     return request<{ success?: boolean; message?: string }>('/api/applications/apply', { method: 'POST', body: payload });
   },

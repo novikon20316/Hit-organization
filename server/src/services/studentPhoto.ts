@@ -15,6 +15,7 @@
 // silently going stale if the secret is ever rotated.
 
 import { v2 as cloudinary } from 'cloudinary';
+import { expiringAuthenticatedUrl } from './protectedFiles.js';
 
 const FOLDER = 'studentPhotos';
 
@@ -42,10 +43,7 @@ export async function uploadStudentPhoto(uid: string, file: { buffer: Buffer; mi
  *  `null` in means "this user has no photo yet". */
 export function resolveStudentPhotoUrl(publicId: string | null | undefined): string | null {
   if (!publicId) return null;
-  return cloudinary.url(publicId, {
-    resource_type: 'image',
-    type: 'authenticated',
-    sign_url: true,
-    secure: true,
-  });
+  // An hour, not five minutes: screens keep the photo URL while open, and
+  // the image is re-requested on scroll/re-render.
+  return expiringAuthenticatedUrl(publicId, { resourceType: 'image', format: 'jpg', ttlSeconds: 60 * 60 });
 }

@@ -11,6 +11,7 @@
 
 import { v2 as cloudinary } from 'cloudinary';
 import { createHash } from 'crypto';
+import { expiringAuthenticatedUrl } from '../protectedFiles.js';
 
 export interface CloudinaryAsset {
   publicId: string;
@@ -71,11 +72,8 @@ function downloadUrl(a: CloudinaryAsset): string {
   }
   // authenticated: a signed delivery URL. Raw public_ids already end in
   // their extension; images/videos need the format appended.
-  return cloudinary.url(a.publicId, {
-    resource_type: a.resourceType,
-    type: a.type,
-    sign_url: true,
-    secure: true,
+  return expiringAuthenticatedUrl(a.publicId, {
+    resourceType: a.resourceType as 'raw' | 'image' | 'video',
     ...(a.resourceType !== 'raw' && a.format ? { format: a.format } : {}),
   });
 }

@@ -30,6 +30,7 @@ import { encodeDoc } from './encode.js';
 import { RecoveryEncryptor, encodeEntry, ndjson, type FsDocLine } from './format.js';
 import { recoveryEnv } from './config.js';
 import { alertSystemAdmins } from './status.js';
+import { signedUrlForStoredFile } from '../protectedFiles.js';
 
 const QUEUE = 'recoveryJournalQueue';
 const STATUS_DOC = 'systemMeta/recoveryJournal';
@@ -50,7 +51,10 @@ function enabled(): boolean {
   return !!(env.publicKey && env.bucket);
 }
 
-const CLOUDINARY_URL = /^https:\/\/res\.cloudinary\.com\/[^/]+\/(raw|image|video)\/(upload)\/v(\d+)\/(.+)$/;
+// `authenticated` too (L8): private grade/evaluation/staff-record files and
+// application CVs are stored as unsigned `…/raw/authenticated/v123/…` URLs;
+// matching only `upload` silently left them out of the journal.
+const CLOUDINARY_URL = /^https:\/\/res\.cloudinary\.com\/[^/]+\/(raw|image|video)\/(upload|authenticated)\/v(\d+)\/(.+)$/;
 
 /** Cloudinary URLs anywhere inside a document (fileUrls, stageAttachments,
  *  supervisorGradeFileUrls, staffRecord/supervisorEvaluation files, …). */
@@ -90,7 +94,11 @@ export async function buildJournalObject(ev: JournalEvent, id: string, publicKey
     for (const url of urls) {
       const m = url.match(CLOUDINARY_URL)!;
       if (Number(m[3]) < cutoff) continue;
-      const res = await fetch(url);
+      // A stored authenticated URL 401s on its own — fetch a signed link.
+      // Only raw ones can be signed from the stored URL (signedUrlForStoredFile);
+      // any other authenticated file is left to the nightly file backup.
+      if (m[2] === 'authenticated' && m[1] !== 'raw') continue;
+      const res = await fetch(m[2] === 'authenticated' ? signedUrlForStoredFile(url) : url);
       if (!res.ok) throw new Error(`file ${url.slice(-60)}: HTTP ${res.status}`);
       const bytes = Buffer.from(await res.arrayBuffer());
       if (bytes.length > MAX_FILE_BYTES) continue;

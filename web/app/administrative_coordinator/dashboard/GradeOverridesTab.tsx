@@ -16,6 +16,7 @@ import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/co
 import { useEffect, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
+import { openMilestoneFile } from '@/lib/openMilestoneFile';
 import { EvaluationFormModal } from '@/components/EvaluationFormModal';
 
 interface GradeOverrideRow {
@@ -40,15 +41,17 @@ interface GradeOverrideRow {
   students?: Array<{ id: string; name: string; autoCalculatedFinalGrade: number | null; proposedGrade: number | null }>;
 }
 
-function FileLinks({ label, urls }: { label: string; urls: string[] }) {
+// L8: these files are private on Cloudinary — each click gets a signed link
+// from the API (openMilestoneFile) instead of opening the stored URL.
+function FileLinks({ label, urls, milestoneId }: { label: string; urls: string[]; milestoneId: string }) {
   if (urls.length === 0) return null;
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
       <span className="text-[10px] text-administrative-coordinator-on-surface-variant">{label}</span>
       {urls.map((url, i) => (
-        <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="rounded-full border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest px-2 py-0.5 text-xs text-administrative-coordinator-on-surface hover:border-administrative-coordinator-primary">
+        <button key={i} type="button" onClick={() => { void openMilestoneFile(milestoneId, url); }} aria-label={`${label} ${i + 1}`} className="rounded-full border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest px-2 py-0.5 text-xs text-administrative-coordinator-on-surface hover:border-administrative-coordinator-primary">
           📄 {i + 1}
-        </a>
+        </button>
       ))}
     </div>
   );
@@ -209,10 +212,10 @@ export function GradeOverridesTab() {
             </div>
           )}
 
-          <FileLinks label={lang === 'he' ? '📎 מנחה:' : '📎 Supervisor:'} urls={r.supervisorEvaluationFileUrls} />
-          <FileLinks label={lang === 'he' ? '📎 בוחן — עבודה:' : '📎 Examiner — project:'} urls={r.examinerProjectFileUrls} />
-          <FileLinks label={lang === 'he' ? '📎 בוחן — הגנה:' : '📎 Examiner — defense:'} urls={r.examinerDefenseFileUrls} />
-          <FileLinks label={lang === 'he' ? '📎 טופס הציון הסופי:' : '📎 Final-grade form:'} urls={r.gradeOverrideFileUrls} />
+          <FileLinks label={lang === 'he' ? '📎 מנחה:' : '📎 Supervisor:'} urls={r.supervisorEvaluationFileUrls} milestoneId={r.milestoneId} />
+          <FileLinks label={lang === 'he' ? '📎 בוחן — עבודה:' : '📎 Examiner — project:'} urls={r.examinerProjectFileUrls} milestoneId={r.milestoneId} />
+          <FileLinks label={lang === 'he' ? '📎 בוחן — הגנה:' : '📎 Examiner — defense:'} urls={r.examinerDefenseFileUrls} milestoneId={r.milestoneId} />
+          <FileLinks label={lang === 'he' ? '📎 טופס הציון הסופי:' : '📎 Final-grade form:'} urls={r.gradeOverrideFileUrls} milestoneId={r.milestoneId} />
 
           {r.kind === 'override' ? (
             <>
