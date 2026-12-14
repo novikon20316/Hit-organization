@@ -1075,7 +1075,9 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChan
           keyOf={p => p.id}
           onRowPress={p => onOpenProject(p.id)}
           columns={[
-            { key: 'title', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 180, render: p => <Cell isRtl={isRtl} bold>{titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}</Cell> },
+            { key: 'title', title: lang === 'he' ? 'שם הנושא' : 'Topic', width: 180, render: p => <Cell isRtl={isRtl} bold>{titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}</Cell> },
+            // Server trackTypeOf: 'thesis' | 'masters_project'.
+            { key: 'track', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 100, render: p => <Cell isRtl={isRtl} muted>{p.trackType === 'thesis' ? 'Thesis' : 'Final project'}</Cell> },
             { key: 'students', title: lang === 'he' ? 'סטודנטים' : 'Students', width: 140, render: p => <Cell isRtl={isRtl}>{p.studentNames.join(', ') || '—'}</Cell> },
             { key: 'supervisor', title: lang === 'he' ? 'מנחה' : 'Supervisor', width: 120, render: p => <Cell isRtl={isRtl} muted>{p.supervisorName || '—'}</Cell> },
             { key: 'stage', title: lang === 'he' ? 'שלב נוכחי' : 'Current stage', width: 130, render: p => <Cell isRtl={isRtl} muted>{(lang === 'he' ? p.currentMilestoneHe : p.currentMilestone) || '—'}</Cell> },

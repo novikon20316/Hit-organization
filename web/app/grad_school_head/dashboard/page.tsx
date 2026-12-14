@@ -114,6 +114,8 @@ const FACULTY_CATEGORY_COLOR: Record<FacultyCategory, string | undefined> = {
   completed: 'var(--success)',
   overdue: 'var(--accent)',
 };
+// The faculty table's Project/Thesis column (server trackTypeOf: 'thesis' | 'masters_project').
+const trackLabel = (trackType: string) => (trackType === 'thesis' ? 'Thesis' : 'Final project');
 const facultyDrillHref = (facultyId: string, show: FacultyCategory) =>
   `/grad_school_head/dashboard?tab=overview&faculty=${encodeURIComponent(facultyId)}&show=${show}`;
 
@@ -817,6 +819,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="bg-grad-school-head-surface-container-low">
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שם הנושא' : 'Topic'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'סטודנטים' : 'Students'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מנחה' : 'Supervisor'}</th>
@@ -835,6 +838,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
                         {titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}
                       </Link>
                     </td>
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{trackLabel(p.trackType)}</td>
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
                       {p.studentNames.length > 0 ? p.studentNames.join(', ') : lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students'}
                     </td>
