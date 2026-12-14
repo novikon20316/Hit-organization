@@ -342,7 +342,8 @@ export async function sweepStuckMilestones(): Promise<void> {
       if (m.status === 'pending') {
         // A sequential due date still waiting for the previous milestone
         // (relativeDueDates.ts) is only provisional — nothing is late yet.
-        since = m.dueDateWaitsForPrevious ? null : (m.dueDate ?? null);
+        // Student not signed up yet (dueDatePausedUntilSignup): time isn't running.
+        since = m.dueDateWaitsForPrevious || m.dueDatePausedUntilSignup ? null : (m.dueDate ?? null);
       } else if (watch && watch.linkKey === linkKey) {
         since = watch.since;
       } else if (!watch) {
@@ -474,7 +475,8 @@ export async function listDueSoonMilestones(uid: string, isAdmin: boolean, now =
     .get();
   const candidates = snap.docs.filter((d) => {
     const m = d.data();
-    return (m.status === 'pending' || m.status === 'rejected') && !!m.projectId && !m.dueDateWaitsForPrevious;
+    return (m.status === 'pending' || m.status === 'rejected') && !!m.projectId && !m.dueDateWaitsForPrevious
+      && !m.dueDatePausedUntilSignup; // student not signed up yet — time isn't running
   });
   if (candidates.length === 0) return [];
 

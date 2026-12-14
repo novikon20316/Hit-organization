@@ -55,6 +55,7 @@ export const SYSTEM_JOBS = {
   sendSeminarOutcomeReminders:          { intervalMs: ONE_HOUR_MS, he: 'תזכורות תוצאות סמינר', en: 'Seminar outcome reminders' },
   sweepThesisExams:                     { intervalMs: ONE_HOUR_MS, he: 'בחינות תזה — פתיחה, חלונות תאריכים ותזכורות', en: 'Thesis exams — opening, date windows and reminders' },
   sweepStuckMilestones:                 { intervalMs: ONE_HOUR_MS, he: 'סריקת אבני דרך תקועות', en: 'Stuck-milestone sweep' },
+  sweepPausedMilestoneDates:            { intervalMs: ONE_HOUR_MS, he: 'עצירת שעון לסטודנטים שטרם נרשמו', en: 'Paused dates — students not signed up' },
   sendSupervisorPendingReviewReminders: { intervalMs: ONE_HOUR_MS, he: 'תזכורות בדיקה למנחים', en: 'Supervisor review reminders' },
   sendMeetingReminders:                 { intervalMs: FIVE_MIN_MS, he: 'תזכורות פגישות', en: 'Meeting reminders' },
   samplePresenceHistory:                { intervalMs: ONE_MINUTE_MS, he: 'דגימת משתמשים מחוברים', en: 'Online-users sample' },

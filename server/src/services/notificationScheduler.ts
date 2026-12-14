@@ -218,6 +218,8 @@ export async function sendMilestoneDeadlineReminders(): Promise<void> {
     // Sequential due date not started yet (relativeDueDates.ts): the stored
     // date is provisional — no deadline reminders until it's really set.
     if (data.dueDateWaitsForPrevious) continue;
+    // Student hasn't signed up yet: their time isn't running.
+    if (data.dueDatePausedUntilSignup) continue;
 
     const studentIds: string[] = data.studentIds ?? [];
     if (studentIds.length === 0) continue;

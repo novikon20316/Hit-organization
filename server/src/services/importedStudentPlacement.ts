@@ -394,7 +394,7 @@ export async function placeImportedStudent(
     await enrollStudentInProject(
       projectRef.id, uid, projectSupervisorId, facultyId,
       { degreeType, projectType },
-      { startDate, completedMilestones: ip.completedMilestones },
+      { startDate, completedMilestones: ip.completedMilestones, pausedUntilSignup: !!opts.placeholder },
     );
     await projectRef.update({
       awaitingRosterStudent: admin.firestore.FieldValue.delete(),

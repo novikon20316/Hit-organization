@@ -124,3 +124,88 @@ export function noteMilestoneForRelativeDueDates(docId: string, data: DocumentDa
   // we just loaded it) — check whether that milestone's turn has come.
   if (set.size) schedule(projectId);
 }
+
+// ── Paused until the student signs up ───────────────────────────────────────
+// A roster student who hasn't signed up yet is placed in their project with
+// a placeholder record (services/placeholderUsers.ts). Their time must not
+// run while nobody can work: every not-finished milestone carries
+// `dueDatePausedUntilSignup`, and its date is kept at "now + its duration"
+// (chained in order) — so every screen, report and alert that reads dueDate
+// sees the same time left every day and nothing ever goes overdue. Re-dated
+// hourly by sweepPausedMilestoneDates (the date only moves once a day, at
+// due time); at signup resumePausedMilestoneDates dates them one last time
+// from that moment and clears the flag, so the clock starts then.
+
+/** Re-dates a project's paused milestones from now. `resume` clears the
+ *  pause (the student signed up). Fixed-date milestones (no relativeDueDays)
+ *  keep their calendar date. */
+export async function redatePausedMilestones(projectId: string, resume = false): Promise<number> {
+  const snap = await db.collection('milestones').where('projectId', '==', projectId).get();
+  const docs = snap.docs.slice().sort((a, b) => resolveMilestoneOrder(a.data()) - resolveMilestoneOrder(b.data()));
+  const firstNotDone = docs.findIndex((d) => !DONE.has(d.data().status));
+  if (firstNotDone === -1 && !resume) return 0;
+  const del = admin.firestore.FieldValue.delete();
+  const batch = db.batch();
+  let writes = 0;
+  let prev = new Date();
+  let current = true;
+  for (const [i, d] of docs.entries()) {
+    const data = d.data();
+    if (!data.dueDatePausedUntilSignup) continue;
+    if (i < firstNotDone || firstNotDone === -1 || DONE.has(data.status)) {
+      if (resume) { batch.update(d.ref, { dueDatePausedUntilSignup: del }); writes++; }
+      continue;
+    }
+    const days = Number(data.relativeDueDays) || 0;
+    if (!days) {
+      if (resume) { batch.update(d.ref, { dueDatePausedUntilSignup: del }); writes++; }
+      continue;
+    }
+    const due = addDaysAtDueTime(prev, days);
+    prev = due;
+    const isCurrent = current;
+    current = false;
+    const oldMs = data.dueDate?.toMillis?.() ?? 0;
+    if (!resume && oldMs === due.getTime() && !!data.dueDateWaitsForPrevious === !isCurrent) continue;
+    batch.update(d.ref, {
+      dueDate: admin.firestore.Timestamp.fromDate(due),
+      dueDateWaitsForPrevious: !isCurrent,
+      ...(resume ? { dueDatePausedUntilSignup: del, ...(isCurrent ? { dueDateSetAt: admin.firestore.FieldValue.serverTimestamp() } : {}) } : {}),
+      // Same as any moved date: reminders count from the new one.
+      deadlineReminder7dSentAt: del,
+      deadlineReminder1dSentAt: del,
+      lastOverdueReminderDate: del,
+      supervisorOverdueAlertDaysLate: del,
+      coordinatorOverdueAlertDaysLate: del,
+      deadlineRemindersDueDateMs: del,
+    });
+    writes++;
+  }
+  if (writes) await batch.commit();
+  return writes;
+}
+
+/** Hourly (index.ts): keeps every paused project's dates at now + duration. */
+export async function sweepPausedMilestoneDates(): Promise<void> {
+  const snap = await db.collection('milestones').where('dueDatePausedUntilSignup', '==', true).get();
+  const projectIds = new Set(snap.docs.map((d) => d.data().projectId).filter((x): x is string => typeof x === 'string'));
+  for (const projectId of projectIds) {
+    try {
+      // Safety net: the student already signed up (their record is no longer
+      // a placeholder) but the resume at signup didn't run — start the clock.
+      const project = (await db.collection('projects').doc(projectId).get()).data();
+      const studentIds: string[] = project?.enrolledStudentIds ?? [];
+      const students = await Promise.all(studentIds.map((id) => db.collection('users').doc(id).get()));
+      const stillUnclaimed = students.some((u) => u.exists && u.data()?.isPlaceholder === true);
+      await redatePausedMilestones(projectId, !stillUnclaimed);
+    } catch (err) {
+      console.error(`redatePausedMilestones(${projectId}) failed:`, err);
+    }
+  }
+}
+
+/** The student signed up: their milestones' clock starts now. */
+export async function resumePausedMilestoneDates(studentUid: string): Promise<void> {
+  const projects = await db.collection('projects').where('enrolledStudentIds', 'array-contains', studentUid).get();
+  for (const p of projects.docs) await redatePausedMilestones(p.id, true);
+}

@@ -107,6 +107,9 @@ export interface EnrollmentTrack {
 export interface ImportedProgress {
   startDate: Date;
   completedMilestones: number;
+  /** Not signed up yet (placeholder record): milestone time doesn't run
+   *  until they do — see relativeDueDates.ts's redatePausedMilestones. */
+  pausedUntilSignup?: boolean;
 }
 
 /** Whether a milestone ends in a number at all, or is approve/reject only —
@@ -423,6 +426,7 @@ export async function enrollStudentInProject(
         ...(importedDate ? {
           relativeDueDays: importedDate.relativeDueDays,
           dueDateWaitsForPrevious: importedDate.waits,
+          ...(imported?.pausedUntilSignup ? { dueDatePausedUntilSignup: true } : {}),
         } : {}),
         // Finished before the student was brought into the system: closed
         // as approved, past every chain stage. A milestone that takes a grade

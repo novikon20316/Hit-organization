@@ -68,6 +68,7 @@ import { samplePresenceHistory, prunePresenceHistory } from './services/presence
 import { pruneAuditLog } from './services/auditLog.js';
 import { pruneFormDrafts } from './services/formDrafts.js';
 import { runTrackedJob, runTrackedJobIfDue } from './services/systemHealth.js';
+import { sweepPausedMilestoneDates } from './services/relativeDueDates.js';
 import { sendEmailDigests } from './services/emailDigest.js';
 import { sendScheduledReminders } from './services/supervisorReminders.js';
 import { startUsersChangeWatcher } from './services/usersChangeSignal.js';
@@ -371,6 +372,11 @@ setInterval(() => {
 // CS thesis exam timers — see services/thesisExam.ts's sweepThesisExams.
 setInterval(() => {
   void runTrackedJob('sweepThesisExams', sweepThesisExams);
+}, ONE_HOUR_MS);
+// Roster students not signed up yet: their milestone dates stay at
+// now + duration — see services/relativeDueDates.ts's sweepPausedMilestoneDates.
+setInterval(() => {
+  void runTrackedJob('sweepPausedMilestoneDates', sweepPausedMilestoneDates);
 }, ONE_HOUR_MS);
 // Stuck-milestone escalation — see services/stuckMilestones.ts. Hourly so a
 // link change is picked up (and the clock restarted) within the hour.

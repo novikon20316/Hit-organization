@@ -30,6 +30,7 @@ import { logAuditEvent } from './auditLog.js';
 import { resolveTrackPolicy } from '../config/studentTrack.js';
 import { writePrivateContact } from './privateContact.js';
 import { findUserByAnyEmail } from './userEmails.js';
+import { resumePausedMilestoneDates } from './relativeDueDates.js';
 import { FACULTY_LABEL_HE, PROGRAMS } from '../config/programs.js';
 import type { RosterEntry } from './studentRoster.js';
 
@@ -297,6 +298,8 @@ export async function finishPlaceholderClaim(newUid: string): Promise<void> {
     cleanup.delete(placeholderRef);
     await cleanup.commit();
   }
+  // Their milestones' time starts now (it didn't run while unclaimed).
+  await resumePausedMilestoneDates(newUid);
   await db.collection('users').doc(newUid).update({ placeholderClaimDone: true });
   if (user?.rosterEntryId) {
     await db.collection('approvedStudents').doc(user.rosterEntryId)
