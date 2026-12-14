@@ -16,6 +16,7 @@ import {
 import { notifyUser } from './notify.js';
 import { logProjectRecordEntry } from './projectRecords.js';
 import { relativeDurationDays, addDaysAtDueTime } from './relativeDueDates.js';
+import { closeOpenIdeasForStudent } from './studentIdeas.js';
 
 // Students may now have several open applications at once — this closes out
 // every OTHER one the instant any of the three enrollment surfaces below
@@ -465,4 +466,6 @@ export async function enrollStudentInProject(
     { he: projectDataForTemplate.titleHe ?? '', en: projectDataForTemplate.titleEn ?? '' },
     studentSnapForMajor.data()?.displayName ?? studentSnapForMajor.data()?.displayNameHe ?? '',
   );
+  // Same for any of the student's own submitted ideas still awaiting a decision.
+  await closeOpenIdeasForStudent(studentId);
 }

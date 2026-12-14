@@ -26,6 +26,7 @@ import type { AppRole } from '@/lib/roles';
 import type { FacultyId } from '@/lib/i18n';
 import type { ExaminerUser } from '@/app/coordinator/home/types';
 import { ApplicationCard } from './ApplicationCard';
+import { SupervisorIdeasPanel } from '@/components/ideas/SupervisorIdeasPanel';
 import { ProposeMeetingModal } from './ProposeMeetingModal';
 import { GradeMilestoneModal } from './GradeMilestoneModal';
 import { ProjectCard } from './ProjectCard';
@@ -369,6 +370,8 @@ function SupervisorDashboardContent() {
                   </button>
                 </div>
               )}
+
+              <SupervisorIdeasPanel onProjectCreated={fetchDashboard} />
 
               {comparableProjects(applications).length > 0 && (
                 <div className="mb-3 flex justify-end">

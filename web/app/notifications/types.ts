@@ -50,6 +50,10 @@ export const TYPE_STYLE: Record<string, { icon: string; color: string; bg: strin
   application_received: { icon: '📥', color: '#3E6C8C', bg: '#E9F0F5' },
   application_approved: { icon: '✅', color: 'var(--success)', bg: 'var(--success-bg)' },
   application_rejected: { icon: '❌', color: 'var(--danger)', bg: 'var(--danger-bg)' },
+  idea_received: { icon: '💡', color: '#3E6C8C', bg: '#E9F0F5' },
+  idea_accepted: { icon: '🎉', color: 'var(--success)', bg: 'var(--success-bg)' },
+  idea_rejected: { icon: '❌', color: 'var(--danger)', bg: 'var(--danger-bg)' },
+  idea_forwarded: { icon: '🔁', color: 'var(--accent)', bg: '#FBF3E3' },
   meeting_requested: { icon: '📅', color: 'var(--accent)', bg: '#FBF3E3' },
   milestone_graded: { icon: '✏️', color: '#6E5A99', bg: '#EFEBF6' },
   milestone_deadline_7d: { icon: '⏰', color: 'var(--accent)', bg: '#FBF3E3' },
@@ -151,6 +155,9 @@ export function computeNotifTargetRoute(type: string, role: AppRole | undefined,
     case 'application_approved':
     case 'application_rejected':
     case 'meeting_requested':
+    case 'idea_accepted':
+    case 'idea_rejected':
+    case 'idea_forwarded':
       // Always student-directed types.
       return '/student/home';
     // Student-directed milestone types land on the tab that actually shows
@@ -164,6 +171,7 @@ export function computeNotifTargetRoute(type: string, role: AppRole | undefined,
     case 'milestone_submission_confirmed':
       return '/student/home?tab=milestones';
     case 'application_received':
+    case 'idea_received':
     case 'account_created':
     case 'milestone_submitted':
       // Recipient can be any role (supervisor, coordinator, administrative

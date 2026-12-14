@@ -20,6 +20,7 @@ import { useStudentData } from '@/hooks/useStudentData';
 import { apiClient } from '@/lib/apiClient';
 import type { AppRole } from '@/lib/roles';
 import { BrowseProjects } from './BrowseProjects';
+import { SubmitIdeaSection } from '@/components/ideas/SubmitIdeaSection';
 import { BrowseSupervisors } from './BrowseSupervisors';
 import { ActiveDashboard } from './ActiveDashboard';
 import { InfoScreen } from './InfoScreen';
@@ -101,6 +102,8 @@ function StudentHomeContent() {
 
         {studentState === 'no_project' && (
           activeTab === 'overview' ? (
+            <>
+            <SubmitIdeaSection />
             <BrowseProjects
               proposals={proposals}
               studentDegree={studentDegree}
@@ -109,6 +112,7 @@ function StudentHomeContent() {
               completedCourses={studentCompletedCourses}
               onApplicationsChanged={refresh}
             />
+            </>
           ) : (
             <NoProjectTabPlaceholder tab={activeTab} studentDegree={studentDegree} studentTrack={studentTrack} />
           )
@@ -116,6 +120,8 @@ function StudentHomeContent() {
 
         {studentState === 'choose_supervisor' && (
           activeTab === 'overview' ? (
+            <>
+            <SubmitIdeaSection />
             <BrowseSupervisors
               studentFaculty={studentFaculty}
               studentDegree={studentDegree}
@@ -124,6 +130,7 @@ function StudentHomeContent() {
               supervisorSelectionRequiresApproval={supervisorSelectionRequiresApproval}
               onApplicationsChanged={refresh}
             />
+            </>
           ) : (
             <NoProjectTabPlaceholder tab={activeTab} studentDegree={studentDegree} studentTrack={studentTrack} />
           )

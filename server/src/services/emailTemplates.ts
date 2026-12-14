@@ -33,6 +33,12 @@ function escapeEmailData(data: Record<string, string>): Record<string, string> {
 export type NotificationType =
   | 'project_published'
   | 'application_received'
+  // Student-submitted ideas (controllers/ideaController.ts): to the supervisor
+  // holding it, and back to the student on each decision.
+  | 'idea_received'
+  | 'idea_accepted'
+  | 'idea_rejected'
+  | 'idea_forwarded'
   | 'application_approved'
   | 'application_declined_by_student'
   | 'application_rejected'
@@ -155,6 +161,70 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
       <p>Hello ${d.name || ''},</p>
       <p><strong>${d.studentName || ''}</strong> has applied to join your project <strong>${d.projectTitle || ''}</strong>.</p>
       <p>Log in to review the application and respond.</p>
+    `,
+  },
+
+  idea_received: {
+    subjectHe: '💡 רעיון חדש מסטודנט/ית',
+    subjectEn: '💡 New Student Idea',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>הסטודנט/ית <strong>${d.studentName || ''}</strong> מציע/ה רעיון ל${d.ideaType || ''}${d.ideaTitle ? ` <strong>${d.ideaTitle}</strong>` : ''} ומבקש/ת שתנחה/י אותו.</p>
+      ${d.forwardedBy ? `<p>הרעיון הועבר אליך על ידי ${d.forwardedBy}.</p>` : ''}
+      <p>היכנס/י למערכת כדי לקבל את הרעיון, לדחות אותו או להעביר אותו לאיש/אשת סגל אחר/ת.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p><strong>${d.studentName || ''}</strong> proposes a ${d.ideaType || ''} idea${d.ideaTitle ? ` <strong>${d.ideaTitle}</strong>` : ''} and asks you to supervise it.</p>
+      ${d.forwardedBy ? `<p>The idea was forwarded to you by ${d.forwardedBy}.</p>` : ''}
+      <p>Log in to accept it, reject it, or send it to another staff member.</p>
+    `,
+  },
+
+  idea_accepted: {
+    subjectHe: '🎉 הרעיון שלך התקבל!',
+    subjectEn: '🎉 Your Idea Was Accepted!',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>${d.supervisorName || ''} קיבל/ה את הרעיון שלך ויהיה/תהיה המנחה שלך.</p>
+      <p>ה${d.ideaType || ''} <strong>${d.projectTitle || ''}</strong> נפתח/ה והתהליך מתחיל. היכנס/י למערכת כדי לראות את אבני הדרך.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>${d.supervisorName || ''} accepted your idea and will be your supervisor.</p>
+      <p>Your ${d.ideaType || ''} <strong>${d.projectTitle || ''}</strong> has been created and the process has started. Log in to see your milestones.</p>
+    `,
+  },
+
+  idea_rejected: {
+    subjectHe: 'הרעיון שלך לא התקבל',
+    subjectEn: 'Your Idea Was Not Accepted',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>${d.supervisorName || ''} לא קיבל/ה את הרעיון שהצעת${d.ideaTitle ? ` (<strong>${d.ideaTitle}</strong>)` : ''}.</p>
+      ${d.note ? `<p>הערה: ${d.note}</p>` : ''}
+      <p>אפשר להמשיך לחפש פרויקט או מנחה במערכת, או להגיש רעיון חדש.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>${d.supervisorName || ''} did not accept your idea${d.ideaTitle ? ` (<strong>${d.ideaTitle}</strong>)` : ''}.</p>
+      ${d.note ? `<p>Note: ${d.note}</p>` : ''}
+      <p>You can keep browsing projects or supervisors in the system, or submit a new idea.</p>
+    `,
+  },
+
+  idea_forwarded: {
+    subjectHe: '🔁 הרעיון שלך הועבר לבדיקה',
+    subjectEn: '🔁 Your Idea Was Passed On for Review',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>${d.fromName || ''} העביר/ה את הרעיון שלך${d.ideaTitle ? ` (<strong>${d.ideaTitle}</strong>)` : ''} אל <strong>${d.toName || ''}</strong> לבדיקה.</p>
+      <p>תקבל/י הודעה כשתתקבל החלטה.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>${d.fromName || ''} passed your idea${d.ideaTitle ? ` (<strong>${d.ideaTitle}</strong>)` : ''} on to <strong>${d.toName || ''}</strong> for review.</p>
+      <p>You'll be notified when a decision is made.</p>
     `,
   },
 

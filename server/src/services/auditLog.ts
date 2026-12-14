@@ -16,6 +16,7 @@ import admin from 'firebase-admin';
 
 export type AuditAction =
   | 'login'
+  | 'student_idea_accepted'
   | 'logout'
   | 'role_changed'
   | 'grade_entered'

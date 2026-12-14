@@ -17,6 +17,7 @@ import { TopBar } from '../../components/shared';
 // ─── Sub-screens ──────────────────────────────────────────────────────────────
 import BrowseProjects  from '../(tabs)/Browseprojects';
 import BrowseSupervisors from '../(tabs)/BrowseSupervisors';
+import { SubmitIdeaSection } from '@/components/ideas/SubmitIdeaSection';
 import ActiveDashboard from '../(tabs)/Activedashboard';
 import InfoScreen      from './info';
 import AwaitingGradeScreen from './awaitingGrade';
@@ -112,6 +113,10 @@ export default function StudentHome() {
 
       {/* ── Main Content — smart routing ── */}
       {studentState === 'awaiting_grade' && <AwaitingGradeScreen lang={lang} isRtl={isRtl} />}
+
+      {(studentState === 'no_project' || studentState === 'choose_supervisor') && (
+        <SubmitIdeaSection lang={lang} isRtl={isRtl} />
+      )}
 
       {studentState === 'no_project' && (
         <BrowseProjects

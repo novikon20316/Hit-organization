@@ -107,6 +107,35 @@ export async function downloadAuthenticatedFile(
 
 /** Real HTTP-level failure (4xx/5xx/network) — callers can catch this and
  *  branch on `status`, e.g. redirect to /login on 401/403. */
+export interface IdeaSupervisorOption { id: string; name: string; nameHe: string; nameEn: string }
+export interface IdeaHistoryEntry {
+  action: 'submitted' | 'forwarded' | 'accepted' | 'rejected' | 'withdrawn' | 'closed';
+  byId: string; byName: string; toId?: string; toName?: string; note?: string; at: string;
+}
+export interface StudentIdea {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  facultyId: string;
+  major: string | null;
+  degreeType: string;
+  title: string;
+  projectType: 'project' | 'thesis';
+  hasFile: boolean;
+  fileName: string | null;
+  explanation: string;
+  status: 'pending' | 'processing' | 'accepted' | 'rejected' | 'withdrawn' | 'closed';
+  requestedSupervisorId: string;
+  requestedSupervisorName: string;
+  currentReviewerId: string | null;
+  currentReviewerName: string;
+  history: IdeaHistoryEntry[];
+  projectId: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -1694,6 +1723,37 @@ export const apiClient = {
     formData.append('file', file);
     const { url } = await request<{ url: string }>('/api/applications/upload-document', { method: 'POST', body: formData, raw: true });
     return url;
+  },
+
+  // ── Student-submitted ideas (server controllers/ideaController.ts) ──
+  async getIdeaOptions() {
+    return request<{ supervisors: IdeaSupervisorOption[]; allowedTypes: Array<'project' | 'thesis'> }>('/api/ideas/options', { method: 'GET' });
+  },
+  async uploadIdeaFile(file: File): Promise<{ url: string; fileName: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request<{ url: string; fileName: string }>('/api/ideas/upload-file', { method: 'POST', body: formData, raw: true });
+  },
+  async submitIdea(payload: { supervisorId: string; title: string; projectType: 'project' | 'thesis'; fileUrl?: string | null; fileName?: string | null; explanation: string }) {
+    return request<{ id: string }>('/api/ideas', { method: 'POST', body: payload });
+  },
+  async getMyIdeas() {
+    return request<{ ideas: StudentIdea[] }>('/api/ideas/mine', { method: 'GET' });
+  },
+  async withdrawIdea(ideaId: string) {
+    return request<{ ok: boolean }>(`/api/ideas/${encodeURIComponent(ideaId)}/withdraw`, { method: 'POST' });
+  },
+  async getIdeaInbox() {
+    return request<{ ideas: Array<StudentIdea & { canDecide: boolean }> }>('/api/ideas/inbox', { method: 'GET' });
+  },
+  async getIdeaFileUrl(ideaId: string) {
+    return request<{ url: string }>(`/api/ideas/${encodeURIComponent(ideaId)}/file-url`, { method: 'GET' });
+  },
+  async getIdeaForwardCandidates(ideaId: string) {
+    return request<{ supervisors: IdeaSupervisorOption[] }>(`/api/ideas/${encodeURIComponent(ideaId)}/forward-candidates`, { method: 'GET' });
+  },
+  async decideIdea(ideaId: string, payload: { decision: 'accept' | 'reject' | 'forward'; note?: string; forwardToId?: string }) {
+    return request<{ status: string; projectId?: string }>(`/api/ideas/${encodeURIComponent(ideaId)}/decision`, { method: 'POST', body: payload });
   },
 
   async withdrawApplication(applicationId: string) {

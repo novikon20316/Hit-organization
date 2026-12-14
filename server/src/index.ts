@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import dotenv from 'dotenv'
 import userRoutes         from './routes/users.js';
 import applicationRoutes  from './routes/applications.js';
+import ideaRoutes from './routes/ideas.js';
 import milestoneRoutes    from './routes/milestones.js';
 import relayTaskRoutes    from './routes/relayTasks.js';
 import thesisExamRoutes   from './routes/thesisExam.js';
@@ -265,6 +266,7 @@ app.use('/api/project-coordinator', projectCoordinatorRoutes);
 app.use('/api/supervisor',    supervisorRoute);
 app.use('/api/student',       studentRoutes);
 app.use('/api/applications', applicationRoutes);
+app.use('/api/ideas',        ideaRoutes);
 app.use('/api/staff',         staffRoutes);
 app.use('/api/auth',          authRoutes);
 // PUBLIC — no verifyToken. A failed login has no token to attach; identity

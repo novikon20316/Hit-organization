@@ -70,6 +70,10 @@ export const TYPE_STYLE: Record<string, { icon: string; color: string; bg: strin
   application_received:   { icon: '📥', color: '#2E86FF', bg: '#EFF6FF' },
   application_approved:   { icon: '✅', color: '#10B981', bg: '#ECFDF5' },
   application_rejected:   { icon: '❌', color: '#EF4444', bg: '#FEF2F2' },
+  idea_received:          { icon: '💡', color: '#2E86FF', bg: '#EFF6FF' },
+  idea_accepted:          { icon: '🎉', color: '#10B981', bg: '#ECFDF5' },
+  idea_rejected:          { icon: '❌', color: '#EF4444', bg: '#FEF2F2' },
+  idea_forwarded:         { icon: '🔁', color: '#F59E0B', bg: '#FFFBEB' },
   meeting_requested:      { icon: '📅', color: '#F97316', bg: '#FFF7ED' },
   milestone_graded:       { icon: '✏️', color: '#8B5CF6', bg: '#F5F3FF' },
   milestone_deadline_7d:  { icon: '⏰', color: '#F59E0B', bg: '#FFFBEB' },
@@ -151,6 +155,9 @@ export function computeNotifTargetRoute(type: string, role: string | null | unde
     case 'application_approved':
     case 'application_rejected':
     case 'meeting_requested':
+    case 'idea_accepted':
+    case 'idea_rejected':
+    case 'idea_forwarded':
     case 'milestone_graded':
     case 'milestone_deadline_7d':
     case 'milestone_deadline_1d':
@@ -159,6 +166,7 @@ export function computeNotifTargetRoute(type: string, role: string | null | unde
       // Always student-directed types.
       return '/student/home';
     case 'application_received':
+    case 'idea_received':
     case 'account_created':
     case 'milestone_submitted':
       // Recipient can be any role (supervisor, coordinator, administrative

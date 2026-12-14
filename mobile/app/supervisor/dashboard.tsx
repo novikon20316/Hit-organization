@@ -1,4 +1,5 @@
 // app/supervisor/home.tsx
+import { SupervisorIdeasPanel } from '@/components/ideas/SupervisorIdeasPanel';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -1435,6 +1436,7 @@ export default function SupervisorHome() {
         {/* ════ APPLICATIONS TAB ════ */}
         {activeTab === 'applications' && (
           <>
+            <SupervisorIdeasPanel lang={lang} isRtl={isRtl} onProjectCreated={() => fetchDashboardData(true)} />
             {calendarParam === 'connected' && (
               <View style={{ backgroundColor: '#ECFDF5', borderRadius: 10, padding: 10, marginBottom: 12 }}>
                 <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600' }}>
