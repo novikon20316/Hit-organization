@@ -19,6 +19,10 @@ import { profileFieldLabel, isSelfEditableField, type ProfileField, type SelfEdi
 const OPEN_EVENT = 'hit:open-my-details';
 const MISSING_EVENT = 'hit:my-details-missing';
 const DISMISS_KEY = 'missingDetailsPromptDismissed';
+// TEMPORARY: the "missing details" card and the red count on "My details" are
+// off until users can actually fill everything (no SMS verification yet).
+// The My details modal still opens from the sidebar/header. Flip to true to restore.
+const SHOW_MISSING_DETAILS_NOTICE = false;
 
 /** Opens the My details modal from anywhere (sidebar, header). */
 export function openMyDetails() {
@@ -76,7 +80,7 @@ export function MissingDetailsPrompt() {
   const fillable = (current?.missing ?? []).filter((f) => isSelfEditableField(f) && current!.editable.includes(f));
 
   const broadcast = useCallback(() => {
-    window.dispatchEvent(new CustomEvent(MISSING_EVENT, { detail: fillable.length }));
+    window.dispatchEvent(new CustomEvent(MISSING_EVENT, { detail: SHOW_MISSING_DETAILS_NOTICE ? fillable.length : 0 }));
   }, [fillable.length]);
 
   useEffect(() => {
@@ -93,7 +97,7 @@ export function MissingDetailsPrompt() {
   }, []);
 
   const hiddenHere = HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) || pathname === '/';
-  const showCard = signedIn && !hiddenHere && !dismissed && !modalOpen && fillable.length > 0 && !userData?.mustChangePassword;
+  const showCard = SHOW_MISSING_DETAILS_NOTICE && signedIn && !hiddenHere && !dismissed && !modalOpen && fillable.length > 0 && !userData?.mustChangePassword;
 
   const dismiss = () => {
     setDismissed(true);

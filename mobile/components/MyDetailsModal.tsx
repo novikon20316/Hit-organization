@@ -71,12 +71,17 @@ export function fillableMissing(data: MyProfileFieldsResponse | null): SelfEdita
 
 // ── Banner (under the TopBar) ───────────────────────────────────────────────
 
+// TEMPORARY: the "missing details" banner and the count on the menu's
+// My details item are off until users can actually fill everything (no SMS
+// verification yet). My details still opens from the menu. Flip to restore.
+export const SHOW_MISSING_DETAILS_NOTICE = false;
+
 export function MissingDetailsBanner({ lang, isRtl, onOpen }: { lang: Lang; isRtl: boolean; onOpen: () => void }) {
   const he = lang === 'he';
   const data = useMyProfileFields();
   const dismissed = useSyncExternalStore(subscribe, () => bannerDismissed);
   const fillable = fillableMissing(data);
-  if (dismissed || fillable.length === 0) return null;
+  if (!SHOW_MISSING_DETAILS_NOTICE || dismissed || fillable.length === 0) return null;
   const align = isRtl ? 'right' : 'left';
   return (
     <View

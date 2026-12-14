@@ -15,7 +15,7 @@ import { apiClient } from '../src/api/apiClient';
 import HeaderMenu, { type HeaderMenuItem } from './HeaderMenu';
 import { roleMenuItems } from './roleMenu';
 import { ThesisExamAlert } from './ThesisExamAlert';
-import { MyDetailsModal, MissingDetailsBanner, useMyProfileFields, fillableMissing } from './MyDetailsModal';
+import { MyDetailsModal, MissingDetailsBanner, useMyProfileFields, fillableMissing, SHOW_MISSING_DETAILS_NOTICE } from './MyDetailsModal';
 import { useNotifications } from '../src/context/NotificationsContext';
 import { useActiveRole } from '../contexts/ActiveRoleContext';
 import { COMMITTEE_TAB_ROLES, isSupervisorWithoutHigherRole } from '../firebase/roles';
@@ -608,7 +608,8 @@ export function TopBar({
   const accent = ROLE_ACCENT[role];
   const [securityModal, setSecurityModal] = useState(false);
   const [myDetailsModal, setMyDetailsModal] = useState(false);
-  const myMissingCount = fillableMissing(useMyProfileFields()).length;
+  const myMissingFillable = fillableMissing(useMyProfileFields()).length;
+  const myMissingCount = SHOW_MISSING_DETAILS_NOTICE ? myMissingFillable : 0;
   const { unreadCount, unreadByTargetScreen, isCommitteeSubstitute, hasThesisExams, markTabSeen } = useNotifications();
   const { roles } = useActiveRole();
   // Committees (app/committees.tsx): every coordinator-and-above role, plus

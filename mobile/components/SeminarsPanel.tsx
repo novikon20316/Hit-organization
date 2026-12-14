@@ -32,6 +32,10 @@ interface CalendarDefense {
 const pad = (n: number) => String(n).padStart(2, '0');
 const inputStyle = { borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 10, padding: 10, marginTop: 4, color: ap.onSurface, backgroundColor: ap.surfaceContainerLow } as const;
 
+// TEMPORARY: past dates bookable while roster-imported students whose seminar
+// already happened are caught up (server: seminarController.scheduleSeminar).
+const ALLOW_PAST_SEMINAR_DATES = true;
+
 export function SeminarsPanel({ lang, isRtl }: { lang: 'he' | 'en'; isRtl: boolean }) {
   const [seminars, setSeminars] = useState<SeminarRow[]>([]);
   const [defenses, setDefenses] = useState<CalendarDefense[]>([]);
@@ -222,7 +226,7 @@ export function SeminarsPanel({ lang, isRtl }: { lang: 'he' | 'en'; isRtl: boole
             );
           })}
         </View>
-        {!!selectedDay && selectedDay >= today && awaiting.length > 0 && (
+        {!!selectedDay && (ALLOW_PAST_SEMINAR_DATES || selectedDay >= today) && awaiting.length > 0 && (
           <Text style={{ fontSize: 11, color: ap.onSurfaceVariant, marginTop: 6, textAlign: 'center' }}>
             {lang === 'he' ? `נבחר ${formatSeminarDay(selectedDay, lang)} — "קביעת מועד" למטה ישתמש בו` : `${formatSeminarDay(selectedDay, lang)} selected — "Set date" below will use it`}
           </Text>
@@ -233,7 +237,7 @@ export function SeminarsPanel({ lang, isRtl }: { lang: 'he' | 'en'; isRtl: boole
       {dueForOutcome.map((s) => renderCard(s, outcomeActions(s)))}
 
       {awaiting.length > 0 && sectionTitle(lang === 'he' ? 'ממתינים לקביעת מועד' : 'Waiting for a date', awaiting.length)}
-      {awaiting.map((s) => renderCard(s, primaryButton(`📅 ${lang === 'he' ? 'קביעת מועד' : 'Set date'}`, () => setDateTarget({ seminar: s, date: selectedDay >= today ? selectedDay : '' }))))}
+      {awaiting.map((s) => renderCard(s, primaryButton(`📅 ${lang === 'he' ? 'קביעת מועד' : 'Set date'}`, () => setDateTarget({ seminar: s, date: (ALLOW_PAST_SEMINAR_DATES || selectedDay >= today) ? selectedDay : '' }))))}
 
       {upcoming.length > 0 && sectionTitle(lang === 'he' ? 'מועדים שנקבעו' : 'Scheduled', upcoming.length)}
       {upcoming.map((s) => renderCard(s, primaryButton(`✏️ ${lang === 'he' ? 'שינוי מועד' : 'Change date'}`, () => setDateTarget({ seminar: s, date: s.schedule!.date }))))}

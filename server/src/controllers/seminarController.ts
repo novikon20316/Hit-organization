@@ -200,8 +200,12 @@ export const scheduleSeminar = async (req: AuthenticatedRequest, res: Response) 
   const note = cleanText(req.body?.note, MAX_NOTE_LENGTH);
   if (!isValidIsoDay(date)) return res.status(400).json({ message: L(req, 'Please pick a valid date.', 'יש לבחור תאריך תקין.') });
   if (!isValidClockTime(time)) return res.status(400).json({ message: L(req, 'Please pick a valid time.', 'יש לבחור שעה תקינה.') });
+  // TEMPORARY: past dates allowed while roster-imported students whose seminar
+  // already happened (but the Excel didn't say so) are being caught up. Book
+  // the past date, then record the outcome. Set back to false when done.
+  const ALLOW_PAST_SEMINAR_DATES = true;
   const today = todayInIsrael();
-  if (date < today || seminarHasStarted({ date, time })) {
+  if (!ALLOW_PAST_SEMINAR_DATES && (date < today || seminarHasStarted({ date, time }))) {
     return res.status(400).json({ message: L(req, 'The seminar date cannot be in the past.', 'מועד הסמינר לא יכול להיות בעבר.') });
   }
 

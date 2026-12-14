@@ -30,6 +30,11 @@ interface CalendarEntry {
   seminar?: SeminarRow;
 }
 
+// TEMPORARY: past dates bookable while roster-imported students whose seminar
+// already happened are caught up (server has the matching switch in
+// seminarController.scheduleSeminar). Set back to false when done.
+const ALLOW_PAST_SEMINAR_DATES = true;
+
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayKey = (year: number, month: number, day: number) => `${year}-${pad(month + 1)}-${pad(day)}`;
 
@@ -176,7 +181,7 @@ export function SeminarsTab() {
                 const inMonth = dayNum >= 1 && dayNum <= daysInMonth;
                 const key = inMonth ? dayKey(year, month, dayNum) : '';
                 const entries = inMonth ? (entriesByDay.get(key) ?? []) : [];
-                const bookable = inMonth && key >= today && awaiting.length > 0;
+                const bookable = inMonth && (ALLOW_PAST_SEMINAR_DATES || key >= today) && awaiting.length > 0;
                 return (
                   <div
                     key={i}
@@ -450,7 +455,7 @@ function SeminarDateModal({
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">{lang === 'he' ? 'תאריך' : 'Date'}</span>
-            <IsraeliDateInput min={today} value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+            <IsraeliDateInput min={ALLOW_PAST_SEMINAR_DATES ? undefined : today} value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
           </label>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">{lang === 'he' ? 'שעה' : 'Time'}</span>
