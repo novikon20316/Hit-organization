@@ -10,9 +10,9 @@
 // Used only for the low-volume, security-sensitive limiters (2FA codes,
 // signup, login security, examiner access, final report,
 // uploads, mass messaging) — each hit is one Firestore transaction, so the
-// blanket per-request apiLimiter stays in memory. Limiters using it set
-// passOnStoreError, so a Firestore outage lets requests through instead of
-// locking every user out.
+// blanket per-request apiLimiter stays in memory. Whether a Firestore outage
+// lets requests through (cost/volume caps) or refuses them (limiters guarding
+// a guessable secret) is set per limiter — see the top of rateLimit.ts.
 
 import crypto from 'crypto';
 import type { Store, Options, IncrementResponse, ClientRateLimitInfo } from 'express-rate-limit';

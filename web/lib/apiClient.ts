@@ -1608,7 +1608,16 @@ export const apiClient = {
    *  forcing a fresh upload every time. Empty strings if there's no prior
    *  application. */
   async getLastUploadedFiles() {
-    return request<{ transcriptUrl: string; cvUrl: string }>('/api/applications/last-uploaded-files', { method: 'GET' });
+    // *ViewUrl: what "view file" opens — a protected (L8) stored URL 401s on
+    // its own. Absent from an older server, hence optional.
+    return request<{ transcriptUrl: string; cvUrl: string; transcriptViewUrl?: string; cvViewUrl?: string }>('/api/applications/last-uploaded-files', { method: 'GET' });
+  },
+
+  /** A signed link to an application's CV/transcript, after a server-side
+   *  access check (L8 — new uploads are stored privately). A legacy public
+   *  file's URL comes back unchanged. */
+  async getApplicationDocumentUrl(applicationId: string, kind: 'cv' | 'transcript') {
+    return request<{ url: string }>(`/api/applications/${encodeURIComponent(applicationId)}/document-url?kind=${kind}`, { method: 'GET' });
   },
 
   async applyToProject(payload: { projectId: string; transcriptUrl: string; cvUrl: string; notes: string; selectedProjectType?: 'project' | 'thesis' }) {
@@ -3271,6 +3280,28 @@ export const apiClient = {
       method: 'POST',
       body: { code },
     });
+  },
+
+  /** POST /api/examiner-access/:token/access-log — 'opened' / 'downloaded_thesis'.
+   *  This and the three below replaced lib/examinerTokens.ts's direct
+   *  Firestore writes (L13); the server enforces status steps + timestamps. */
+  async recordExaminerTokenAccess(token: string, action: 'opened' | 'downloaded_thesis') {
+    return request<{ success: boolean }>(`/api/examiner-access/${encodeURIComponent(token)}/access-log`, { method: 'POST', body: { action } });
+  },
+
+  /** POST /api/examiner-access/:token/accept — pending → accepted. */
+  async acceptExaminerToken(token: string) {
+    return request<{ success: boolean }>(`/api/examiner-access/${encodeURIComponent(token)}/accept`, { method: 'POST', body: {} });
+  },
+
+  /** POST /api/examiner-access/:token/decline — pending → declined. */
+  async declineExaminerToken(token: string, reason: string) {
+    return request<{ success: boolean }>(`/api/examiner-access/${encodeURIComponent(token)}/decline`, { method: 'POST', body: { reason } });
+  },
+
+  /** POST /api/examiner-access/:token/submit-opinion — accepted → submitted. */
+  async submitExaminerTokenOpinion(token: string, opinion: { criteria: Record<string, number>; overallComments: string; recommendation: string }) {
+    return request<{ success: boolean }>(`/api/examiner-access/${encodeURIComponent(token)}/submit-opinion`, { method: 'POST', body: opinion });
   },
 
   /** GET /api/change-signals/defense-schedule — public, data-free marker

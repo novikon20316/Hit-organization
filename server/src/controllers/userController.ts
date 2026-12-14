@@ -7,7 +7,9 @@ import { AuthenticatedRequest, verifyToken, forgetTokensValidAfter } from '../mi
 import { DEGREE_LENGTHS } from '../config/degreeLengths.js';
 import { VALID_MAJORS, MAJORS_BY_FACULTY } from '../config/majors.js';
 import { checkDeletionEligibility, requestDeletion, cancelDeletion } from '../services/accountDeletion.js';
-import { checkStudentEligibility, markRosterEntryUsed, getRosterEntry } from '../services/studentRoster.js';
+import { checkStudentEligibility, markRosterEntryUsed, getRosterEntry, normalizeStudentId } from '../services/studentRoster.js';
+import type { Options as RateLimitOptions } from 'express-rate-limit';
+import { FirestoreRateLimitStore } from '../middleware/firestoreRateLimitStore.js';
 import { placeImportedStudent } from '../services/importedStudentPlacement.js';
 import { isAllowedStudentEmailDomain, STUDENT_ALLOWED_EMAIL_DOMAINS } from '../services/emailValidation.js';
 import { hashPassword, getTempPasswordHash, clearTempPasswordHash } from '../services/userImportExport.js';
@@ -135,20 +137,50 @@ function withRecomputedEligibility(data: FirebaseFirestore.DocumentData): Fireba
 // This is a fail-fast UX check only; syncData below re-checks the same thing
 // authoritatively (right before the Firestore profile is written) and is the
 // real gate — this endpoint existing or being skipped can't bypass that.
+//
+// L9: every roster-based refusal (not on the list / already registered /
+// different program) now gets ONE generic answer, so the public endpoint no
+// longer tells a stranger which of those applies to a given ID number. Only
+// input-format errors (bad ID format etc.) keep their own message — they say
+// nothing about the roster. Requiring a signup token instead would break the
+// web and mobile signup screens, which call this before the Firebase account
+// exists precisely so an ineligible student isn't left with a half-made
+// account. Residual: eligible:true still confirms a match for that ID +
+// faculty + degree — inherent to a pre-check, held down by the endpoint's own
+// fail-closed per-IP limit (eligibilityCheckLimiter).
 export const verifyStudentEligibility = async (req: Request, res: Response) => {
-  const { studentId, facultyId, degreeType, major } = req.body;
+  const { studentId, facultyId, degreeType, major } = req.body ?? {};
   if (!studentId || !facultyId || !degreeType) {
     return res.status(400).json({ eligible: false, message: L(req, 'Missing studentId, facultyId, or degreeType.', 'חסרים פרטי מספר סטודנט, פקולטה או סוג תואר.') });
   }
 
   try {
-    const result = await checkStudentEligibility(studentId, facultyId, degreeType, major);
-    return res.status(200).json({ eligible: result.eligible, message: result.reason });
+    const result = await checkStudentEligibility(String(studentId), String(facultyId), String(degreeType), typeof major === 'string' ? major : null);
+    if (result.eligible) return res.status(200).json({ eligible: true });
+    if (result.inputError) return res.status(200).json({ eligible: false, message: result.reason });
+    return res.status(200).json({
+      eligible: false,
+      message: L(
+        req,
+        'We could not confirm this ID number for registration in this faculty and degree. Check the details, or contact your faculty coordinator.',
+        'לא ניתן לאשר הרשמה עם מספר תעודת הזהות הזה בפקולטה ובתואר שנבחרו. יש לבדוק את הפרטים או לפנות לרכז/ת הפקולטה.',
+      ),
+    });
   } catch (error: any) {
     console.error('verifyStudentEligibility error:', error);
     return res.status(500).json({ eligible: false, message: L(req, 'Failed to verify eligibility.', 'בדיקת הזכאות נכשלה.') });
   }
 };
+
+// L4: the per-email/per-IP signup limiters (middleware/rateLimit.ts) still
+// let someone with many inboxes and IPs keep guessing the name that goes with
+// one known ID number. So name mismatches are also counted per ID number:
+// after SIGNUP_ID_NAME_FAIL_LIMIT in 24h, that ID can't be tried again until
+// the window ends (the student's coordinator can still help). Counted only
+// on a name mismatch — an ID that isn't on the roster has no name to guess.
+const SIGNUP_ID_NAME_FAIL_LIMIT = 5;
+const signupIdNameFailures = new FirestoreRateLimitStore('signupIdNameFail');
+signupIdNameFailures.init({ windowMs: 24 * 60 * 60 * 1000 } as RateLimitOptions);
 
 // ─── POST /api/users/sync ─────────────────────────────────────────────────────
 // Self-service signup sync only — the client is an unprivileged, freshly
@@ -343,6 +375,17 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
     // MEDIUM FIX (M2): the roster check and claim used to be separate,
     // non-atomic steps, so two concurrent signups with the same ID number
     // could both pass and both create accounts.
+    // Read outside the transaction; a store error throws to the 500 below,
+    // so this cap fails closed like the signup limiters.
+    const idKey = normalizeStudentId(typeof studentId === 'string' ? studentId : String(studentId ?? ''));
+    if (idKey && ((await signupIdNameFailures.get(idKey))?.totalHits ?? 0) >= SIGNUP_ID_NAME_FAIL_LIMIT) {
+      return res.status(429).json({ error: L(
+        req,
+        'Too many failed registration attempts for this ID number. Please try again tomorrow, or contact your faculty coordinator.',
+        'יותר מדי ניסיונות הרשמה כושלים עבור מספר תעודת הזהות הזה. יש לנסות שוב מחר או לפנות לרכז/ת הפקולטה.',
+      ) });
+    }
+
     const outcome = await db.runTransaction(async (tx) => {
       const existingSnap = await tx.get(userRef);
       if (existingSnap.exists) return { kind: 'exists' as const };
@@ -357,6 +400,7 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
     });
 
     if (outcome.kind === 'ineligible' && outcome.nameMismatch) {
+      if (idKey) await signupIdNameFailures.increment(idKey);
       // Possible attempt to register with someone else's ID number. Logged
       // with what was typed (never the roster name) for staff to review.
       await logAuditEvent({

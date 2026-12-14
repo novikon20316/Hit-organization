@@ -8,7 +8,8 @@ import {
   confirmMeetingSlot,
   uploadApplicationDocument,
   uploadDocumentMiddleware,
-  handleUploadDocumentError
+  handleUploadDocumentError,
+  getApplicationDocumentUrl
 } from '../controllers/applicationController.js';
 import {verifyToken } from '../middleware/auth.js';
 import { applicationUploadLimiter } from '../middleware/rateLimit.js';
@@ -20,6 +21,8 @@ router.post('/apply', verifyToken, applyApplication)
 router.post('/upload-document', verifyToken, applicationUploadLimiter, uploadDocumentMiddleware, handleUploadDocumentError, verifyFileSignatures, uploadApplicationDocument)
 router.get('/pending', verifyToken, pendingApplication)
 router.get('/last-uploaded-files', verifyToken, getLastUploadedFiles)
+// L8: signed link to a protected CV/transcript, after an access check.
+router.get('/:id/document-url', verifyToken, getApplicationDocumentUrl)
 router.post('/:id/withdraw', verifyToken, withdrawApplication)
 router.post('/:id/confirm-start', verifyToken, confirmApplicationStart)
 router.post('/:id/confirm-meeting', verifyToken, confirmMeetingSlot)

@@ -13,6 +13,7 @@ import {
   registerDevice, removeDevice, removeAllDevices, biometricLogin, removeDeviceByReportKey, isValidDeviceId,
 } from '../services/biometricDevices.js';
 import { logAuditEvent } from '../services/auditLog.js';
+import { verifyTotpOnce } from '../services/totpVerify.js';
 
 const RECOVERY_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -124,12 +125,9 @@ export const verify2FA = async (req: AuthenticatedRequest, res: Response) => {
     const totpDoc = await totpRef(user.uid).get();
     const { secretTemp } = totpDoc.data() ?? {};
 
-    const verified = speakeasy.totp.verify({
-      secret: secretTemp,
-      encoding: 'base32',
-      token,
-      window: 1,
-    });
+    // Single-use check (services/totpVerify.ts) — also burns this step so the
+    // enrollment code can't be replayed at the login step right after.
+    const verified = await verifyTotpOnce(user.uid, token, 'secretTemp');
 
     if (!verified) return res.status(400).json({ error: L(req, 'Invalid code. Try again.', 'קוד שגוי. נסה/נסי שוב.') });
 
@@ -183,15 +181,9 @@ export const login2FA = async (req: AuthenticatedRequest, res: Response) => {
 
     if (!totp_enabled) return res.status(400).json({ error: L(req, '2FA not set up.', 'האימות הדו-שלבי לא הוגדר.') });
 
-    const totpDoc = await totpRef(user.uid).get();
-    const { secret: totp_secret } = totpDoc.data() ?? {};
-
-    const verified = speakeasy.totp.verify({
-      secret: totp_secret,
-      encoding: 'base32',
-      token,
-      window: 1,
-    });
+    // Single-use: a code already accepted (by any endpoint) is refused for
+    // the rest of its ~90s window — services/totpVerify.ts.
+    const verified = await verifyTotpOnce(user.uid, token);
 
     if (!verified) return res.status(401).json({ error: L(req, 'Invalid 2FA code.', 'קוד אימות דו-שלבי שגוי.') });
 

@@ -20,6 +20,7 @@ import {
 } from '../services/examinerFinancial.js';
 import { MILESTONE_FILE_TYPES } from '../services/workflowTemplates.js';
 import { fixMulterFilenameEncoding } from '../utils/fileNameEncoding.js';
+import { withFileSignatureCheck } from '../services/fileSignature.js';
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
 
@@ -43,7 +44,10 @@ const upload = multer({
     cb(null, true);
   },
 });
-export const onboardingUploadMiddleware: RequestHandler = upload.single('file') as unknown as RequestHandler;
+// L7: the onboarding routes never mounted verifyFileSignatures, so a raw
+// client could store HTML/SVG declared as PDF. Bundled into the middleware
+// itself so routes/examinerAccess.ts doesn't need to change.
+export const onboardingUploadMiddleware: RequestHandler = withFileSignatureCheck(upload.single('file') as unknown as RequestHandler) as RequestHandler;
 
 export const handleOnboardingUploadError: import('express').ErrorRequestHandler = (err, _req, res, next) => {
   if (err instanceof UnsupportedFileTypeError) {

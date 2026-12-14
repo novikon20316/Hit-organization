@@ -8,6 +8,7 @@
 // never block or fail a student's application submission.
 
 import { safePdfParse } from './documentLimits.js';
+import { signedUrlForStoredFile } from './protectedFiles.js';
 import { askClaude } from './anthropicClient.js';
 import { formatPrerequisite, type PrerequisiteSpec } from './prerequisites.js';
 
@@ -63,7 +64,8 @@ export async function screenApplication(params: {
     const timeout = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetch(params.cvUrl, { signal: controller.signal });
+      // L8: a protected (authenticated) upload needs a signed link to fetch.
+      response = await fetch(signedUrlForStoredFile(params.cvUrl), { signal: controller.signal });
     } finally {
       clearTimeout(timeout);
     }

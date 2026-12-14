@@ -2,9 +2,9 @@
 
 // app/examiner-access/OpinionForm.tsx
 // Criteria scoring, recommendation, comments, and submission — the external
-// examiner's actual review. Writes directly to Firestore via
-// lib/examinerTokens.ts's submitExaminerOpinion, same as accept/decline
-// (this document has no server-mediated write path; see firestore.rules).
+// examiner's actual review. Submitted through lib/examinerTokens.ts's
+// submitExaminerOpinion, which posts to the server (it validates the scores
+// and moves the token to 'submitted').
 
 import { useState } from 'react';
 import { submitExaminerOpinion } from '@/lib/examinerTokens';
@@ -15,6 +15,7 @@ import { OPINION_CRITERIA, RECOMMENDATION_OPTIONS, type Recommendation, type Gra
 
 interface OpinionFormProps {
   token: string;
+  /** Unused since the server fills in submittedBy (L13); kept so callers needn't change. */
   examinerName: string;
   gradingComponents?: GradingComponentSpec[];
   onSubmitted: () => void;
@@ -31,7 +32,7 @@ interface ActiveGradingField {
   en: string;
 }
 
-export function OpinionForm({ token, examinerName, gradingComponents, onSubmitted }: OpinionFormProps) {
+export function OpinionForm({ token, gradingComponents, onSubmitted }: OpinionFormProps) {
   const { lang, t } = useLanguage();
 
   const activeFields: ActiveGradingField[] = gradingComponents?.length
@@ -81,13 +82,11 @@ export function OpinionForm({ token, examinerName, gradingComponents, onSubmitte
 
     setSubmitting(true);
     try {
+      // Total, name and time are filled in server-side (L13).
       await submitExaminerOpinion(token, {
         criteria: Object.fromEntries(activeFields.map((f) => [f.key, parseFloat(scores[f.key])])),
-        totalScore,
         overallComments: overallComments.trim(),
         recommendation,
-        submittedBy: examinerName,
-        submittedAt: new Date().toISOString(),
       });
       draft.clear();
       onSubmitted();

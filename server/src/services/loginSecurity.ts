@@ -21,7 +21,8 @@ import crypto from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { db, auth } from '../config/firebase.js';
 import { sendNotificationEmail } from './emailService.js';
-import { generateTempPassword, setTempPasswordHash, hashPassword } from './userImportExport.js';
+import { generateTempPassword, setTempPasswordHash } from './userImportExport.js';
+import { serverHmac } from './serverSecret.js';
 import { logAuditEvent } from './auditLog.js';
 import { removeAllDevices } from './biometricDevices.js';
 
@@ -42,7 +43,7 @@ const FAILURE_THRESHOLD = 3;
 //      doesn't make the endpoint immune to a patient, deliberately-throttled
 //      attacker — no unauthenticated check fully can — but it closes the
 //      trivial "fire 3 requests in under a second" version of the attack,
-//      and is backed up by the loginSecurityLimiter IP rate limit already
+//      and is backed up by the failedLoginReportLimiter IP rate limit already
 //      on this route plus the new system_admin "locked accounts" view below,
 //      which gives fast visibility + a one-click lift if it ever fires on a
 //      real account.
@@ -293,7 +294,11 @@ export async function reportFailedLogin(
   });
 
   const securityRef = securityDocRef(uid);
-  const passwordHash = hashPassword(password);
+  // Keyed HMAC, not a bare SHA-256: this value only feeds the equality check
+  // below, and an unsalted hash of a real near-miss password is crackable
+  // offline from a leaked doc. Key: LOGIN_SECURITY_HMAC_SECRET or
+  // systemSecrets/loginSecurityHmac. Old SHA-256 values just don't match once.
+  const passwordHash = await serverHmac('loginSecurityHmac', 'LOGIN_SECURITY_HMAC_SECRET', password);
 
   const shouldCreateIncident = await db.runTransaction(async (transaction) => {
     const snap = await transaction.get(securityRef);

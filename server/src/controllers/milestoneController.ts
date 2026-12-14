@@ -25,6 +25,7 @@ import { logProjectRecordEntry } from '../services/projectRecords.js';
 import { getUserRoles, matchedRole } from '../middleware/auth.js';
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
+import { storedExtensionFor } from '../services/fileSignature.js';
 
 const db = admin.firestore();
 
@@ -277,7 +278,9 @@ export const submitMilestone = async (req: AuthenticatedRequest, res: Response) 
         // milestone file panel's iframe) gets treated as an opaque
         // download instead of rendering inline. Passing the original
         // extension as `format` makes Cloudinary append it to the URL.
-        const ext = file.originalname.includes('.') ? file.originalname.split('.').pop() : undefined;
+        // L7: the extension comes from the server-checked type, never the
+        // client's file name — `thesis.html` with PDF bytes is stored as .pdf.
+        const ext = storedExtensionFor(file);
 
         const result = await cloudinary.uploader.upload(dataUri, {
           resource_type: 'raw',

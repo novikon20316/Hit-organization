@@ -37,6 +37,7 @@ import { mergeUsers, MergeError } from '../services/userMerge.js';
 import { linkPendingSupervisorAssignments } from '../services/pendingSupervisorLink.js';
 import { findUserByAnyEmail } from '../services/userEmails.js';
 import { removeAllDevices } from '../services/biometricDevices.js';
+import { appendCappedAccessLog } from '../services/examinerAccess.js';
 
 const db = admin.firestore();
 
@@ -2003,7 +2004,8 @@ export const extendDefenseAccessGrant = async (req: AuthenticatedRequest, res: R
             newExpiresAt: newExpiresAtISO,
             reason: reason ?? '',
           },
-          accessLog: admin.firestore.FieldValue.arrayUnion({ action: 'admin_extended', timestamp: now.toISOString() }),
+          // Capped (L10); built from this transaction's fresh read, so it's race-safe too.
+          accessLog: appendCappedAccessLog(grant.accessLog, { action: 'admin_extended', timestamp: now.toISOString() }),
         });
       });
     } catch (err: any) {

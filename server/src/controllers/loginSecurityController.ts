@@ -55,13 +55,17 @@ export const reportFailedLoginAttempt = async (req: Request, res: Response) => {
     return res.status(400).json({ message: L(req, 'email and password are required.', 'יש להזין אימייל וסיסמה.') });
   }
 
-  try {
-    const result = await reportFailedLogin(email.trim(), password, req.ip ?? '');
-    return res.status(200).json(result);
-  } catch (error: any) {
+  // Reply first, count after (L1): verifying the password, looking up the
+  // account and running the counter transaction only happen for an existing
+  // password account, so awaiting them made the response time reveal whether
+  // an email is registered. The body is constant for the same reason — a
+  // `locked: true` would itself confirm the account exists. Clients still
+  // read `locked`, so it stays in the shape (always false); a locked owner
+  // learns from the lockout email and, on the next try, auth/user-disabled.
+  res.status(200).json({ locked: false });
+  reportFailedLogin(email.trim(), password, req.ip ?? '').catch((error) => {
     console.error('reportFailedLoginAttempt error:', error);
-    return res.status(500).json({ message: L(req, 'Failed to process login report.', 'עיבוד דיווח הכניסה הכושלת נכשל.') });
-  }
+  });
 };
 
 /**

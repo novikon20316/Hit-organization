@@ -13,6 +13,7 @@ import { resolveEffectiveTrack } from '../config/studentTrack.js'
 import { createMeetingEvent, isCalendarConnected } from '../services/googleCalendarService.js'
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
+import { authenticatedPathOf, isAuthenticatedCloudinaryUrl, signedUrlForStoredFile, unsignedStoredUrl } from '../services/protectedFiles.js';
 
 const db = admin.firestore();
 
@@ -69,12 +70,17 @@ export const uploadApplicationDocument = async (req: AuthenticatedRequest, res: 
   try {
     const base64 = file.buffer.toString('base64');
     const dataUri = `data:${file.mimetype};base64,${base64}`;
+    // L8: CVs/transcripts are `authenticated` (a plain URL 401s), under a
+    // per-student folder so applyApplication can check a submitted URL is
+    // the caller's own upload. The returned secure_url is only an
+    // identifier — viewers get a signed link from getApplicationDocumentUrl.
     const result = await cloudinary.uploader.upload(dataUri, {
       resource_type: 'raw',
-      folder: 'applications',
+      type: 'authenticated',
+      folder: `applications/${req.user!.uid}`,
       format: 'pdf',
     });
-    return res.status(200).json({ url: result.secure_url });
+    return res.status(200).json({ url: unsignedStoredUrl(result.secure_url) });
   } catch (uploadError) {
     // Same reasoning as milestoneController.ts's submitMilestone: a
     // misconfigured/rotated Cloudinary credential shouldn't reach the
@@ -163,7 +169,15 @@ export const getLastUploadedFiles = async (req: AuthenticatedRequest, res: Respo
     const transcriptUrl = byRecency.find((a) => isPdfUrl(a.transcriptUrl))?.transcriptUrl ?? '';
     const cvUrl = byRecency.find((a) => isPdfUrl(a.cvUrl))?.cvUrl ?? '';
 
-    return res.status(200).json({ transcriptUrl, cvUrl });
+    // transcriptUrl/cvUrl are what gets resubmitted; the *ViewUrl pair is
+    // what the "view file" link opens (L8 — an authenticated stored URL
+    // 401s on its own; a legacy public one comes back unchanged).
+    return res.status(200).json({
+      transcriptUrl,
+      cvUrl,
+      transcriptViewUrl: transcriptUrl ? signedUrlForStoredFile(transcriptUrl) : '',
+      cvViewUrl: cvUrl ? signedUrlForStoredFile(cvUrl) : '',
+    });
   } catch (error) {
     console.error('getLastUploadedFiles error:', error);
     return res.status(500).json({ message: L(req, 'Internal server error', 'שגיאת שרת פנימית.') });
@@ -236,6 +250,14 @@ export const applyApplication = async(req:AuthenticatedRequest,res:Response) =>{
     // screening.
     if (!isPdfUrl(transcriptUrl) || !isPdfUrl(cvUrl)) {
         return res.status(400).json({ success: false, message: L(req, 'Transcript and CV must be PDF files.', 'הגיליון הרשמי וקורות החיים חייבים להיות בקובצי PDF.') });
+    }
+    // L8: a protected (authenticated) file must be this student's own upload
+    // — otherwise a student who got hold of another student's stored URL
+    // could attach it and have the supervisor's signed link opened for it.
+    for (const url of [transcriptUrl, cvUrl]) {
+        if (isAuthenticatedCloudinaryUrl(url) && !(authenticatedPathOf(url) ?? '').startsWith(`applications/${studentId}/`)) {
+            return res.status(400).json({ success: false, message: L(req, 'Please upload the file again.', 'יש להעלות את הקובץ מחדש.') });
+        }
     }
     try {
         // ✅ Fetch student + project in parallel (was only fetching project before)
@@ -476,6 +498,55 @@ export const withdrawApplication = async(req:AuthenticatedRequest,res:Response) 
         res.status(500).json({ message: L(req, 'Internal server error', 'שגיאת שרת פנימית.') });
     }
 }
+
+// ─── GET /api/applications/:id/document-url?kind=cv|transcript ───────────────
+// L8: the only way a viewer gets an openable link to a protected CV or
+// transcript. Same audience as firestore.rules' applications read rule: the
+// applicant, the project's supervisor, a cross-faculty user, or a manager /
+// grad-school head of the application's faculty. A legacy public URL is
+// returned unchanged, so old applications keep opening the same way.
+const CROSS_FACULTY_ROLES_ALL = ['grad_school_head', 'internal_examiner'];
+const FACULTY_MANAGER_ROLES = ['coordinator', 'faculty_admin', 'program_head', 'administrative_secretary', 'grad_school_head'];
+
+export const getApplicationDocumentUrl = async (req: AuthenticatedRequest, res: Response) => {
+    const uid = req.user?.uid;
+    if (!uid || !req.user) return res.status(401).json({ message: L(req, 'Unauthorized', 'אין הרשאה.') });
+    const { id } = req.params;
+    const kind = req.query.kind;
+    if (!id || typeof id !== 'string' || (kind !== 'cv' && kind !== 'transcript')) {
+        return res.status(400).json({ message: L(req, 'Invalid request.', 'בקשה לא תקינה.') });
+    }
+    try {
+        const snap = await db.collection('applications').doc(id).get();
+        const data = snap.data();
+        const url = data?.[kind === 'cv' ? 'cvUrl' : 'transcriptUrl'];
+        if (!data || typeof url !== 'string' || !url) {
+            return res.status(404).json({ message: L(req, 'File not found.', 'הקובץ לא נמצא.') });
+        }
+
+        let allowed = data.studentId === uid || (!!data.supervisorId && data.supervisorId === uid);
+        if (!allowed) {
+            // Mirrors the rules' isCrossFaculty / isFacultyManager+sameFaculty,
+            // which read the user doc (coordinatorScopeFacultyIds isn't on req.user).
+            const userSnap = await db.collection('users').doc(uid).get();
+            const u = userSnap.data() ?? {};
+            const role = u.role as string | undefined;
+            const facultyId = u.facultyId as string | undefined;
+            const scopeIds: string[] = Array.isArray(u.coordinatorScopeFacultyIds) ? u.coordinatorScopeFacultyIds : [];
+            const appFaculty = (data.facultyId as string | undefined) ?? '';
+            const active = u.isActive !== false;
+            const crossFaculty = role === 'system_admin' || (!!role && CROSS_FACULTY_ROLES_ALL.includes(role) && facultyId === 'all');
+            const sameFaculty = facultyId === appFaculty || facultyId === 'all' || scopeIds.includes(appFaculty) || scopeIds.includes('all');
+            allowed = active && (crossFaculty || (!!role && FACULTY_MANAGER_ROLES.includes(role) && sameFaculty));
+        }
+        if (!allowed) return res.status(403).json({ message: L(req, 'Access denied.', 'הגישה נדחתה.') });
+
+        return res.status(200).json({ url: signedUrlForStoredFile(url) });
+    } catch (error) {
+        console.error('getApplicationDocumentUrl error:', error);
+        return res.status(500).json({ message: L(req, 'Failed to open the file.', 'פתיחת הקובץ נכשלה.') });
+    }
+};
 
 // ─── POST /api/applications/:id/confirm-start ────────────────────────────────
 // A supervisor's approval no longer starts the project on its own (see

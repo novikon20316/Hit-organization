@@ -28,6 +28,7 @@
 import crypto from 'crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../config/firebase.js';
+import { storedExtensionFor } from './fileSignature.js';
 
 export function hashExaminerEmail(email: string): string {
   return crypto.createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
@@ -131,7 +132,8 @@ async function uploadAuthenticatedDocument(
 ): Promise<{ publicId: string; format?: string }> {
   const base64 = file.buffer.toString('base64');
   const dataUri = `data:${file.mimetype};base64,${base64}`;
-  const ext = file.originalname.includes('.') ? file.originalname.split('.').pop() : undefined;
+  // L7: from the server-checked type, never the client's file name.
+  const ext = storedExtensionFor(file);
   const result = await cloudinary.uploader.upload(dataUri, {
     resource_type: 'raw',
     type: 'authenticated',

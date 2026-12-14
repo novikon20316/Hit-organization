@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
+import { openApplicationDocument } from '@/lib/openApplicationDocument';
 import type { Application } from './types';
 
 const STATUS_LABEL: Record<string, { he: string; en: string }> = {
@@ -76,6 +77,14 @@ export function ApplicationCard({ application: app, onDecided, onProposeMeeting,
   // project/application context is carried by the chat doc itself, so this
   // just opens (or resumes) the same plain 1:1 thread the global Notifications
   // "+" inbox would produce, from directly where the context actually is.
+  // L8: the CV/transcript link is fetched on click (access-checked server-side).
+  const openDocument = async (kind: 'cv' | 'transcript') => {
+    setError('');
+    if (!(await openApplicationDocument(app.id, kind))) {
+      setError(lang === 'he' ? 'פתיחת הקובץ נכשלה' : 'Failed to open the file');
+    }
+  };
+
   const messageStudent = async () => {
     setMessaging(true);
     setError('');
@@ -171,24 +180,22 @@ export function ApplicationCard({ application: app, onDecided, onProposeMeeting,
 
           <div className="flex flex-wrap gap-1.5">
             {app.transcriptUrl && (
-              <a
-                href={app.transcriptUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => openDocument('transcript')}
                 className="rounded-full border border-supervisor-outline-variant bg-supervisor-surface-container-low px-2.5 py-1 text-xs font-medium text-supervisor-on-surface hover:border-supervisor-primary hover:text-supervisor-primary"
               >
                 📄 {lang === 'he' ? 'גיליון ציונים' : 'Transcript'}
-              </a>
+              </button>
             )}
             {app.cvUrl && (
-              <a
-                href={app.cvUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => openDocument('cv')}
                 className="rounded-full border border-supervisor-outline-variant bg-supervisor-surface-container-low px-2.5 py-1 text-xs font-medium text-supervisor-on-surface hover:border-supervisor-primary hover:text-supervisor-primary"
               >
                 📋 {lang === 'he' ? 'קורות חיים' : 'CV'}
-              </a>
+              </button>
             )}
             <button
               type="button"

@@ -1,11 +1,13 @@
 // src/services/examinerAccess.ts
 //
 // External examiners never get a Firebase Auth account (no email/password).
-// Instead they get a one-time link containing a short random code — the same
-// `examinerTokens/{code}` Firestore document the mobile examiner-access.tsx
-// screen already reads/writes directly (accept/decline/download/submit are
-// left as client-side Firestore writes there). This service owns *creating*
-// that document (moved server-side so we can actually send the email) and the
+// Instead they get a one-time link containing a random code — the
+// `examinerTokens/{code}` Firestore document the web and mobile
+// examiner-access screens read directly once the OTP is verified. Every
+// WRITE to it (accept/decline/opened/downloaded/submit) goes through this
+// service (L13: the client-side writes let a link holder skip status steps,
+// rewrite accessLog and pick timestamps). This service also owns *creating*
+// that document (server-side so we can actually send the email) and the
 // shared "assign N examiners, some internal some external" logic used by
 // both the coordinator's manual assign-examiners flow and the
 // recommendation-approval flow.
@@ -24,18 +26,28 @@ dayjs.extend(utc);
 dayjs.extend(timezone);
 const TZ = 'Asia/Jerusalem';
 
-// Excludes visually-ambiguous characters (0/O, 1/l/I) and URL-unsafe specials
-// (&, =, /, ?, #, space) — the code is embedded in a query string.
-const CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@$%*_-';
-const CODE_LENGTH = 6;
+// L10 (AUDIT_SECURITY_ATTACK_PATHS_2026_12_13.md): this used to be 6 chars
+// from a 64-char set — about 36 bits, guessable at scale for a credential
+// that alone opens a thesis and (with the OTP) the review. Now 16 random
+// bytes as base64url (22 chars of A-Z a-z 0-9 - _): ~128 bits, and safe
+// unescaped in both a query string (?token=) and an Express path segment
+// (/:token/...) — the old charset's '%' broke path segments (see the note
+// in loginSecurity.ts). Codes issued before this change keep working: they
+// are just doc IDs, looked up as-is.
+const CODE_BYTES = 16;
 
 function generateOneTimeCode(): string {
-  const bytes = crypto.randomBytes(CODE_LENGTH);
-  let code = '';
-  for (let i = 0; i < CODE_LENGTH; i++) {
-    code += CODE_CHARSET[bytes[i]! % CODE_CHARSET.length];
-  }
-  return code;
+  return crypto.randomBytes(CODE_BYTES).toString('base64url');
+}
+
+// L10: accessLog used to grow by one entry per open/download/action forever
+// (a Firestore doc caps at 1 MiB). Every append keeps only the newest
+// entries — enough for staff to see recent activity.
+export const ACCESS_LOG_MAX_ENTRIES = 50;
+
+export function appendCappedAccessLog<T>(existing: unknown, entry: T): T[] {
+  const prior = Array.isArray(existing) ? (existing as T[]) : [];
+  return [...prior, entry].slice(-ACCESS_LOG_MAX_ENTRIES);
 }
 
 /** Generates a code guaranteed not to collide with an existing doc in `collection`. */
@@ -65,7 +77,7 @@ export interface CreateExternalExaminerAccessParams {
  * Creates the examinerTokens/{code} document (via firebase-admin, not the
  * client SDK) and emails the one-time access link. The code itself is the
  * Firestore doc ID, same as the pre-existing (client-only, UUID-based)
- * mobile/src/firebase/createExaminerToken.ts — just shorter and server-owned
+ * mobile/src/firebase/createExaminerToken.ts — just server-owned
  * so the email can actually be sent.
  */
 export async function createExternalExaminerAccess(
@@ -359,6 +371,152 @@ export async function verifyExaminerOtp(token: string, code: string): Promise<Ve
       otpFailedTotal: admin.firestore.FieldValue.delete(),
     });
     return { verified: true };
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Examiner-side token writes (L13). These used to be client Firestore writes
+// gated only by firestore.rules, which could not stop a link holder from
+// jumping pending → submitted, rewriting accessLog, or choosing their own
+// timestamps. Each one now runs here in a transaction, requires the same
+// proof the rule did (the token + a fresh OTP session), allows only the
+// legal status step, and stamps time server-side.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export class ExaminerTokenActionError extends Error {
+  constructor(public status: number, public en: string, public he: string) {
+    super(en);
+  }
+}
+
+export type ExaminerAccessLogAction = 'opened' | 'downloaded_thesis';
+
+const NOT_VERIFIED = () => new ExaminerTokenActionError(403, 'Please verify your access code first.', 'יש לאמת את קוד הגישה שלך תחילה.');
+const ALREADY_DECIDED = () => new ExaminerTokenActionError(409, 'This invitation has already been decided.', 'כבר התקבלה החלטה לגבי הזמנה זו.');
+
+function tokenExpired(tokenDoc: FirebaseFirestore.DocumentData): boolean {
+  const raw = tokenDoc.expiresAt;
+  if (!raw) return false;
+  // Timestamps today; very old docs stored ISO strings.
+  const ms = typeof raw === 'string' ? new Date(raw).getTime() : raw.toDate?.().getTime?.();
+  return typeof ms === 'number' && !isNaN(ms) && Date.now() > ms;
+}
+
+/** Shared transaction wrapper: loads the token, enforces the OTP session,
+ *  and hands the fresh doc to `apply`, which returns the fields to write
+ *  (accessLog is appended and capped here). */
+async function updateTokenAsExaminer(
+  token: string,
+  logAction: string,
+  apply: (tokenDoc: FirebaseFirestore.DocumentData) => Record<string, unknown>,
+): Promise<FirebaseFirestore.DocumentData> {
+  const tokenRef = db.collection('examinerTokens').doc(token);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(tokenRef);
+    if (!snap.exists) throw new ExaminerTokenActionError(404, 'Invalid or unknown token.', 'אסימון לא תקין או לא מוכר.');
+    const tokenDoc = snap.data()!;
+    if (!isOtpSessionFresh(tokenDoc)) throw NOT_VERIFIED();
+    const fields = apply(tokenDoc);
+    tx.update(tokenRef, {
+      ...fields,
+      // Server clock, not the client's. A concrete Timestamp (not the
+      // serverTimestamp() sentinel) because sentinels can't go inside arrays.
+      accessLog: appendCappedAccessLog(tokenDoc.accessLog, { action: logAction, timestamp: admin.firestore.Timestamp.now() }),
+    });
+    return tokenDoc;
+  });
+}
+
+/** Records an 'opened' / 'downloaded_thesis' entry. Same status window the
+ *  old rule allowed (pending/accepted) — a finished token takes no writes. */
+export async function recordExaminerTokenAccess(token: string, action: ExaminerAccessLogAction): Promise<void> {
+  await updateTokenAsExaminer(token, action, (tokenDoc) => {
+    if (tokenDoc.status !== 'pending' && tokenDoc.status !== 'accepted') {
+      throw new ExaminerTokenActionError(409, 'This invitation is no longer active.', 'ההזמנה אינה פעילה עוד.');
+    }
+    return {};
+  });
+}
+
+/** pending → accepted / declined, only while the link hasn't expired. */
+export async function decideExaminerToken(token: string, decision: 'accept' | 'decline', reason?: string): Promise<FirebaseFirestore.DocumentData> {
+  const now = admin.firestore.FieldValue.serverTimestamp();
+  return updateTokenAsExaminer(token, decision === 'accept' ? 'accepted' : 'declined', (tokenDoc) => {
+    if (tokenDoc.status !== 'pending') throw ALREADY_DECIDED();
+    if (tokenExpired(tokenDoc)) throw new ExaminerTokenActionError(409, 'This link has expired.', 'תוקף הקישור פג.');
+    return decision === 'accept'
+      ? { status: 'accepted', acceptedAt: now }
+      : { status: 'declined', declinedAt: now, declineReason: (reason ?? '').trim().slice(0, 2000) };
+  });
+}
+
+// The rubric OpinionForm (web) / examiner-access.tsx (mobile) fall back to
+// when the token carries no gradingComponents — keep the three in sync.
+const DEFAULT_OPINION_CRITERIA = [
+  { key: 'originality', maxScore: 30, weight: 30 },
+  { key: 'methodology', maxScore: 25, weight: 25 },
+  { key: 'presentation', maxScore: 25, weight: 25 },
+  { key: 'knowledge', maxScore: 20, weight: 20 },
+];
+const OPINION_RECOMMENDATIONS = ['approve', 'approve_with_corrections', 'major_revisions', 'reject'];
+
+export interface ExaminerOpinionInput {
+  criteria?: unknown;
+  overallComments?: unknown;
+  recommendation?: unknown;
+}
+
+/** accepted → submitted with the simple opinion form. The opinion is
+ *  rebuilt here from validated fields (scores against the token's own
+ *  rubric, total recomputed, name/time from the server) instead of being
+ *  stored as whatever object the client sent. */
+export async function submitExaminerTokenOpinion(token: string, input: ExaminerOpinionInput): Promise<void> {
+  const bad = (en: string, he: string) => new ExaminerTokenActionError(400, en, he);
+  await updateTokenAsExaminer(token, 'submitted_opinion', (tokenDoc) => {
+    if (tokenDoc.status !== 'accepted') {
+      throw new ExaminerTokenActionError(409, 'This opinion has already been submitted, or the invitation is no longer active.', 'חוות הדעת כבר הוגשה, או שההזמנה אינה פעילה עוד.');
+    }
+    if (tokenExpired(tokenDoc)) throw new ExaminerTokenActionError(409, 'This link has expired.', 'תוקף הקישור פג.');
+    // data_science tokens score through /examiner-evaluation, which builds
+    // opinion.{project,defense} — this would overwrite that map.
+    if (tokenDoc.facultyId === 'data_science' && tokenDoc.finalGradeComponents) {
+      throw bad('This invitation uses the digitized evaluation form.', 'הזמנה זו משתמשת בטופס ההערכה הדיגיטלי.');
+    }
+
+    const rubric: Array<{ key: string; maxScore: number; weight: number }> =
+      Array.isArray(tokenDoc.gradingComponents) && tokenDoc.gradingComponents.length > 0
+        ? tokenDoc.gradingComponents
+        : DEFAULT_OPINION_CRITERIA;
+    const rawCriteria = (input.criteria && typeof input.criteria === 'object') ? input.criteria as Record<string, unknown> : {};
+    const criteria: Record<string, number> = {};
+    let totalScore = 0;
+    for (const c of rubric) {
+      const v = rawCriteria[c.key];
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > c.maxScore) {
+        throw bad(`Score for "${c.key}" must be between 0 and ${c.maxScore}.`, `הציון עבור "${c.key}" חייב להיות בין 0 ל-${c.maxScore}.`);
+      }
+      criteria[c.key] = v;
+      totalScore += c.maxScore > 0 ? (v / c.maxScore) * c.weight : 0;
+    }
+    const overallComments = typeof input.overallComments === 'string' ? input.overallComments.trim() : '';
+    if (!overallComments) throw bad('Overall comments are required.', 'יש להוסיף הערות כלליות.');
+    if (overallComments.length > 20000) throw bad('Comments are too long.', 'ההערות ארוכות מדי.');
+    if (typeof input.recommendation !== 'string' || !OPINION_RECOMMENDATIONS.includes(input.recommendation)) {
+      throw bad('Please select a recommendation.', 'יש לבחור המלצה.');
+    }
+
+    return {
+      status: 'submitted',
+      submittedAt: admin.firestore.FieldValue.serverTimestamp(),
+      opinion: {
+        criteria,
+        totalScore: Math.round(totalScore),
+        overallComments,
+        recommendation: input.recommendation,
+        submittedBy: tokenDoc.examinerName ?? '',
+        submittedAt: new Date().toISOString(),
+      },
+    };
   });
 }
 

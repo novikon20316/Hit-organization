@@ -2,7 +2,7 @@
 
 import { Router, Response } from 'express';
 import { verifyToken, verifyTokenOnly  } from '../middleware/auth.js';
-import { loginSecurityLimiter, signupSyncLimiter } from '../middleware/rateLimit.js';
+import { eligibilityCheckLimiter, signupSyncEmailLimiter, signupSyncIpLimiter } from '../middleware/rateLimit.js';
 import {
   logout,
   logLogin,
@@ -40,10 +40,10 @@ router.put('/me/notification-prefs', verifyToken, updateMyNotificationPrefs);
 // The caller's own grading-comment snippets (controllers/commentTemplatesController.ts).
 router.get('/me/comment-templates', verifyToken, getMyCommentTemplates);
 router.put('/me/comment-templates', verifyToken, updateMyCommentTemplates);
-router.post('/sync', verifyTokenOnly, signupSyncLimiter, syncData);
+router.post('/sync', verifyTokenOnly, signupSyncIpLimiter, signupSyncEmailLimiter, syncData);
 // PUBLIC — called before the Firebase Auth account is created (see signup.tsx).
 // Rate-limited like the other unauthenticated-by-necessity endpoints.
-router.post('/verify-eligibility', loginSecurityLimiter, verifyStudentEligibility);
+router.post('/verify-eligibility', eligibilityCheckLimiter, verifyStudentEligibility);
 router.get('/profile', verifyToken, getUserProfile)
 router.post('/update-push-token', verifyToken, updatePushToken)
 router.post('/logout', verifyToken, logout)

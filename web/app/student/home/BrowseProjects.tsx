@@ -53,6 +53,8 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
   // cleared (per-field) the moment they pick a replacement or hit Remove.
   const [lastTranscriptUrl, setLastTranscriptUrl] = useState('');
   const [lastCvUrl, setLastCvUrl] = useState('');
+  // L8: what "View file" opens — a protected stored URL doesn't open on its own.
+  const [lastViewUrls, setLastViewUrls] = useState<{ transcript: string; cv: string }>({ transcript: '', cv: '' });
   const [submitting, setSubmitting] = useState(false);
   const [applyMessage, setApplyMessage] = useState<{ text: string; ok: boolean } | null>(null);
   // The student's track choice for projects open to more than one project
@@ -112,9 +114,10 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
     setLastCvUrl('');
     apiClient
       .getLastUploadedFiles()
-      .then(({ transcriptUrl, cvUrl }) => {
+      .then(({ transcriptUrl, cvUrl, transcriptViewUrl, cvViewUrl }) => {
         setLastTranscriptUrl(transcriptUrl);
         setLastCvUrl(cvUrl);
+        setLastViewUrls({ transcript: transcriptViewUrl || transcriptUrl, cv: cvViewUrl || cvUrl });
       })
       .catch(() => {
         // No previous application on file (or the lookup failed) — the
@@ -467,6 +470,7 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
                 onChange={setTranscriptFile}
                 lang={lang}
                 reuseUrl={lastTranscriptUrl}
+                reuseViewUrl={lastViewUrls.transcript}
                 onClearReuse={() => setLastTranscriptUrl('')}
                 info={applyGuideEntry('transcript').description}
               />
@@ -478,6 +482,7 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
                 onChange={setCvFile}
                 lang={lang}
                 reuseUrl={lastCvUrl}
+                reuseViewUrl={lastViewUrls.cv}
                 onClearReuse={() => setLastCvUrl('')}
                 info={applyGuideEntry('cv').description}
               />
@@ -517,6 +522,7 @@ function FileField({
   onChange,
   lang,
   reuseUrl,
+  reuseViewUrl,
   onClearReuse,
   info,
 }: {
@@ -525,6 +531,7 @@ function FileField({
   onChange: (f: File | null) => void;
   lang: 'he' | 'en';
   reuseUrl?: string;
+  reuseViewUrl?: string;
   onClearReuse?: () => void;
   info?: { he: string; en: string };
 }) {
@@ -566,7 +573,7 @@ function FileField({
       </div>
       {reusing && (
         <div className="mt-1 flex items-center gap-3 text-xs">
-          <a href={reuseUrl} target="_blank" rel="noopener noreferrer" className="text-student-primary hover:underline">
+          <a href={reuseViewUrl || reuseUrl} target="_blank" rel="noopener noreferrer" className="text-student-primary hover:underline">
             {lang === 'he' ? 'צפייה בקובץ' : 'View file'}
           </a>
           <span className="text-student-on-surface-variant">{lang === 'he' ? 'לחץ למעלה כדי להחליף' : 'Click above to replace it'}</span>

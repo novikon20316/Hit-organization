@@ -11,6 +11,7 @@ import {
   type ProcessType, type WorkflowMilestoneSpec,
 } from '../services/workflowTemplates.js';
 import { fixMulterFilenameEncoding } from '../utils/fileNameEncoding.js';
+import { withFileSignatureCheck } from '../services/fileSignature.js';
 import { resolveEffectiveTrack } from '../config/studentTrack.js';
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
@@ -143,7 +144,9 @@ const upload = multer({
     cb(null, ALLOWED_MIME_TYPES.has(file.mimetype));
   },
 });
-export const uploadInfoFileMiddleware: RequestHandler = upload.single('file') as unknown as RequestHandler;
+// L7: these routes never ran the magic-byte check — bundled in here so
+// both admin and coordinator routes get it.
+export const uploadInfoFileMiddleware: RequestHandler = withFileSignatureCheck(upload.single('file') as unknown as RequestHandler) as RequestHandler;
 
 // ─── POST /api/admin/info-files ───────────────────────────────────────────────
 // Admin/coordinator uploads a file + title; stored on Cloudinary, metadata in Firestore.

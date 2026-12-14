@@ -5,10 +5,12 @@
 // which reads better on a phone than a wide table. Read-only, built only
 // from what the application cards already show.
 import React, { useState } from 'react';
-import { Modal, View, Text, ScrollView, Pressable, Linking } from 'react-native';
+import { Modal, View, Text, ScrollView, Pressable } from 'react-native';
 import { ap } from '../../constants/theme';
 import type { Lang } from '../i18n';
 import type { Application } from '@/types';
+// L8: CV/transcript links are fetched on tap (access-checked server-side).
+import { openApplicationDocument } from '@/src/api/applicationDocuments';
 
 export const OPEN_APPLICATION_STATUSES = new Set(['applied', 'meeting_requested', 'meeting_proposed', 'meeting_confirmed']);
 
@@ -138,12 +140,12 @@ export default function CompareApplicantsModal({ visible, lang, applications, on
                   <Text style={small}>{a.coverNote || '—'}</Text>
                   <View style={{ flexDirection: he ? 'row-reverse' : 'row', gap: 12, marginTop: 4 }}>
                     {a.transcriptUrl ? (
-                      <Pressable onPress={() => Linking.openURL(a.transcriptUrl)} accessibilityRole="link">
+                      <Pressable onPress={() => openApplicationDocument(a.id, 'transcript').catch(() => {})} accessibilityRole="link">
                         <Text style={{ fontSize: 12, color: ap.primary, fontWeight: '600' }}>📄 {he ? 'גיליון ציונים' : 'Transcript'}</Text>
                       </Pressable>
                     ) : null}
                     {a.cvUrl ? (
-                      <Pressable onPress={() => Linking.openURL(a.cvUrl)} accessibilityRole="link">
+                      <Pressable onPress={() => openApplicationDocument(a.id, 'cv').catch(() => {})} accessibilityRole="link">
                         <Text style={{ fontSize: 12, color: ap.primary, fontWeight: '600' }}>📄 {he ? 'קורות חיים' : 'CV'}</Text>
                       </Pressable>
                     ) : null}

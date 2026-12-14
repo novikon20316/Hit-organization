@@ -34,7 +34,7 @@ function normalizeDegreeType(raw: string | undefined): RosterDegreeType | null {
   return null;
 }
 
-function normalizeStudentId(raw: string | undefined): string {
+export function normalizeStudentId(raw: string | undefined): string {
   return (raw || '').replace(/\D/g, '').trim();
 }
 
@@ -647,6 +647,9 @@ export interface EligibilityCheckResult {
   reason?: string;
   /** Set when the ID is on the roster but the typed name doesn't match it. */
   nameMismatch?: boolean;
+  /** Refused on the input's own format, before any roster lookup — safe to
+   *  show as-is from the public pre-check (reveals nothing about the roster). */
+  inputError?: boolean;
 }
 
 /**
@@ -669,9 +672,9 @@ export async function checkStudentEligibility(
 ): Promise<EligibilityCheckResult> {
   const normalizedId = normalizeStudentId(studentId);
   const normalizedDegree = normalizeDegreeType(degreeType);
-  if (!/^\d{9}$/.test(normalizedId)) return { eligible: false, reason: 'Invalid ID number.' };
-  if (!normalizedDegree) return { eligible: false, reason: 'Invalid degree type.' };
-  if (!facultyId) return { eligible: false, reason: 'Missing faculty.' };
+  if (!/^\d{9}$/.test(normalizedId)) return { eligible: false, inputError: true, reason: 'Invalid ID number.' };
+  if (!normalizedDegree) return { eligible: false, inputError: true, reason: 'Invalid degree type.' };
+  if (!facultyId) return { eligible: false, inputError: true, reason: 'Missing faculty.' };
 
   const docId = rosterDocId(normalizedId, facultyId, normalizedDegree);
   const ref = db.collection('approvedStudents').doc(docId);

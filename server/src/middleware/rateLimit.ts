@@ -9,6 +9,13 @@ import { BatchedFirestoreRateLimitStore } from './batchedRateLimitStore.js';
 // security-sensitive ones count each hit in Firestore (FirestoreRateLimitStore);
 // the high-volume apiLimiter and errorReportLimiter count in memory and sync
 // to Firestore in the background (BatchedFirestoreRateLimitStore).
+//
+// Store errors (L3): limiters that stand between an attacker and a guessable
+// secret (2FA codes, login security, examiner/final-report links, the
+// integration key, signup name/ID guessing) FAIL CLOSED — a Firestore blip
+// returns an error instead of silently lifting the limit. Limiters that only
+// cap volume or cost (apiLimiter, error reports, messaging, assistant,
+// uploads) still fail open, so a blip can't take the whole API down.
 
 // Runs after verifyToken where available, so authenticated brute-force attempts
 // (e.g. a stolen token trying every TOTP code) are throttled per-account rather
@@ -51,7 +58,7 @@ export const apiLimiter = rateLimit({
 // Mount AFTER verifyToken so keyByUserOrIp can key on the account being targeted.
 export const totpLimiter = rateLimit({
   store: new FirestoreRateLimitStore('totp'),
-  passOnStoreError: true,
+  passOnStoreError: false, // fail closed — see top of file
   windowMs: 15 * 60 * 1000,
   limit: 8,
   standardHeaders: true,
@@ -65,7 +72,7 @@ export const totpLimiter = rateLimit({
 // so this is the one place a plain per-IP limiter is the last line of defense.
 export const examinerAccessLimiter = rateLimit({
   store: new FirestoreRateLimitStore('examinerAccess'),
-  passOnStoreError: true,
+  passOnStoreError: false, // fail closed — see top of file
   windowMs: 15 * 60 * 1000,
   limit: 20,
   standardHeaders: true,
@@ -78,7 +85,7 @@ export const examinerAccessLimiter = rateLimit({
 // only needs to make token guessing pointless on top of the 256-bit token.
 export const finalReportLimiter = rateLimit({
   store: new FirestoreRateLimitStore('finalReport'),
-  passOnStoreError: true,
+  passOnStoreError: false, // fail closed — see top of file
   windowMs: 15 * 60 * 1000,
   limit: 30,
   standardHeaders: true,
@@ -95,7 +102,7 @@ export const finalReportLimiter = rateLimit({
 // few dozen lookups per window.
 export const integrationLimiter = rateLimit({
   store: new FirestoreRateLimitStore('integration'),
-  passOnStoreError: true,
+  passOnStoreError: false, // fail closed — see top of file
   windowMs: 15 * 60 * 1000,
   limit: 100,
   standardHeaders: true,
@@ -107,15 +114,25 @@ export const integrationLimiter = rateLimit({
 // has no token to key on, and the confirm/deny link is only ever clicked by
 // someone who isn't signed in. Also protects the report endpoint's live call
 // out to Google's Identity Toolkit from being hammered.
-export const loginSecurityLimiter = rateLimit({
-  store: new FirestoreRateLimitStore('loginSecurity'),
-  passOnStoreError: true,
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many requests. Please try again later.' },
-});
+// One counter per route (L3): these used to share a single 'loginSecurity'
+// counter, so e.g. failed-login reports from a campus NAT IP could block a
+// student's signup eligibility check, and one route's traffic hid another's.
+function loginSecurityRouteLimiter(prefix: string, limit = 10) {
+  return rateLimit({
+    store: new FirestoreRateLimitStore(prefix),
+    passOnStoreError: false, // fail closed — see top of file
+    windowMs: 15 * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests. Please try again later.' },
+  });
+}
+export const biometricLoginLimiter = loginSecurityRouteLimiter('biometricLogin');
+export const biometricDeviceExhaustedLimiter = loginSecurityRouteLimiter('biometricDeviceExhausted');
+export const failedLoginReportLimiter = loginSecurityRouteLimiter('failedLoginReport');
+export const loginIncidentLimiter = loginSecurityRouteLimiter('loginIncident');
+export const eligibilityCheckLimiter = loginSecurityRouteLimiter('eligibilityCheck');
 
 // Client crash/timeout/network-failure reports (see services/errorReports.ts)
 // are unauthenticated by necessity — a crash can happen before login, or
@@ -164,18 +181,51 @@ export const studentsMessageLimiter = rateLimit({
 // (services/studentNameMatch.ts), a refused attempt tells the caller "wrong
 // name for this ID", so unlimited retries would let someone guess a
 // stranger's name. Real signups need one or two calls. Mount AFTER
-// verifyTokenOnly so it keys per Firebase account, not per IP.
-export const signupSyncLimiter = rateLimit({
-  store: new FirestoreRateLimitStore('signupSync'),
-  passOnStoreError: true,
+// verifyTokenOnly.
+//
+// L4: keyed per uid, this was bypassed by signing up again with another
+// Gmail alias (a.b@gmail.com, ab+1@gmail.com … all one inbox, new uid each).
+// Now two counters: one per NORMALISED email (aliases collapse to one key)
+// and one per IP. syncData also caps failed roster matches per ID number.
+export function normalizeEmailForLimit(email: string): string {
+  const lower = email.trim().toLowerCase();
+  const at = lower.lastIndexOf('@');
+  if (at < 0) return lower;
+  let local = lower.slice(0, at);
+  let domain = lower.slice(at + 1);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    local = (local.split('+')[0] ?? '').replace(/\./g, '');
+    domain = 'gmail.com';
+  }
+  return `${local}@${domain}`;
+}
+const signupSyncMessage = (req: Request) => ({
+  error: L(req, 'Too many registration attempts. Please try again in an hour.', 'יותר מדי ניסיונות הרשמה. יש לנסות שוב בעוד שעה.'),
+});
+export const signupSyncEmailLimiter = rateLimit({
+  store: new FirestoreRateLimitStore('signupSyncEmail'),
+  passOnStoreError: false, // fail closed — see top of file
   windowMs: 60 * 60 * 1000,
   limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: keyByUserOrIp,
-  message: (req: Request) => ({
-    error: L(req, 'Too many registration attempts. Please try again in an hour.', 'יותר מדי ניסיונות הרשמה. יש לנסות שוב בעוד שעה.'),
-  }),
+  keyGenerator: (req: Request) => {
+    const email = (req as AuthenticatedRequest).user?.email;
+    return email ? `email:${normalizeEmailForLimit(email)}` : keyByUserOrIp(req);
+  },
+  message: signupSyncMessage,
+});
+// Looser than the email counter: a campus NAT IP may carry many real signups
+// at the start of a semester.
+export const signupSyncIpLimiter = rateLimit({
+  store: new FirestoreRateLimitStore('signupSyncIp'),
+  passOnStoreError: false, // fail closed — see top of file
+  windowMs: 60 * 60 * 1000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => ipKeyGenerator(req.ip ?? ''),
+  message: signupSyncMessage,
 });
 
 // POST /api/assistant/ask — every question is a paid Claude API call, so a

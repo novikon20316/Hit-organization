@@ -1,6 +1,6 @@
 // lib/examinerTokens.ts
-// Ported from mobile/src/firebase/examinerTokens.ts — direct Firestore
-// read/write operations for the external examiner token flow. External
+// Ported from mobile/src/firebase/examinerTokens.ts — the external examiner
+// token flow: a direct Firestore read, server-API writes. External
 // examiners have NO Firebase Auth account. They arrive via a deep-link:
 //   /examiner-access?token=<uuid>
 // The token UUID is stored as the Firestore document ID in examinerTokens/{token}.
@@ -11,8 +11,9 @@
 // detected (see app/examiner-access/page.tsx's loadToken), not a separate
 // status check.
 
-import { doc, getDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
+import { apiClient } from './apiClient';
 
 // ─── Types — no ExaminerTokenDoc equivalent exists in lib/roles.ts, so it's
 // defined locally here (mirrors mobile/firebase/roles.ts's ExaminerTokenDoc). ─
@@ -134,103 +135,48 @@ export function effectiveStatus(tokenDoc: ExaminerTokenDoc): ExaminerTokenStatus
 }
 
 // ─── Write ────────────────────────────────────────────────────────────────────
-
-/** Log an access action to the token's accessLog array.
- *  CRITICAL FIX: serverTimestamp() is a sentinel Firestore can only resolve
- *  on a direct field write (update()/set()) — nested inside an arrayUnion()
- *  element it throws "Function arrayUnion() called with invalid data",
- *  which previously made this (and every other write below) fail on every
- *  single call. Timestamp.now() is a real, immediately-known value, so it's
- *  fine inside an array element; only client-clock accuracy is traded away,
- *  which doesn't matter for an access-log entry. */
-async function appendAccessLog(token: string, action: ExaminerTokenDoc['accessLog'][number]['action']) {
-  await updateDoc(doc(db, 'examinerTokens', token), {
-    accessLog: arrayUnion({ action, timestamp: Timestamp.now() }),
-  });
-}
+// L13: every write goes through the server (apiClient → /api/examiner-access/
+// :token/...), which checks the OTP session, allows only the legal status
+// step (pending → accepted/declined, accepted → submitted) inside a
+// transaction, and stamps accessLog/timestamps itself. firestore.rules no
+// longer lets a client write this collection.
 
 /**
  * Record that the examiner opened the link.
  * Call this once when the examiner-access screen first loads a valid token.
  */
 export async function recordTokenOpened(token: string): Promise<void> {
-  await appendAccessLog(token, 'opened');
+  await apiClient.recordExaminerTokenAccess(token, 'opened');
 }
 
 /**
  * Record that the examiner downloaded / viewed the thesis file.
  */
 export async function recordThesisDownload(token: string): Promise<void> {
-  await appendAccessLog(token, 'downloaded_thesis');
+  await apiClient.recordExaminerTokenAccess(token, 'downloaded_thesis');
 }
 
-/**
- * Examiner accepts the review assignment.
- * Sets status → 'accepted' and records acceptedAt + access log entry.
- */
+/** Examiner accepts the review assignment (pending → accepted). */
 export async function acceptExaminerToken(token: string): Promise<void> {
-  const ref = doc(db, 'examinerTokens', token);
-  // Transaction, not a plain updateDoc(): the examiner-access page only
-  // re-checks status once, at page load — Accept/Decline render off that
-  // stale snapshot, not a fresh read right before the click. The same link
-  // opened in two tabs (or a fast double-click) could otherwise both pass
-  // the 'pending' UI gate and reach here; firestore.rules still allows the
-  // write either way (status in ['pending','accepted']), so a Decline
-  // racing in after an Accept would silently clobber the acceptance.
-  // Mirrors the identical fix in mobile/src/firebase/examinerTokens.ts —
-  // keep the two in sync.
-  await runTransaction(db, async (transaction) => {
-    const snap = await transaction.get(ref);
-    if (snap.data()?.status !== 'pending') {
-      throw new Error('This invitation has already been decided.');
-    }
-    transaction.update(ref, {
-      status: 'accepted' satisfies ExaminerTokenStatus,
-      acceptedAt: serverTimestamp(),
-      accessLog: arrayUnion({ action: 'accepted', timestamp: Timestamp.now() }),
-    });
-  });
+  await apiClient.acceptExaminerToken(token);
 }
 
-/**
- * Examiner declines the review assignment.
- * Sets status → 'declined', records declinedAt, reason, and access log entry.
- */
+/** Examiner declines the review assignment (pending → declined), with a reason. */
 export async function declineExaminerToken(token: string, reason: string): Promise<void> {
-  const ref = doc(db, 'examinerTokens', token);
-  // Transaction — same race as acceptExaminerToken above, mirrored.
-  await runTransaction(db, async (transaction) => {
-    const snap = await transaction.get(ref);
-    if (snap.data()?.status !== 'pending') {
-      throw new Error('This invitation has already been decided.');
-    }
-    transaction.update(ref, {
-      status: 'declined' satisfies ExaminerTokenStatus,
-      declinedAt: serverTimestamp(),
-      declineReason: reason,
-      accessLog: arrayUnion({ action: 'declined', timestamp: Timestamp.now() }),
-    });
-  });
+  await apiClient.declineExaminerToken(token, reason);
 }
 
 /**
- * Examiner submits their opinion / review form.
- * Sets status → 'submitted', stores the opinion payload, and logs the action.
+ * Examiner submits their opinion / review form (accepted → submitted). The
+ * server validates the scores against the token's rubric, recomputes the
+ * total, and fills in submittedBy/submittedAt itself.
  */
-export async function submitExaminerOpinion(token: string, opinion: Record<string, unknown>): Promise<void> {
-  const ref = doc(db, 'examinerTokens', token);
-  // Transaction — a duplicate/racing submit (double-click, two tabs) could
-  // otherwise overwrite an opinion that already committed.
-  await runTransaction(db, async (transaction) => {
-    const snap = await transaction.get(ref);
-    if (snap.data()?.status !== 'accepted') {
-      throw new Error('This opinion has already been submitted, or the invitation is no longer active.');
-    }
-    transaction.update(ref, {
-      status: 'submitted' satisfies ExaminerTokenStatus,
-      submittedAt: serverTimestamp(),
-      opinion,
-      accessLog: arrayUnion({ action: 'submitted_opinion', timestamp: Timestamp.now() }),
-    });
-  });
+export async function submitExaminerOpinion(token: string, opinion: ExaminerOpinionSubmission): Promise<void> {
+  await apiClient.submitExaminerTokenOpinion(token, opinion);
+}
+
+export interface ExaminerOpinionSubmission {
+  criteria: Record<string, number>;
+  overallComments: string;
+  recommendation: string;
 }

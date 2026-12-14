@@ -11,6 +11,7 @@
 // applicationController.ts's mergeExtractedGradesIntoCompletedCourses.
 
 import { safePdfParse } from './documentLimits.js';
+import { signedUrlForStoredFile } from './protectedFiles.js';
 import { askClaude } from './anthropicClient.js';
 
 const DOWNLOAD_TIMEOUT_MS = 20000;
@@ -40,7 +41,8 @@ export async function extractCompletedCourses(params: { transcriptUrl: string })
     const timeout = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetch(params.transcriptUrl, { signal: controller.signal });
+      // L8: a protected (authenticated) upload needs a signed link to fetch.
+      response = await fetch(signedUrlForStoredFile(params.transcriptUrl), { signal: controller.signal });
     } finally {
       clearTimeout(timeout);
     }

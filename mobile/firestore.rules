@@ -394,7 +394,10 @@ service cloud.firestore {
       // projectStaffAuthorized's own comment) and still isn't permitted.
       allow list: if signedIn2fa() && (
         projectStaffAuthorized(userDoc(), resource) ||
-        (role(userDoc()) == 'student' && resource.data.get('status', '') == 'active')
+        // L14: the student's own faculty too — useStudentData.ts (web and
+        // mobile) already filters on it, so its query satisfies this.
+        (role(userDoc()) == 'student' && resource.data.get('status', '') == 'active'
+          && resource.data.get('facultyId', '') == facultyId(userDoc()))
       );
       // MEDIUM FIX (M4, AUDIT_FULL_2026_10_13.md): create/update used to be
       // open to coordinator/faculty_admin/program_head/
@@ -671,20 +674,10 @@ service cloud.firestore {
       allow write: if false;
     }
     // ─────────────────────────────────────────────────────────────────────────
-		match /examiners/{examinerId} {
-    	allow read: if signedIn2fa() && isStaffRole(userDoc());
-      allow create: if isSignedIn() &&
-        role(userDoc()) in [
-          'coordinator', 'faculty_admin', 'program_head',
-          'administrative_secretary', 'grad_school_head', 'system_admin'
-        ];
-      allow update: if isSignedIn() &&
-        role(userDoc()) in [
-          'coordinator', 'faculty_admin', 'program_head',
-          'administrative_secretary', 'grad_school_head', 'system_admin'
-        ];
-      allow delete: if isSignedIn() && role(userDoc()) == 'system_admin';
-
+    // Unused collection (no client or server code reads or writes it) — its
+    // old rule still let staff create/update docs here. Closed outright.
+    match /examiners/{examinerId} {
+      allow read, write: if false;
     }
 		// ─────────────────────────────────────────────────────────────────────────
     match /notifications/{notifId} {
@@ -762,7 +755,9 @@ service cloud.firestore {
     }
 
     match /system/{docId} {
-      allow read:  if docId == 'maintenance' || isSignedIn();
+      // L6: no client reads system/* — maintenance status comes from
+      // GET /api/system/maintenance-status — so nothing is readable here.
+      allow read:  if false;
       // Server only, same as config/* — 2FA enforcement, maintenance,
       // force-update and reminder switches all go through the API.
       allow write: if false;

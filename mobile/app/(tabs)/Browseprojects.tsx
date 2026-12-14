@@ -65,6 +65,7 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
   // cleared (per-field) the moment they pick a replacement or hit Remove.
   const [lastTranscriptUrl, setLastTranscriptUrl] = useState('');
   const [lastCvUrl,         setLastCvUrl]         = useState('');
+  const [lastViewUrls, setLastViewUrls] = useState<{ transcript: string; cv: string }>({ transcript: '', cv: '' });
   const [submitting,      setSubmitting]      = useState(false);
   const [applyMessage,    setApplyMessage]    = useState<string | null>(null);
 
@@ -137,10 +138,13 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
     setLastTranscriptUrl('');
     setLastCvUrl('');
     apiClient
-      .get<{ transcriptUrl: string; cvUrl: string }>('/api/applications/last-uploaded-files')
+      .get<{ transcriptUrl: string; cvUrl: string; transcriptViewUrl?: string; cvViewUrl?: string }>('/api/applications/last-uploaded-files')
       .then((res) => {
         setLastTranscriptUrl(res.data?.transcriptUrl ?? '');
         setLastCvUrl(res.data?.cvUrl ?? '');
+        // L8: "View file" opens the signed link — a protected stored URL
+        // doesn't open on its own (a legacy public one comes back unchanged).
+        setLastViewUrls({ transcript: res.data?.transcriptViewUrl || res.data?.transcriptUrl || '', cv: res.data?.cvViewUrl || res.data?.cvUrl || '' });
       })
       .catch(() => {
         // No previous application on file (or the lookup failed) — the
@@ -697,7 +701,7 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
           </Pressable>
           {!transcriptUri && lastTranscriptUrl ? (
             <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 16, marginTop: -6, marginBottom: 10 }}>
-              <Pressable onPress={() => Linking.openURL(lastTranscriptUrl)} accessibilityRole="link">
+              <Pressable onPress={() => Linking.openURL(lastViewUrls.transcript || lastTranscriptUrl)} accessibilityRole="link">
                 <Text style={{ fontSize: 12, color: '#2E86FF', fontWeight: '600' }}>{lang === 'he' ? 'צפייה בקובץ' : 'View file'}</Text>
               </Pressable>
               <Pressable onPress={() => setLastTranscriptUrl('')} accessibilityRole="button">
@@ -732,7 +736,7 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
           </Pressable>
           {!cvUri && lastCvUrl ? (
             <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 16, marginTop: -6, marginBottom: 10 }}>
-              <Pressable onPress={() => Linking.openURL(lastCvUrl)} accessibilityRole="link">
+              <Pressable onPress={() => Linking.openURL(lastViewUrls.cv || lastCvUrl)} accessibilityRole="link">
                 <Text style={{ fontSize: 12, color: '#2E86FF', fontWeight: '600' }}>{lang === 'he' ? 'צפייה בקובץ' : 'View file'}</Text>
               </Pressable>
               <Pressable onPress={() => setLastCvUrl('')} accessibilityRole="button">

@@ -11,6 +11,7 @@ import { useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import type { Application } from './types';
+import { openApplicationDocument } from '@/lib/openApplicationDocument';
 import { RECOMMENDATION_LABEL, RECOMMENDATION_STYLE, SCREENING_LABEL, SCREENING_STYLE } from './ApplicationCard';
 
 /** Statuses where a decision is still to be made. */
@@ -153,8 +154,9 @@ export function CompareApplicantsModal({ applications, onClose }: { applications
                   <th scope="row" className={head}>{he ? 'קבצים' : 'Files'}</th>
                   {current.apps.map((a) => (
                     <td key={a.id} className={cell}>
-                      {a.transcriptUrl && <a href={a.transcriptUrl} target="_blank" rel="noopener noreferrer" className="block text-supervisor-primary hover:underline">📄 {he ? 'גיליון ציונים' : 'Transcript'}</a>}
-                      {a.cvUrl && <a href={a.cvUrl} target="_blank" rel="noopener noreferrer" className="block text-supervisor-primary hover:underline">📄 {he ? 'קורות חיים' : 'CV'}</a>}
+                      {/* L8: links are fetched on click (access-checked server-side). */}
+                      {a.transcriptUrl && <button type="button" onClick={() => void openApplicationDocument(a.id, 'transcript')} className="block text-supervisor-primary hover:underline">📄 {he ? 'גיליון ציונים' : 'Transcript'}</button>}
+                      {a.cvUrl && <button type="button" onClick={() => void openApplicationDocument(a.id, 'cv')} className="block text-supervisor-primary hover:underline">📄 {he ? 'קורות חיים' : 'CV'}</button>}
                       {!a.transcriptUrl && !a.cvUrl && '—'}
                     </td>
                   ))}

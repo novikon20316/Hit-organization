@@ -74,6 +74,7 @@ import { startMilestoneChangeWatcher } from './services/milestoneChangeSignal.js
 import { startDefenseScheduleChangeWatcher, getDefenseScheduleSignal } from './services/defenseScheduleChangeSignal.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import recoveryRoutes from './routes/recoveryRoutes.js';
+import { defaultJsonParser } from './middleware/bodyLimits.js';
 import { checkRecoveryBackupFreshness } from './services/recovery/status.js';
 import { retryRecoveryJournal } from './services/recovery/journal.js';
 import { serverIncidentMiddleware, captureRequestError, maskUrlForLog } from './services/serverIncidents.js';
@@ -89,7 +90,7 @@ const PORT = Number(process.env.PORT) || 5000; // ← cast to number fixes ts(27
 // Cloud Run's own front-end proxy sits directly in front of this container
 // and sets X-Forwarded-For — without this, express-rate-limit can't safely
 // resolve the real client IP (it refuses to trust the header by default,
-// which is what backs totpLimiter/examinerAccessLimiter/loginSecurityLimiter's
+// which is what backs totpLimiter/examinerAccessLimiter/the login-security limiters'
 // req.ip-based keying). Render never needed this since it terminates TLS
 // itself without adding a hop the app has to account for.
 app.set('trust proxy', 1);
@@ -156,7 +157,9 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
   }
   next(err);
 });
-app.use(express.json({ limit: '10mb' }));
+// 100 kB by default (L12) — see middleware/bodyLimits.ts for the few routes
+// that parse bigger JSON themselves, after auth.
+app.use(defaultJsonParser);
 // Before auth and rate limiting so even a pre-auth error response (401,
 // 429, App Check rejection) can be localized, not just authenticated routes.
 app.use(resolveLanguage);

@@ -167,7 +167,7 @@ export default function ExaminerAccessScreen() {
   const loadDefenseDateStatus = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await apiClient.get(`/api/examiner-access/${token}/defense-dates`);
+      const res = await apiClient.get(`/api/examiner-access/${encodeURIComponent(token)}/defense-dates`);
       setDateStatus(res.data.status);
       if (res.data.windowStart && res.data.windowEnd) {
         setDateWindow({ start: res.data.windowStart, end: res.data.windowEnd });
@@ -219,7 +219,7 @@ export default function ExaminerAccessScreen() {
     }
     setSubmittingDates(true);
     try {
-      const res = await apiClient.post(`/api/examiner-access/${token}/defense-dates`, { candidateDates: raw });
+      const res = await apiClient.post(`/api/examiner-access/${encodeURIComponent(token)}/defense-dates`, { candidateDates: raw });
       if (res.data.toCoordinator) {
         setDateStatus('awaiting_coordinator');
       } else if (res.data.matched) {
@@ -302,7 +302,7 @@ export default function ExaminerAccessScreen() {
     setOtpErrorMsg('');
     setOtpSending(true);
     try {
-      await apiClient.post(`/api/examiner-access/${token}/request-otp`);
+      await apiClient.post(`/api/examiner-access/${encodeURIComponent(token)}/request-otp`);
       setOtpSent(true);
     } catch (e: any) {
       setOtpErrorMsg(
@@ -322,7 +322,7 @@ export default function ExaminerAccessScreen() {
     setOtpErrorMsg('');
     setOtpVerifying(true);
     try {
-      await apiClient.post(`/api/examiner-access/${token}/verify-otp`, { code: otpCode.trim() });
+      await apiClient.post(`/api/examiner-access/${encodeURIComponent(token)}/verify-otp`, { code: otpCode.trim() });
       setOtpCode('');
       setOtpSent(false);
       setPhase('loading');
@@ -422,19 +422,15 @@ export default function ExaminerAccessScreen() {
       return;
     }
 
-    const total = Math.round(activeFields.reduce((s, c) => s + ((parseFloat(scores[c.key] || '0')) / c.max) * c.weight, 0));
-
     setSubmittingOpinion(true);
     try {
+      // Total, name and time are filled in server-side (L13).
       await submitExaminerOpinion(token, {
         criteria: Object.fromEntries(
           activeFields.map(c => [c.key, parseFloat(scores[c.key])])
         ),
-        totalScore:     total,
         overallComments: overallComments.trim(),
         recommendation,
-        submittedBy:    tokenDoc?.examinerName ?? '',
-        submittedAt:    new Date().toISOString(),
       });
       opinionDraft.clear();
       setPhase('submitted');
@@ -1113,7 +1109,7 @@ function DataScienceEvaluationSection({
   if (!components) return null;
 
   const submit = async (kind: 'project' | 'defense', scores: Record<string, number>, comment: string) => {
-    await apiClient.post(`/api/examiner-access/${token}/examiner-evaluation`, { kind, scores, comment });
+    await apiClient.post(`/api/examiner-access/${encodeURIComponent(token)}/examiner-evaluation`, { kind, scores, comment });
     if (kind === 'project') setProjectDone(true); else setDefenseDone(true);
     if ((kind === 'project' && defenseDone) || (kind === 'defense' && projectDone)) onBothSubmitted();
   };

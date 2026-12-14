@@ -39,6 +39,10 @@ export type AuditAction =
   | 'examiner_access_granted'
   | 'examiner_document_viewed'
   | 'examiner_dates_submitted'
+  // External examiner accepted/declined via the server endpoints that
+  // replaced the client Firestore writes (L13).
+  | 'examiner_token_accepted'
+  | 'examiner_token_declined'
   | 'clock_paused'
   | 'clock_resumed'
   | 'track_changed'

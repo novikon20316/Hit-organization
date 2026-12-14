@@ -6,7 +6,7 @@ import {
   registerBiometricDevice, unregisterBiometricDevice, biometricLoginHandler, reportBiometricDeviceExhausted,
 } from '../controllers/authController.js';
 import { verifyToken } from '../middleware/auth.js';
-import { totpLimiter, loginSecurityLimiter } from '../middleware/rateLimit.js';
+import { totpLimiter, biometricLoginLimiter, biometricDeviceExhaustedLimiter } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
@@ -25,10 +25,10 @@ router.post('/biometric/report-exhausted', verifyToken, totpLimiter, reportBiome
 // Device-registered biometric login (services/biometricDevices.ts). register/
 // unregister need a signed-in session; login and report-device-exhausted are
 // the sign-in itself, so they take the device's own secret instead of a token
-// and share the unauthenticated login-security rate limit.
+// and each have their own unauthenticated, fail-closed rate limit.
 router.post('/biometric/register',   verifyToken, totpLimiter, registerBiometricDevice);
 router.post('/biometric/unregister', verifyToken, unregisterBiometricDevice);
-router.post('/biometric/login',      loginSecurityLimiter, biometricLoginHandler);
-router.post('/biometric/report-device-exhausted', loginSecurityLimiter, reportBiometricDeviceExhausted);
+router.post('/biometric/login',      biometricLoginLimiter, biometricLoginHandler);
+router.post('/biometric/report-device-exhausted', biometricDeviceExhaustedLimiter, reportBiometricDeviceExhausted);
 
 export default router;

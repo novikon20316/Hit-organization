@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context'
 import { apiClient } from '@/src/api/apiClient';
+import { openApplicationDocument } from '@/src/api/applicationDocuments';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { tx, type Lang } from '../../components/i18n';
 import { TopBar, StatCard, FacultyBadge, StatusBadge, getFacultyColor, FACULTY_COLORS } from '../../components/shared';
@@ -1010,12 +1011,11 @@ export default function SupervisorHome() {
     }
   };
 
-  const handleOpenDocument = async (url: string) => {
-    if (!url) { Alert.alert(lang === 'he' ? 'לא נמצא מסמך' : 'Document not found'); return; }
+  // L8: the link is fetched from the API (access-checked) — a protected
+  // stored URL doesn't open on its own.
+  const handleOpenDocument = async (applicationId: string, kind: 'cv' | 'transcript') => {
     try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) await Linking.openURL(url);
-      else Alert.alert(lang === 'he' ? 'לא ניתן לפתוח' : 'Unable to open link');
+      await openApplicationDocument(applicationId, kind);
     } catch (e) {
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error opening document');
     }
@@ -1610,7 +1610,7 @@ export default function SupervisorHome() {
                           {app.transcriptUrl ? (
                             <Pressable
                               style={styles.docChip}
-                              onPress={(e) => { e.stopPropagation?.(); handleOpenDocument(app.transcriptUrl); }}
+                              onPress={(e) => { e.stopPropagation?.(); handleOpenDocument(app.id, 'transcript'); }}
                               accessibilityRole="button"
                             >
                               <Text style={styles.docChipText}>📄 {lang === 'he' ? 'גיליון ציונים' : 'Transcript'}</Text>
@@ -1619,7 +1619,7 @@ export default function SupervisorHome() {
                           {app.cvUrl ? (
                             <Pressable
                               style={styles.docChip}
-                              onPress={(e) => { e.stopPropagation?.(); handleOpenDocument(app.cvUrl); }}
+                              onPress={(e) => { e.stopPropagation?.(); handleOpenDocument(app.id, 'cv'); }}
                               accessibilityRole="button"
                             >
                               <Text style={styles.docChipText}>📋 {lang === 'he' ? 'קורות חיים' : 'CV'}</Text>

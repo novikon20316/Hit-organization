@@ -11,8 +11,11 @@ import { getStudentProgressByIdNumber } from '../controllers/integrationControll
 
 const router = Router();
 
-router.use(verifyIntegrationKey);
+// Limiter FIRST (L11): with the key check first, wrong-key guesses were
+// answered 401 without ever being counted, so the key itself could be
+// brute-forced at the blanket apiLimiter's rate. Now every attempt counts.
 router.use(integrationLimiter);
+router.use(verifyIntegrationKey);
 
 router.get('/student-progress/:idNumber', getStudentProgressByIdNumber);
 

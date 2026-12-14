@@ -10,7 +10,7 @@
 // that open restore (same admin, < 6 hours old).
 
 import type { Response } from 'express';
-import speakeasy from 'speakeasy';
+import { verifyTotpOnce } from '../services/totpVerify.js';
 import { google } from 'googleapis';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { createHash, randomBytes } from 'crypto';
@@ -60,7 +60,9 @@ async function checkFreshTotp(req: AuthenticatedRequest, res: Response, uid: str
     res.status(400).json({ error: L(req, 'Turn on two-step verification (authenticator app) for your account first.', 'יש להפעיל קודם אימות דו-שלבי (אפליקציית מאמת) בחשבון שלך.') });
     return false;
   }
-  if (!/^\d{6}$/.test(code) || !speakeasy.totp.verify({ secret, encoding: 'base32', token: code, window: 1 })) {
+  // Single-use (services/totpVerify.ts): a code seen once can't open a
+  // second restore or backup within its validity window.
+  if (!/^\d{6}$/.test(code) || !(await verifyTotpOnce(uid, code))) {
     res.status(400).json({ error: L(req, 'The authenticator code is wrong or expired.', 'קוד האימות שגוי או שפג תוקפו.') });
     return false;
   }

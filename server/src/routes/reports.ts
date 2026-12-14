@@ -3,6 +3,7 @@ import {
   getReport, exportReport, exportReportView, getReportProjects, getReportSetup, updateReportPreferences,
 } from '../controllers/reportsController.js';
 import { verifyToken } from '../middleware/auth.js';
+import { largeJson } from '../middleware/bodyLimits.js';
 
 const router = Router();
 
@@ -13,6 +14,8 @@ router.put('/preferences', verifyToken, updateReportPreferences);
 router.get('/projects', verifyToken, getReportProjects);
 router.get('/:reportType', verifyToken, getReport);
 router.get('/:reportType/export', verifyToken, exportReport);
-router.post('/:reportType/export', verifyToken, exportReportView);
+// The rows on screen (up to 10,000) — bigger than the app-wide 100 kB JSON
+// limit, so parsed here after auth (middleware/bodyLimits.ts).
+router.post('/:reportType/export', verifyToken, largeJson('10mb'), exportReportView);
 
 export default router;

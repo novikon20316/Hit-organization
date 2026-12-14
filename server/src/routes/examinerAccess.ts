@@ -10,6 +10,10 @@ import {
   getDefenseAccessStatus,
   requestOtp,
   verifyOtp,
+  recordTokenAccess,
+  acceptToken,
+  declineToken,
+  submitTokenOpinion,
   submitExternalExaminerEvaluation,
   getExternalOpinionForm,
   parseExternalOpinionUpload,
@@ -41,6 +45,12 @@ router.post('/exam-sign/:signToken', signExamByLink);
 
 router.post('/:token/request-otp', requestOtp);
 router.post('/:token/verify-otp', verifyOtp);
+// Token status + accessLog writes (L13) — the clients used to write these
+// straight to Firestore; the server now enforces the status steps.
+router.post('/:token/access-log', recordTokenAccess);
+router.post('/:token/accept', acceptToken);
+router.post('/:token/decline', declineToken);
+router.post('/:token/submit-opinion', submitTokenOpinion);
 router.get('/defense/:grantCode', getDefenseAccessStatus);
 router.get('/:token/defense-dates', getDefenseDateStatus);
 router.post('/:token/defense-dates', submitExternalDefenseDates);

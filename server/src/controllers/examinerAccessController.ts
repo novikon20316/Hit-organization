@@ -10,7 +10,10 @@ import timezone from 'dayjs/plugin/timezone.js';
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import { submitCandidateDatesAndResolve, examinerKeyOf } from '../services/defenseScheduling.js';
-import { requestExaminerOtp, verifyExaminerOtp, isOtpSessionFresh } from '../services/examinerAccess.js';
+import {
+  requestExaminerOtp, verifyExaminerOtp, isOtpSessionFresh, appendCappedAccessLog,
+  recordExaminerTokenAccess, decideExaminerToken, submitExaminerTokenOpinion, ExaminerTokenActionError,
+} from '../services/examinerAccess.js';
 import { computeGradingComponentsScore } from '../services/milestoneRouting.js';
 import type { GradingComponentSpec } from '../services/workflowTemplates.js';
 import { maybeFinalizeAutoCalculatedGrade } from './projectController.js';
@@ -78,6 +81,71 @@ export const verifyOtp = async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error('verifyOtp error:', error);
     return res.status(500).json({ message: L(req, 'Internal server error', 'שגיאת שרת פנימית.') });
+  }
+};
+
+// ─── Token status writes (L13) — replace the clients' direct Firestore
+// writes to examinerTokens/{token}; see services/examinerAccess.ts. ─────────
+
+function sendTokenActionError(req: Request, res: Response, err: unknown, label: string) {
+  if (err instanceof ExaminerTokenActionError) return res.status(err.status).json({ message: L(req, err.en, err.he) });
+  console.error(`${label} error:`, err);
+  return res.status(500).json({ message: L(req, 'Internal server error', 'שגיאת שרת פנימית.') });
+}
+
+/** POST /api/examiner-access/:token/access-log  Body: { action: 'opened' | 'downloaded_thesis' } */
+export const recordTokenAccess = async (req: Request, res: Response) => {
+  const { token } = req.params;
+  const { action } = req.body ?? {};
+  if (!token || typeof token !== 'string') return res.status(400).json({ message: L(req, 'Missing token.', 'חסר אסימון גישה.') });
+  if (action !== 'opened' && action !== 'downloaded_thesis') return res.status(400).json({ message: L(req, 'Invalid action.', 'פעולה לא תקינה.') });
+  try {
+    await recordExaminerTokenAccess(token, action);
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return sendTokenActionError(req, res, err, 'recordTokenAccess');
+  }
+};
+
+/** POST /api/examiner-access/:token/accept */
+export const acceptToken = async (req: Request, res: Response) => {
+  const { token } = req.params;
+  if (!token || typeof token !== 'string') return res.status(400).json({ message: L(req, 'Missing token.', 'חסר אסימון גישה.') });
+  try {
+    const tokenDoc = await decideExaminerToken(token, 'accept');
+    await logAuditEvent({ userId: token, userRole: 'external_examiner', action: 'examiner_token_accepted', entityType: 'examinerToken', entityId: token, newValue: { projectId: tokenDoc.projectId ?? null } });
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return sendTokenActionError(req, res, err, 'acceptToken');
+  }
+};
+
+/** POST /api/examiner-access/:token/decline  Body: { reason: string } */
+export const declineToken = async (req: Request, res: Response) => {
+  const { token } = req.params;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!token || typeof token !== 'string') return res.status(400).json({ message: L(req, 'Missing token.', 'חסר אסימון גישה.') });
+  if (!reason) return res.status(400).json({ message: L(req, 'Please enter a reason for declining.', 'יש להזין סיבת דחייה.') });
+  try {
+    const tokenDoc = await decideExaminerToken(token, 'decline', reason);
+    await logAuditEvent({ userId: token, userRole: 'external_examiner', action: 'examiner_token_declined', entityType: 'examinerToken', entityId: token, newValue: { projectId: tokenDoc.projectId ?? null } });
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return sendTokenActionError(req, res, err, 'declineToken');
+  }
+};
+
+/** POST /api/examiner-access/:token/submit-opinion
+ *  Body: { criteria: Record<string, number>, overallComments: string, recommendation: string } */
+export const submitTokenOpinion = async (req: Request, res: Response) => {
+  const { token } = req.params;
+  if (!token || typeof token !== 'string') return res.status(400).json({ message: L(req, 'Missing token.', 'חסר אסימון גישה.') });
+  try {
+    await submitExaminerTokenOpinion(token, req.body ?? {});
+    await logAuditEvent({ userId: token, userRole: 'external_examiner', action: 'examiner_evaluation_submitted', entityType: 'examinerToken', entityId: token, newValue: { recommendation: req.body?.recommendation ?? null } });
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return sendTokenActionError(req, res, err, 'submitTokenOpinion');
   }
 };
 
@@ -197,9 +265,8 @@ export const submitExternalDefenseDates = async (req: Request, res: Response) =>
  * Only applicable to a data_science defense milestone's three-rubric
  * finalGradeComponents workflow (see createExternalExaminerAccess's
  * denormalization of finalGradeComponents onto the token doc) — a 400 for
- * any other faculty's token, which keeps using the direct-Firestore
- * submitExaminerOpinion write (web/lib/examinerTokens.ts) completely
- * unchanged. Mirrors projectController.ts's submitExaminerEvaluation
+ * any other faculty's token, which keeps using submitTokenOpinion's
+ * simple opinion form. Mirrors projectController.ts's submitExaminerEvaluation
  * (the internal-examiner equivalent) so an external data_science examiner's
  * score counts toward the SAME milestone.autoCalculatedFinalGrade, keyed by
  * this token instead of a Firebase uid — see maybeFinalizeAutoCalculatedGrade's
@@ -298,7 +365,8 @@ export const submitExternalExaminerEvaluation = async (req: Request, res: Respon
       transaction.update(tokenRef, {
         opinion: nextOpinion,
         ...(bothDone ? { status: 'submitted', submittedAt: admin.firestore.FieldValue.serverTimestamp() } : {}),
-        accessLog: admin.firestore.FieldValue.arrayUnion({ action: 'submitted_opinion', timestamp: new Date().toISOString() }),
+        // Capped (L10) — rebuilt from the fresh read above, so no lost entries.
+        accessLog: appendCappedAccessLog(freshSnap.data()?.accessLog, { action: 'submitted_opinion', timestamp: new Date().toISOString() }),
       });
     });
 
@@ -360,7 +428,8 @@ export const getDefenseAccessStatus = async (req: Request, res: Response) => {
     const isFirstOpen = !(grant.accessLog && grant.accessLog.length > 0);
 
     await grantSnap.ref.update({
-      accessLog: [...(grant.accessLog ?? []), { action: 'opened', timestamp: new Date().toISOString() }],
+      // Capped (L10): one entry per page load would otherwise grow forever.
+      accessLog: appendCappedAccessLog(grant.accessLog, { action: 'opened', timestamp: new Date().toISOString() }),
     });
 
     if (status === 'active' && isFirstOpen) {
