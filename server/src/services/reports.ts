@@ -244,9 +244,85 @@ export async function gatherEngagements(
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Full status report
 // ─────────────────────────────────────────────────────────────────────────────
+// Every student in scope, active or not: closed projects stay in (their
+// students show as completed/inactive), and students who haven't picked a
+// supervisor/project or thesis yet get a row of their own. `studentStatus`
+// says which (reportColumns.ts's STUDENT_STATUS_COLUMN).
+const INACTIVE_PROJECT_STATUSES = new Set(['withdrawn', 'admin_closed']);
+
 export async function fullStatusReport(filters: ReportFilters) {
   const records = await gatherEngagements(filters, { details: true });
-  return records.filter((r) => !r.isClosed);
+  const accountActive = await accountActiveById(records.map((r) => r.studentId).filter(Boolean));
+  const rows: Record<string, unknown>[] = records.map((r) => ({
+    ...r,
+    studentStatus: r.studentId && accountActive[r.studentId] === false ? 'inactive'
+      : r.projectStatus === 'completed' ? 'completed'
+      : INACTIVE_PROJECT_STATUSES.has(r.projectStatus) ? 'inactive'
+      : 'active',
+  }));
+  return [...rows, ...(await studentsWithoutProject(filters))];
+}
+
+async function accountActiveById(ids: string[]): Promise<Record<string, boolean>> {
+  const unique = [...new Set(ids)];
+  const snaps = unique.length > 0 ? await db.getAll(...unique.map((id) => db.collection('users').doc(id))) : [];
+  return Object.fromEntries(snaps.filter((s) => s.exists).map((s) => [s.id, s.data()!.isActive !== false]));
+}
+
+/** Students in the caller's scope who are on no project at all (any status). */
+async function studentsWithoutProject(filters: ReportFilters): Promise<Record<string, unknown>[]> {
+  // These filters describe a project the student doesn't have.
+  if (filters.advisorId || filters.examinerId || filters.milestoneType || filters.processStatus || filters.overdueOnly || filters.projectType) {
+    return [];
+  }
+  const [studentsSnap, projectsSnap] = await Promise.all([
+    db.collection('users').where('role', '==', 'student').get(),
+    db.collection('projects').select('enrolledStudentIds').get(),
+  ]);
+  const enrolled = new Set<string>();
+  projectsSnap.docs.forEach((d) => ((d.data().enrolledStudentIds ?? []) as string[]).forEach((id) => enrolled.add(id)));
+
+  const rows: Record<string, unknown>[] = [];
+  for (const doc of studentsSnap.docs) {
+    if (enrolled.has(doc.id)) continue;
+    const u = doc.data();
+    const facultyId: string = u.facultyId ?? '';
+    if (filters.facultyIds ? !filters.facultyIds.includes(facultyId) : filters.facultyId && facultyId !== filters.facultyId) continue;
+    if (filters.degreeType && u.degreeType !== filters.degreeType) continue;
+    if (filters.projectFilter && !filters.projectFilter({ facultyId, major: u.major, degreeType: u.degreeType })) continue;
+    const startYear: number | null = u.programStartDate?.toDate?.()?.getFullYear?.() ?? u.createdAt?.toDate?.()?.getFullYear?.() ?? null;
+    if (filters.startYear && startYear !== filters.startYear) continue;
+    const fname = facultyName(facultyId);
+    rows.push({
+      studentId: doc.id,
+      studentName: u.displayName ?? '',
+      studentIdNumber: u.studentId ?? null,
+      studentEmail: u.email ?? null,
+      studentStatus: u.isActive === false ? 'inactive' : 'no_project',
+      facultyId,
+      facultyNameHe: fname.he,
+      facultyNameEn: fname.en,
+      degreeType: u.degreeType ?? '',
+      projectType: u.track ?? '',
+      major: u.major ?? '',
+      specialization: u.specialization ?? null,
+      yearOfStudy: u.yearOfStudy ?? null,
+      accumulatedCredits: typeof u.accumulatedCredits === 'number' ? u.accumulatedCredits : null,
+      startYear,
+      startYearHebrew: startYear != null ? academicYearToHebrew(String(startYear)) : null,
+      advisorId: '',
+      advisorName: '',
+      projectId: '',
+      projectTitleHe: '',
+      projectTitleEn: '',
+      projectStatus: '',
+      isOverdue: false,
+      isStuck: false,
+      isClosed: false,
+      finalGrade: null,
+    });
+  }
+  return rows;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -616,19 +692,30 @@ export interface ProjectListRow {
   projectTitleEn: string;
   advisorName: string;
   startYearHebrew: string | null;
+  /** For the Reports screen's project table. */
+  studentNames: string[];
+  projectType: string;
+  projectStatus: string;
 }
 
 export async function projectListReport(filters: ReportFilters): Promise<ProjectListRow[]> {
   const records = await gatherEngagements(filters);
   const byProject = new Map<string, ProjectListRow>();
   for (const r of records) {
-    if (byProject.has(r.projectId)) continue;
+    const known = byProject.get(r.projectId);
+    if (known) {
+      if (r.studentName) known.studentNames.push(r.studentName);
+      continue;
+    }
     byProject.set(r.projectId, {
       id: r.projectId,
       projectTitleHe: r.projectTitleHe,
       projectTitleEn: r.projectTitleEn,
       advisorName: r.advisorName,
       startYearHebrew: r.startYearHebrew,
+      studentNames: r.studentName ? [r.studentName] : [],
+      projectType: r.projectType,
+      projectStatus: r.projectStatus,
     });
   }
   return [...byProject.values()];

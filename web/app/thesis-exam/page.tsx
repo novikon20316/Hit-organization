@@ -34,6 +34,10 @@ export default function ThesisExamPage() {
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [formFor, setFormFor] = useState<{ id: string; as?: 'supervisor' } | null>(null);
+  // The table's filters, and the exam whose card is open under it.
+  const [doneFilter, setDoneFilter] = useState<DoneFilter>('all');
+  const [search, setSearch] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -66,6 +70,7 @@ export default function ThesisExamPage() {
     if (!id) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot deep link, waits on the async list load
     setFocusId(id);
+    setOpenId(id);
     requestAnimationFrame(() => document.getElementById(`thesis-exam-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }, [loadingData]);
 
@@ -75,6 +80,19 @@ export default function ThesisExamPage() {
     sign: () => apiClient.signThesisExamForm(formFor.id),
     submitSupervisor: (research) => apiClient.submitThesisExamSupervisorGrade(formFor.id, research),
   } : null, [formFor]);
+
+  const counts = {
+    all: exams.length,
+    open: exams.filter((e) => !isExamDone(e)).length,
+    done: exams.filter(isExamDone).length,
+  };
+  const q = search.trim().toLowerCase();
+  const shownExams = exams.filter((e) =>
+    (doneFilter === 'all' || (doneFilter === 'done') === isExamDone(e))
+    && (!q || [e.projectTitleHe, e.projectTitleEn, e.supervisorName, ...e.studentNames, ...e.examinerNames].some((v) => v?.toLowerCase().includes(q))));
+  // One exam needs no table: its card is shown as before.
+  const single = exams.length === 1;
+  const openExam = single ? exams[0] : exams.find((e) => e.milestoneId === openId) ?? null;
 
   if (guardLoading) {
     return <div className="flex min-h-screen items-center justify-center bg-paper"><p className="text-sm text-muted">…</p></div>;
@@ -91,9 +109,29 @@ export default function ThesisExamPage() {
       ) : exams.length === 0 ? (
         <p className="text-sm text-muted">{he ? 'אין בחינות תזה שבהן את/ה משתתף/ת כרגע.' : "You're not part of any thesis exam right now."}</p>
       ) : (
-        <div className="grid gap-4">
-          {exams.map((exam) => <ExamCard key={exam.milestoneId} exam={exam} lang={lang} highlighted={exam.milestoneId === focusId} onChanged={fetchAll} onOpenForm={(as) => setFormFor({ id: exam.milestoneId, as })} />)}
-        </div>
+        <>
+          {!single && (
+            <ExamTable
+              lang={lang}
+              exams={shownExams}
+              counts={counts}
+              doneFilter={doneFilter}
+              onDoneFilter={setDoneFilter}
+              search={search}
+              onSearch={setSearch}
+              openId={openExam?.milestoneId ?? null}
+              onOpen={(id) => {
+                setOpenId(id === openId ? null : id);
+                if (id !== openId) requestAnimationFrame(() => document.getElementById(`thesis-exam-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+              }}
+            />
+          )}
+          {openExam && (
+            <div className={single ? '' : 'mt-4'}>
+              <ExamCard key={openExam.milestoneId} exam={openExam} lang={lang} highlighted={openExam.milestoneId === focusId} onChanged={fetchAll} onOpenForm={(as) => setFormFor({ id: openExam.milestoneId, as })} />
+            </div>
+          )}
+        </>
       )}
 
       {formFor && formSource && (
@@ -105,6 +143,117 @@ export default function ThesisExamPage() {
         </div>
       )}
     </DashboardShell>
+  );
+}
+
+type DoneFilter = 'all' | 'open' | 'done';
+const isExamDone = (e: ThesisExamCard) => e.status === 'exam_completed';
+// Buttons that only show something; any other action means it's waiting on the viewer.
+const VIEW_ONLY_ACTIONS = new Set<string>(['view_forms', 'form']);
+
+/** Every exam as a row, with completed / not-completed filters; a row opens
+ *  its full card (every action) under the table. */
+function ExamTable({ lang, exams, counts, doneFilter, onDoneFilter, search, onSearch, openId, onOpen }: {
+  lang: 'he' | 'en';
+  exams: ThesisExamCard[];
+  counts: Record<DoneFilter, number>;
+  doneFilter: DoneFilter;
+  onDoneFilter: (f: DoneFilter) => void;
+  search: string;
+  onSearch: (v: string) => void;
+  openId: string | null;
+  onOpen: (id: string) => void;
+}) {
+  const he = lang === 'he';
+  const FILTERS: Array<{ key: DoneFilter; he: string; en: string }> = [
+    { key: 'all', he: 'הכל', en: 'All' },
+    { key: 'open', he: 'טרם הושלמו', en: 'Not completed' },
+    { key: 'done', he: 'הושלמו', en: 'Completed' },
+  ];
+  const th = 'border-b border-line px-3 py-2 text-start font-semibold text-ink';
+  const td = 'border-b border-line px-3 py-2 align-top';
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <nav className="flex flex-wrap gap-2" aria-label={he ? 'סינון לפי השלמה' : 'Filter by completion'}>
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => onDoneFilter(f.key)}
+              aria-pressed={doneFilter === f.key}
+              className={`rounded-full border px-3 py-1 text-xs font-medium ${doneFilter === f.key ? 'border-primary bg-primary text-primary-ink' : 'border-line text-muted hover:border-primary'}`}
+            >
+              {f[lang]} · {counts[f.key]}
+            </button>
+          ))}
+        </nav>
+        <input
+          value={search}
+          onChange={(e) => onSearch(e.target.value)}
+          placeholder={he ? 'חיפוש סטודנט, תזה, מנחה או בוחן...' : 'Search student, thesis, supervisor or examiner...'}
+          aria-label={he ? 'חיפוש' : 'Search'}
+          className="ms-auto w-full max-w-xs rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none"
+        />
+      </div>
+      {exams.length === 0 ? (
+        <p className="text-sm text-muted">{he ? 'אין בחינות שמתאימות לסינון.' : 'No exams match the filter.'}</p>
+      ) : (
+        <div className="overflow-x-auto rounded-[var(--radius)] border border-line">
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-paper">
+                <th scope="col" className={th}>{he ? 'סטודנט/ית' : 'Student'}</th>
+                <th scope="col" className={th}>{he ? 'תזה' : 'Thesis'}</th>
+                <th scope="col" className={th}>{he ? 'מנחה' : 'Supervisor'}</th>
+                <th scope="col" className={th}>{he ? 'בוחנים' : 'Examiners'}</th>
+                <th scope="col" className={th}>{he ? 'שלב' : 'Stage'}</th>
+                <th scope="col" className={th}>{he ? 'מועד הבחינה' : 'Exam date'}</th>
+                <th scope="col" className={th}>{he ? 'ציון סופי' : 'Final grade'}</th>
+                <th scope="col" className={th}>{he ? 'הושלם' : 'Completed'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {exams.map((e) => {
+                const waiting = e.actions.some((a) => !VIEW_ONLY_ACTIONS.has(a));
+                const open = e.milestoneId === openId;
+                return (
+                  <tr
+                    key={e.milestoneId}
+                    onClick={() => onOpen(e.milestoneId)}
+                    aria-selected={open}
+                    className={`cursor-pointer ${open ? 'bg-primary/5' : 'bg-surface even:bg-paper/40 hover:bg-paper'}`}
+                  >
+                    <td className={`${td} font-medium text-ink`}>
+                      <button type="button" onClick={(ev) => { ev.stopPropagation(); onOpen(e.milestoneId); }} className="text-start hover:text-primary hover:underline">
+                        {e.studentNames.join(', ') || '—'}
+                      </button>
+                    </td>
+                    <td className={`${td} text-ink`}>{(he ? e.projectTitleHe || e.projectTitleEn : e.projectTitleEn || e.projectTitleHe) || '—'}</td>
+                    <td className={`${td} text-muted`}>{e.supervisorName || '—'}</td>
+                    <td className={`${td} text-muted`}>{e.examinerNames.join(', ') || '—'}</td>
+                    <td className={`${td} text-ink`}>
+                      {THESIS_EXAM_STATUS_LABEL[e.status][lang]}
+                      {waiting && <span className="ms-1.5 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">{he ? 'ממתין לך' : 'Waiting on you'}</span>}
+                    </td>
+                    <td className={`${td} text-muted`}>{e.schedule ? formatExamSlot(e.schedule, lang) : '—'}</td>
+                    <td className={`${td} text-ink`}>{finalGradeText(e)}</td>
+                    <td className={td}>
+                      {isExamDone(e)
+                        ? <span className="rounded-full bg-success-bg px-2 py-0.5 text-xs font-medium text-success">✓ {he ? 'הושלם' : 'Done'}</span>
+                        : <span className="rounded-full bg-paper px-2 py-0.5 text-xs text-muted">{he ? 'בתהליך' : 'In progress'}</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!openId && exams.length > 0 && (
+        <p className="mt-2 text-xs text-muted">{he ? 'לחיצה על שורה פותחת את פרטי הבחינה והפעולות.' : 'Click a row to open the exam details and actions.'}</p>
+      )}
+    </div>
   );
 }
 

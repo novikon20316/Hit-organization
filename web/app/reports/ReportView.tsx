@@ -111,6 +111,24 @@ export function ReportView({ lang, report, onBack }: ReportViewProps) {
             </p>
           </div>
 
+          {/* Every filter lives here, inside the report: one per column
+              (the same dialog as the funnel in each column's header). */}
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-ink">{lang === 'he' ? 'סינון לפי:' : 'Filter by:'}</span>
+            {columns.filter((c) => !isCustomKey(c.key)).map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setFiltering(c)}
+                className={`rounded-full border px-2.5 py-1 text-xs ${
+                  filters[c.key] ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-muted hover:border-primary hover:text-primary'
+                }`}
+              >
+                {c[lang]}
+              </button>
+            ))}
+          </div>
+
           {filteredColumns.length > 0 && (
             <div className="mb-3 flex flex-wrap items-center gap-1.5">
               {filteredColumns.map((c) => (

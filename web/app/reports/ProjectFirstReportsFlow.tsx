@@ -11,8 +11,15 @@
 // to filter, sort and export. "Export selected to Excel" downloads the
 // checked projects only — never ones the user didn't pick.
 //
-// Filters, report type and columns are saved as they change and restored on
-// the next visit (useSavedPreferences), leaving only the projects to pick.
+// No filters before the report: the projects are a plain table (search +
+// select all), and every filter is applied inside the open report, on any of
+// its columns (ReportView). The full status report can run with nothing
+// picked — it then covers every student in scope, including inactive ones
+// and those without a supervisor/project yet (server fullStatusReport).
+//
+// Report type and columns are saved as they change and restored on the next
+// visit (useSavedPreferences), leaving only the projects to pick. Saved
+// choices from before still carry filters; those are ignored now.
 // Every "Show Report" / Excel export is also kept in the user's saved choices
 // (SavedChoicesBar), applied again with one click.
 // Each report's columns, and each role's defaults, come from the server
@@ -26,21 +33,19 @@
 // no client-side scoping of its own, it just renders whatever the server
 // hands back. The one role-visible difference is the faculty filter, shown
 // only for system_admin since she's the only one without a single pinned
-// faculty scope to begin with.
+// faculty scope to begin with — now a column filter inside the report.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import type { AppRole } from '@/lib/roles';
-import { REPORTS, type ReportFilterValues, type ReportPreferences, type ReportSetup, type SavedReportChoice } from './types';
+import { NO_FILTERS, REPORTS, type ReportPreferences, type ReportSetup, type SavedReportChoice } from './types';
 import { downloadReportExport } from './downloadExport';
 import { ReportColumnPicker } from './ReportColumnPicker';
-import { ReportFiltersBar } from './ReportFiltersBar';
 import { ReportView, type OpenReport } from './ReportView';
 import { SavedChoicesBar, rememberChoice } from './SavedChoicesBar';
-import { FACULTY_LABELS, type FacultyId } from '@/lib/i18n';
-import { DEGREE_TYPE_LABEL, MILESTONE_TYPE_LABEL, PROCESS_STATUS_LABEL, PROJECT_TYPE_LABEL } from './reportFilterOptions';
+import { PROCESS_STATUS_LABEL, PROJECT_TYPE_LABEL } from './reportFilterOptions';
 import { chosenColumns, type ReportRow } from './reportTable';
 import { useSavedPreferences } from './useSavedPreferences';
 
@@ -50,7 +55,15 @@ interface ProjectOption {
   projectTitleEn: string;
   advisorName: string;
   startYearHebrew: string | null;
+  /** Absent from servers older than the project table. */
+  studentNames?: string[];
+  projectType?: string;
+  projectStatus?: string;
 }
+
+// The server already scopes every list and report to the role's own
+// permissions; nothing else narrows them before the report is open.
+const NO_SERVER_FILTERS: Record<string, string | number | boolean | undefined> = {};
 
 interface ProjectFirstReportsFlowProps {
   activeRole: AppRole;
@@ -59,6 +72,7 @@ interface ProjectFirstReportsFlowProps {
 export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowProps) {
   const { lang, t } = useLanguage();
   const isSystemAdmin = activeRole === 'system_admin';
+  const filters = NO_SERVER_FILTERS;
 
   // null until the saved choices arrive, so the project list loads once,
   // already filtered by them, and a save can't overwrite them with blanks.
@@ -67,7 +81,6 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
   const [prefs, setPrefs] = useState<ReportPreferences | null>(null);
   const { save: savePreferences, flush: flushPreferences } = useSavedPreferences(activeRole);
 
-  const [examinerOptions, setExaminerOptions] = useState<Array<{ id: string; displayName: string }>>([]);
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -104,7 +117,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     const columns = { ...prefs.columns };
     if (choice.columns.length > 0) columns[choice.reportType] = choice.columns;
     else delete columns[choice.reportType];
-    updatePrefs({ filters: choice.filters, reportType: choice.reportType, columns });
+    updatePrefs({ filters: NO_FILTERS, reportType: choice.reportType, columns });
   };
 
   // A saved list change is sent at once, not after the usual pause — it's a
@@ -117,55 +130,16 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
   // Running a report keeps its choices in the saved list (sent right away).
   const rememberCurrentChoices = () => {
     if (!prefs) return;
-    updateSavedChoices(rememberChoice(prefs.saved ?? [], { filters: prefs.filters, reportType: activeReport, columns: columnKeys }, lang));
+    updateSavedChoices(rememberChoice(prefs.saved ?? [], { filters: NO_FILTERS, reportType: activeReport, columns: columnKeys }, lang));
   };
-
-  const describeFilters = (f: ReportFilterValues): string[] => [
-    f.facultyId && (FACULTY_LABELS[f.facultyId as FacultyId]?.[lang] ?? f.facultyId),
-    f.startYear && (lang === 'he' ? `שנת התחלה ${f.startYear}` : `Start year ${f.startYear}`),
-    f.degreeType && (DEGREE_TYPE_LABEL[f.degreeType]?.[lang] ?? f.degreeType),
-    f.projectType && (PROJECT_TYPE_LABEL[f.projectType]?.[lang] ?? f.projectType),
-    f.milestoneType && (MILESTONE_TYPE_LABEL[f.milestoneType]?.[lang] ?? f.milestoneType),
-    f.processStatus && (PROCESS_STATUS_LABEL[f.processStatus]?.[lang] ?? f.processStatus),
-    f.examinerId && `${lang === 'he' ? 'בוחן' : 'Examiner'}: ${examinerOptions.find((e) => e.id === f.examinerId)?.displayName ?? f.examinerId}`,
-    f.advisorId && `${lang === 'he' ? 'מנחה' : 'Advisor'}: ${f.advisorId}`,
-    f.overdueOnly && (lang === 'he' ? 'חריגה בלבד' : 'Overdue only'),
-  ].filter((x): x is string => !!x);
 
   const activeReport = prefs?.reportType ?? null;
   const layout = setup && activeReport ? setup.reports[activeReport] : null;
   const columnKeys = layout && activeReport ? prefs?.columns[activeReport] ?? layout.defaults : [];
 
-  const filterValues = prefs?.filters;
-  const filters = useMemo(() => filterValues && {
-    startYear: filterValues.startYear ? Number(filterValues.startYear) : undefined,
-    overdueOnly: filterValues.overdueOnly || undefined,
-    degreeType: filterValues.degreeType || undefined,
-    projectType: filterValues.projectType || undefined,
-    milestoneType: filterValues.milestoneType || undefined,
-    processStatus: filterValues.processStatus || undefined,
-    facultyId: isSystemAdmin && filterValues.facultyId ? filterValues.facultyId : undefined,
-    advisorId: filterValues.advisorId || undefined,
-    examinerId: filterValues.examinerId || undefined,
-  }, [filterValues, isSystemAdmin]);
-
-  useEffect(() => {
-    apiClient.getInternalExaminerList()
-      .then((list) => setExaminerOptions((list ?? []).map((u: any) => ({ id: u.id, displayName: u.displayName ?? u.id }))))
-      .catch(() => setExaminerOptions([]));
-  }, []);
-
-  // Every filter change (including each keystroke in the free-text
-  // startYear/advisorId fields — see ReportFiltersBar.tsx) fires a real
-  // request immediately, same as before — no debounce, so nothing here
-  // makes results arrive any slower than today. What changes is that a
-  // fast typist no longer races their own requests: the previous one is
-  // aborted before the next fires, so an older, slower response can never
-  // land after and overwrite a newer one, and a stale response is never
-  // wastefully processed once superseded.
+  // Aborts a still-running load before the next (e.g. a retry).
   const loadProjectsAbortRef = useRef<AbortController | null>(null);
   const loadProjects = useCallback(() => {
-    if (!filters) return;
     loadProjectsAbortRef.current?.abort();
     const controller = new AbortController();
     loadProjectsAbortRef.current = controller;
@@ -187,6 +161,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
   }, [filters, lang]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount; the list is set when the request resolves
     loadProjects();
   }, [loadProjects]);
 
@@ -196,6 +171,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     if (!q) return projects;
     return projects.filter(
       (p) => p.projectTitleHe.toLowerCase().includes(q) || p.projectTitleEn.toLowerCase().includes(q) || p.advisorName.toLowerCase().includes(q)
+        || (p.studentNames ?? []).some((n) => n.toLowerCase().includes(q))
     );
   }, [projects, search]);
 
@@ -219,15 +195,19 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
     });
   };
 
+  // Full status may run with nothing picked: every student in scope.
+  const canRunWithoutPick = activeReport === 'full-status';
+  const pickReady = selectedIds.size > 0 || canRunWithoutPick;
+
   const handleShowReport = async () => {
-    if (!activeReport || !layout || !filters || selectedIds.size === 0 || columnKeys.length === 0) return;
+    if (!activeReport || !layout || !pickReady || columnKeys.length === 0) return;
     const def = REPORTS.find((r) => r.key === activeReport)!;
     const columns = chosenColumns(layout.columns, columnKeys);
     setCreating(true);
     setError('');
     rememberCurrentChoices();
     try {
-      const res = await apiClient.getReport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') });
+      const res = await apiClient.getReport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') || undefined });
       const data = res.data as ReportRow[] | { students?: ReportRow[]; threshold?: number };
       setOpenReport(Array.isArray(data)
         ? { def, columns, rows: data }
@@ -241,12 +221,12 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
   };
 
   const handleExport = async () => {
-    if (!activeReport || !filters || selectedIds.size === 0) return;
+    if (!activeReport || !pickReady) return;
     setExporting(true);
     setError('');
     rememberCurrentChoices();
     try {
-      await downloadReportExport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') }, columnKeys, lang);
+      await downloadReportExport(activeReport, { ...filters, projectIds: [...selectedIds].join(',') || undefined }, columnKeys, lang);
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'הייצוא נכשל' : 'Export failed');
     } finally {
@@ -291,18 +271,10 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
       <SavedChoicesBar
         lang={lang}
         saved={prefs.saved ?? []}
-        current={{ filters: prefs.filters, reportType: activeReport, columns: columnKeys }}
-        describeFilters={describeFilters}
+        current={{ filters: NO_FILTERS, reportType: activeReport, columns: columnKeys }}
+        describeFilters={() => []}
         onApply={applySavedChoice}
         onChange={updateSavedChoices}
-      />
-
-      <ReportFiltersBar
-        lang={lang}
-        isSystemAdmin={isSystemAdmin}
-        values={prefs.filters}
-        onChange={(values) => updatePrefs({ filters: values })}
-        examinerOptions={examinerOptions}
       />
 
       <p className="mb-2 text-sm font-medium text-ink">{lang === 'he' ? '1. בחר/י סוג דוח' : '1. Pick a report type'}</p>
@@ -326,6 +298,16 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
 
       <p className="mb-3 text-sm font-medium text-ink">
         {lang === 'he' ? `2. בחר/י פרויקטים/תזות (${selectedIds.size} נבחרו)` : `2. Pick project(s)/thesis (${selectedIds.size} selected)`}
+      </p>
+      {canRunWithoutPick && selectedIds.size === 0 && (
+        <p className="mb-3 text-xs text-muted">
+          {lang === 'he'
+            ? 'בלי בחירה, הדוח יכלול את כל הסטודנטים — גם הלא פעילים וגם מי שטרם בחר מנחה/פרויקט או תזה.'
+            : 'With nothing picked, the report covers every student — inactive ones and those without a supervisor/project or thesis too.'}
+        </p>
+      )}
+      <p className="mb-3 text-xs text-muted">
+        {lang === 'he' ? 'הסינון נעשה בתוך הדוח עצמו, על כל עמודה.' : 'Filtering happens inside the report itself, on any column.'}
       </p>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input
@@ -353,32 +335,63 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         <p className="text-sm text-muted">
           📭 {search
             ? (lang === 'he' ? 'לא נמצאו פרויקטים תואמים' : 'No matching projects found')
-            : (lang === 'he' ? 'אין פרויקטים תואמים לסינון' : 'No projects match the current filters')}
+            : (lang === 'he' ? 'אין פרויקטים' : 'No projects')}
         </p>
       ) : (
         // Scrolls on its own so step 3 and the buttons stay within reach
         // under a long project list.
-        <div className="mb-6 grid max-h-[28rem] gap-3 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
-          {filteredProjects.map((p) => (
-            <label
-              key={p.id}
-              className={`flex cursor-pointer items-start gap-2 rounded-[var(--radius)] border p-3.5 transition-colors ${
-                selectedIds.has(p.id) ? 'border-primary bg-primary/5' : 'border-line bg-surface hover:border-primary/40'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={selectedIds.has(p.id)}
-                onChange={() => toggleSelected(p.id)}
-                className="mt-1 h-4 w-4 accent-[var(--primary)]"
-              />
-              <span>
-                <p className="text-sm font-semibold text-ink">{projectLabel(p)}</p>
-                <p className="mt-1 text-xs text-muted">👨‍🏫 {p.advisorName}</p>
-                {p.startYearHebrew && <p className="mt-0.5 text-xs text-muted">📅 {p.startYearHebrew}</p>}
-              </span>
-            </label>
-          ))}
+        <div className="mb-6 max-h-[28rem] overflow-auto rounded-[var(--radius)] border border-line">
+          <table className="w-full border-collapse text-sm">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-paper">
+                <th scope="col" className="w-10 border-b border-line px-3 py-2">
+                  <input
+                    type="checkbox"
+                    checked={allShownSelected}
+                    onChange={toggleSelectAllShown}
+                    aria-label={lang === 'he' ? 'בחר/י הכל' : 'Select all'}
+                    className="h-4 w-4 accent-[var(--primary)]"
+                  />
+                </th>
+                {[
+                  lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis',
+                  lang === 'he' ? 'סטודנטים' : 'Students',
+                  lang === 'he' ? 'מנחה' : 'Advisor',
+                  lang === 'he' ? 'מסלול' : 'Track',
+                  lang === 'he' ? 'סטטוס' : 'Status',
+                  lang === 'he' ? 'שנת התחלה' : 'Start Year',
+                ].map((h) => (
+                  <th key={h} scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredProjects.map((p) => (
+                <tr
+                  key={p.id}
+                  onClick={() => toggleSelected(p.id)}
+                  className={`cursor-pointer ${selectedIds.has(p.id) ? 'bg-primary/5' : 'bg-surface even:bg-paper/40 hover:bg-paper'}`}
+                >
+                  <td className="border-b border-line px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(p.id)}
+                      onChange={() => toggleSelected(p.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={projectLabel(p)}
+                      className="h-4 w-4 accent-[var(--primary)]"
+                    />
+                  </td>
+                  <td className="border-b border-line px-3 py-2 font-medium text-ink">{projectLabel(p) || '—'}</td>
+                  <td className="border-b border-line px-3 py-2 text-ink">{(p.studentNames ?? []).join(', ') || '—'}</td>
+                  <td className="border-b border-line px-3 py-2 text-ink">{p.advisorName || '—'}</td>
+                  <td className="border-b border-line px-3 py-2 text-ink">{(p.projectType && PROJECT_TYPE_LABEL[p.projectType]?.[lang]) || p.projectType || '—'}</td>
+                  <td className="border-b border-line px-3 py-2 text-ink">{(p.projectStatus && PROCESS_STATUS_LABEL[p.projectStatus]?.[lang]) || p.projectStatus || '—'}</td>
+                  <td className="border-b border-line px-3 py-2 text-ink">{p.startYearHebrew || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -404,7 +417,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         <button
           type="button"
           onClick={handleShowReport}
-          disabled={!activeReport || selectedIds.size === 0 || columnKeys.length === 0 || creating}
+          disabled={!activeReport || !pickReady || columnKeys.length === 0 || creating}
           className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
         >
           {creating ? '…' : `📊 ${lang === 'he' ? 'הצג דוח' : 'Show Report'}`}
@@ -412,7 +425,7 @@ export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowP
         <button
           type="button"
           onClick={handleExport}
-          disabled={!activeReport || selectedIds.size === 0 || columnKeys.length === 0 || exporting}
+          disabled={!activeReport || !pickReady || columnKeys.length === 0 || exporting}
           title={lang === 'he' ? 'רק הפרויקטים שסימנת' : 'Only the projects you checked'}
           className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
         >

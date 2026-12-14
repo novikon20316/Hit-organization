@@ -149,6 +149,20 @@ const APPROVAL_TYPE_LABEL: Record<ApprovalType, { he: string; en: string }> = {
   template: { he: 'אישור תבנית פקולטית', en: 'Faculty Template' },
 };
 
+// The line under "Hello, <name>": what the open tab is about.
+const TAB_SUBTITLE: Record<GradSchoolHeadTab, { he: string; en: string }> = {
+  overview: { he: 'סקירה כללית של כל הפקולטות', en: 'An overview of every faculty' },
+  approvals: { he: 'החלטות הממתינות לאישורך', en: 'Decisions waiting on your approval' },
+  stuck: { he: 'סטודנטים שנתקעו בשלב הנוכחי', en: 'Students stalled at their current stage' },
+  examiners: { he: 'עומס העבודה של הבוחנים', en: "Examiners' current workload" },
+  grades: { he: 'ציונים סופיים שאושרו', en: 'Approved final grades' },
+  staff: { he: 'חשבונות סגל', en: 'Staff accounts' },
+  students: { he: 'רשימת הסטודנטים', en: 'The students list' },
+  ungraded: { he: 'סטודנטים ללא ציון ממוצע', en: 'Students without a grade average' },
+};
+// Tabs about people, not project progress: no progress tiles over them.
+const TABS_WITHOUT_SUMMARY: GradSchoolHeadTab[] = ['staff', 'students', 'ungraded'];
+
 const URGENCY_COLOR: Record<PendingApproval['urgency'], string> = {
   high: 'var(--danger)',
   medium: 'var(--accent)',
@@ -369,18 +383,22 @@ function GradSchoolHeadDashboardContent() {
   return (
     <DashboardShell
       title={headName ? `${lang === 'he' ? 'שלום' : 'Hello'}, ${headName}` : lang === 'he' ? 'ראש בית הספר ללימודי מוסמכים' : 'Graduate School Head'}
-      subtitle={lang === 'he' ? 'אישורים, תקועים ועומס בוחנים' : 'Approvals, stuck students, and examiner load'}
+      subtitle={TAB_SUBTITLE[tab][lang]}
       showBackButton={tab !== 'overview' || !!drillFacultyId}
     >
-      <div className="mb-5">
-        <CreateOwnProjectButton onCreated={fetchDashboard} />
-      </div>
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard value={stats.totalMasters} label={t('gradSchoolMastersOverview')} color="#6E5A99" href="/grad_school_head/dashboard?tab=overview" />
-        <StatCard value={stats.pendingCount} label={t('gradSchoolPendingApprovals')} color="var(--accent)" href="/grad_school_head/dashboard?tab=approvals" />
-        <StatCard value={stats.stuckCount} label={t('gradSchoolStuckStudents')} color="var(--danger)" href="/grad_school_head/dashboard?tab=stuck" />
-        <StatCard value={stats.completedThisYear} label={lang === 'he' ? 'סיימו השנה' : 'Completed'} color="var(--success)" href="/grad_school_head/dashboard?tab=grades" />
-      </div>
+      {!TABS_WITHOUT_SUMMARY.includes(tab) && (
+        <>
+          <div className="mb-5">
+            <CreateOwnProjectButton onCreated={fetchDashboard} />
+          </div>
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard value={stats.totalMasters} label={t('gradSchoolMastersOverview')} color="#6E5A99" href="/grad_school_head/dashboard?tab=overview" />
+            <StatCard value={stats.pendingCount} label={t('gradSchoolPendingApprovals')} color="var(--accent)" href="/grad_school_head/dashboard?tab=approvals" />
+            <StatCard value={stats.stuckCount} label={t('gradSchoolStuckStudents')} color="var(--danger)" href="/grad_school_head/dashboard?tab=stuck" />
+            <StatCard value={stats.completedThisYear} label={lang === 'he' ? 'סיימו השנה' : 'Completed'} color="var(--success)" href="/grad_school_head/dashboard?tab=grades" />
+          </div>
+        </>
+      )}
 
       {loadError && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{loadError}</p>}
       {placeholderBlockedId && (
@@ -535,27 +553,49 @@ function GradSchoolHeadDashboardContent() {
           <div className="sm:col-span-2">
             <MyProjectsWidget />
           </div>
-          {processSummaries.map((f) => (
-            <div key={f.facultyId} className="role-rail rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4" style={{ '--rail-color': '#6E5A99' } as React.CSSProperties}>
-              <Link
-                href={facultyDrillHref(f.facultyId, 'all')}
-                className="text-sm font-semibold text-grad-school-head-on-surface hover:text-grad-school-head-primary hover:underline"
-              >
-                {lang === 'he' ? f.facultyNameHe : f.facultyNameEn}
-              </Link>
-              <div className="mt-2 grid grid-cols-5 gap-1 text-center">
-                {FACULTY_CATEGORIES.map((c) => (
-                  <MiniStat
-                    key={c}
-                    value={c === 'all' ? f.total : f[c]}
-                    label={FACULTY_CATEGORY_LABEL[c][lang]}
-                    color={FACULTY_CATEGORY_COLOR[c]}
-                    href={facultyDrillHref(f.facultyId, c)}
-                  />
-                ))}
-              </div>
+          {processSummaries.length > 0 && (
+            <div className="overflow-x-auto rounded-grad-school-head border border-grad-school-head-outline-variant sm:col-span-2">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-grad-school-head-surface-container-low">
+                    <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'פקולטה' : 'Faculty'}</th>
+                    {FACULTY_CATEGORIES.map((c) => (
+                      <th key={c} scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{FACULTY_CATEGORY_LABEL[c][lang]}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {processSummaries.map((f) => (
+                    <tr key={f.facultyId} className="bg-grad-school-head-surface-container-lowest">
+                      <td className="border-b border-grad-school-head-outline-variant px-3 py-2">
+                        <Link
+                          href={facultyDrillHref(f.facultyId, 'all')}
+                          className="font-semibold text-grad-school-head-on-surface hover:text-grad-school-head-primary hover:underline"
+                        >
+                          {lang === 'he' ? f.facultyNameHe : f.facultyNameEn}
+                        </Link>
+                      </td>
+                      {FACULTY_CATEGORIES.map((c) => {
+                        const value = c === 'all' ? f.total : f[c];
+                        return (
+                          <td key={c} className="border-b border-grad-school-head-outline-variant px-3 py-2">
+                            <Link
+                              href={facultyDrillHref(f.facultyId, c)}
+                              aria-label={`${FACULTY_CATEGORY_LABEL[c][lang]}: ${value}`}
+                              className="font-semibold hover:underline"
+                              style={{ color: FACULTY_CATEGORY_COLOR[c] ?? 'var(--grad-school-head-on-surface)' }}
+                            >
+                              {value}
+                            </Link>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          )}
           {processSummaries.length === 0 && <p className="text-sm text-grad-school-head-on-surface-variant">📊 {lang === 'he' ? 'אין נתוני פקולטות' : 'No faculty data'}</p>}
         </div>
       ) : tab === 'stuck' ? (
@@ -768,57 +808,54 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
         })}
       </nav>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {sorted.map((p) => {
-          const railColor = p.stuck ? 'var(--danger)' : p.overdue ? 'var(--accent)' : p.completed ? 'var(--success)' : '#6E5A99';
-          const stage = lang === 'he' ? p.currentMilestoneHe : p.currentMilestone;
-          return (
-            <Link
-              key={p.id}
-              href={recordHref(p)}
-              className="role-rail block rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4 transition-colors hover:border-grad-school-head-primary"
-              style={{ '--rail-color': railColor } as React.CSSProperties}
-            >
-              <p className="text-sm font-semibold text-grad-school-head-on-surface">
-                {titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}
-              </p>
-              <p className="mt-0.5 text-xs text-grad-school-head-on-surface-variant">
-                👤 {p.studentNames.length > 0 ? p.studentNames.join(', ') : lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students'}
-              </p>
-              <p className="mt-0.5 text-xs text-grad-school-head-on-surface-variant">👨‍🏫 {p.supervisorName}</p>
-              {stage && (
-                <p className="mt-0.5 text-xs text-grad-school-head-on-surface-variant">
-                  📍 {lang === 'he' ? 'שלב נוכחי:' : 'Current stage:'} {stage}
-                </p>
-              )}
-              {(p.stuck || p.overdue || p.completed) && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {p.stuck && (
-                    <span className="rounded-full bg-danger-bg px-2.5 py-0.5 text-xs font-medium text-danger">
-                      ⏱ {p.daysInStage} {lang === 'he' ? 'ימים בשלב' : 'days in stage'}
-                    </span>
-                  )}
-                  {p.overdue && (
-                    <span className="rounded-full border border-accent px-2.5 py-0.5 text-xs font-medium text-accent">
-                      {lang === 'he' ? 'באיחור' : 'Overdue'}
-                    </span>
-                  )}
-                  {p.completed && (
-                    <span className="rounded-full border border-success px-2.5 py-0.5 text-xs font-medium text-success">
-                      ✅ {lang === 'he' ? 'הסתיים' : 'Completed'}
-                    </span>
-                  )}
-                </div>
-              )}
-            </Link>
-          );
-        })}
-        {sorted.length === 0 && (
-          <p className="text-sm text-grad-school-head-on-surface-variant">
-            📭 {lang === 'he' ? 'אין פרויקטים בקטגוריה הזו' : 'No projects in this category'}
-          </p>
-        )}
-      </div>
+      {sorted.length === 0 ? (
+        <p className="mt-4 text-sm text-grad-school-head-on-surface-variant">
+          📭 {lang === 'he' ? 'אין פרויקטים בקטגוריה הזו' : 'No projects in this category'}
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto rounded-grad-school-head border border-grad-school-head-outline-variant">
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-grad-school-head-surface-container-low">
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis'}</th>
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'סטודנטים' : 'Students'}</th>
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מנחה' : 'Supervisor'}</th>
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שלב נוכחי' : 'Current stage'}</th>
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'ימים בשלב' : 'Days in stage'}</th>
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מצב' : 'Status'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((p) => {
+                const stage = lang === 'he' ? p.currentMilestoneHe : p.currentMilestone;
+                return (
+                  <tr key={p.id} className="bg-grad-school-head-surface-container-lowest hover:bg-grad-school-head-surface-container-low">
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
+                      <Link href={recordHref(p)} className="font-semibold text-grad-school-head-on-surface hover:text-grad-school-head-primary hover:underline">
+                        {titleOf(p) || (lang === 'he' ? 'ללא כותרת' : 'Untitled')}
+                      </Link>
+                    </td>
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
+                      {p.studentNames.length > 0 ? p.studentNames.join(', ') : lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students'}
+                    </td>
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.supervisorName || '—'}</td>
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{stage || '—'}</td>
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.daysInStage}</td>
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
+                      <div className="flex flex-wrap gap-1.5">
+                        {p.stuck && <span className="rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">{lang === 'he' ? 'תקוע' : 'Stuck'}</span>}
+                        {p.overdue && <span className="rounded-full border border-accent px-2 py-0.5 text-xs font-medium text-accent">{lang === 'he' ? 'באיחור' : 'Overdue'}</span>}
+                        {p.completed && <span className="rounded-full border border-success px-2 py-0.5 text-xs font-medium text-success">✅ {lang === 'he' ? 'הסתיים' : 'Completed'}</span>}
+                        {!p.stuck && !p.overdue && !p.completed && <span className="text-xs">{p.active ? (lang === 'he' ? 'פעיל' : 'Active') : '—'}</span>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

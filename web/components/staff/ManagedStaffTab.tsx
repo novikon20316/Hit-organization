@@ -2,7 +2,7 @@
 
 // components/staff/ManagedStaffTab.tsx
 // Shared "Staff" tab body for faculty_admin/program_head/grad_school_head's
-// own dashboards — list + search/filter, "+ New Staff", per-row Edit
+// own dashboards — a table + search/filter, "+ New Staff", per-row Edit
 // (role/faculty/permissions) and active-toggle. Reuses the exact same
 // modals system_admin's panel already has (NewUserModal/EditUserModal,
 // which now accept an optional `scope` to narrow themselves for a
@@ -98,66 +98,74 @@ export function ManagedStaffTab({ staff, onRefresh, scope }: ManagedStaffTabProp
 
       {error && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {filtered.map((u) => (
-          <div key={u.id} className="rounded-[var(--radius)] border border-line bg-surface p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">{u.displayName}</p>
-                <p className="truncate text-xs text-muted" dir="ltr">
-                  {u.email}
-                </p>
-              </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                  u.isActive === false ? 'bg-danger-bg text-danger' : 'bg-primary/10 text-primary'
-                }`}
-              >
-                {u.isActive === false ? (lang === 'he' ? 'מושבת' : 'Inactive') : lang === 'he' ? 'פעיל' : 'Active'}
-              </span>
-            </div>
-
-            <div className="mt-2 flex flex-wrap items-start gap-1.5 text-xs text-muted">
-              <div className="flex flex-col items-start gap-0.5">
-                <span className="rounded-full bg-paper px-2 py-0.5">{roleLabel(u.role, lang)}</span>
-                {u.role !== 'system_admin' && (
-                  <span className="px-2 text-[11px]">
-                    {staffFacultyMajorLabel(u.facultyId, u.assignedMajors, lang, (id) => facultyLabel(id as FacultyId, lang))}
-                  </span>
-                )}
-              </div>
-              {!!u.permissionRules?.length && (
-                <span className="rounded-full bg-paper px-2 py-0.5">
-                  🔐 {u.permissionRules.length} {lang === 'he' ? 'הרשאות' : 'grants'}
-                </span>
-              )}
-            </div>
-
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingUser(u)}
-                className="flex-1 rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink hover:border-primary hover:text-primary"
-              >
-                ✏️ {lang === 'he' ? 'ערוך' : 'Edit'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleActive(u)}
-                disabled={togglingId === u.id}
-                className="flex-1 rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink hover:border-primary hover:text-primary disabled:opacity-60"
-              >
-                {togglingId === u.id
-                  ? '…'
-                  : u.isActive === false
-                    ? `🔓 ${lang === 'he' ? 'הפעל' : 'Activate'}`
-                    : `🔒 ${lang === 'he' ? 'השבת' : 'Deactivate'}`}
-              </button>
-            </div>
-          </div>
-        ))}
-        {filtered.length === 0 && <p className="text-sm text-muted">{t('noData')}</p>}
-      </div>
+      {filtered.length === 0 ? (
+        <p className="text-sm text-muted">{t('noData')}</p>
+      ) : (
+        <div className="overflow-x-auto rounded-[var(--radius)] border border-line">
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-paper">
+                <th scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{lang === 'he' ? 'שם' : 'Name'}</th>
+                <th scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{lang === 'he' ? 'אימייל' : 'Email'}</th>
+                <th scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{lang === 'he' ? 'תפקיד' : 'Role'}</th>
+                <th scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{lang === 'he' ? 'פקולטה / חוג' : 'Faculty / Major'}</th>
+                <th scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{lang === 'he' ? 'הרשאות' : 'Grants'}</th>
+                <th scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{lang === 'he' ? 'מצב' : 'Status'}</th>
+                <th scope="col" className="border-b border-line px-3 py-2 text-start font-semibold text-ink">{lang === 'he' ? 'פעולות' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((u) => (
+                <tr key={u.id} className="bg-surface even:bg-paper/40">
+                  <td className="border-b border-line px-3 py-2 align-top font-medium text-ink">{u.displayName}</td>
+                  <td className="border-b border-line px-3 py-2 align-top text-muted" dir="ltr">{u.email}</td>
+                  <td className="border-b border-line px-3 py-2 align-top text-ink">
+                    {[...new Set([u.role, ...(u.roles ?? [])].filter(Boolean))].map((r) => roleLabel(r as AppRole, lang)).join(', ')}
+                  </td>
+                  <td className="border-b border-line px-3 py-2 align-top text-muted">
+                    {u.role !== 'system_admin'
+                      ? staffFacultyMajorLabel(u.facultyId, u.assignedMajors, lang, (id) => facultyLabel(id as FacultyId, lang))
+                      : '—'}
+                  </td>
+                  <td className="border-b border-line px-3 py-2 align-top text-muted">{u.permissionRules?.length ? `🔐 ${u.permissionRules.length}` : '—'}</td>
+                  <td className="border-b border-line px-3 py-2 align-top">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        u.isActive === false ? 'bg-danger-bg text-danger' : 'bg-primary/10 text-primary'
+                      }`}
+                    >
+                      {u.isActive === false ? (lang === 'he' ? 'מושבת' : 'Inactive') : lang === 'he' ? 'פעיל' : 'Active'}
+                    </span>
+                  </td>
+                  <td className="border-b border-line px-3 py-2 align-top">
+                    <div className="flex gap-2 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setEditingUser(u)}
+                        className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink hover:border-primary hover:text-primary"
+                      >
+                        ✏️ {lang === 'he' ? 'ערוך' : 'Edit'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(u)}
+                        disabled={togglingId === u.id}
+                        className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink hover:border-primary hover:text-primary disabled:opacity-60"
+                      >
+                        {togglingId === u.id
+                          ? '…'
+                          : u.isActive === false
+                            ? `🔓 ${lang === 'he' ? 'הפעל' : 'Activate'}`
+                            : `🔒 ${lang === 'he' ? 'השבת' : 'Deactivate'}`}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {showNew && (
         <NewUserModal

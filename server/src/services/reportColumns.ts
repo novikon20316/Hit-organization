@@ -211,10 +211,23 @@ function relabeled(labels: Record<string, { he: string; en: string }>): ReportCo
   return ENGAGEMENT_COLUMNS.map((c) => ({ ...c, ...labels[c.key] }));
 }
 
+// Full status only: where the student stands, including students who are no
+// longer active and students who haven't picked a supervisor/project yet
+// (reports.ts's fullStatusReport).
+const STUDENT_STATUS_COLUMN: ReportColumn = {
+  key: 'studentStatus', he: 'סטטוס סטודנט', en: 'Student Status', type: 'text', group: GROUP.student,
+  labels: {
+    active: { he: 'פעיל', en: 'Active' },
+    completed: { he: 'סיים', en: 'Completed' },
+    inactive: { he: 'לא פעיל', en: 'Inactive' },
+    no_project: { he: 'טרם בחר מנחה/פרויקט/תזה', en: 'No supervisor/project yet' },
+  },
+};
+
 const LAYOUTS: Record<string, ReportLayout> = {
   'full-status': {
-    columns: ENGAGEMENT_COLUMNS,
-    defaults: ['studentName', 'faculty', 'advisorName', 'milestone', 'daysInStage', 'isOverdue'],
+    columns: ENGAGEMENT_COLUMNS.flatMap((c) => (c.key === 'studentName' ? [c, STUDENT_STATUS_COLUMN] : [c])),
+    defaults: ['studentName', 'studentStatus', 'faculty', 'advisorName', 'project', 'milestone', 'daysInStage', 'isOverdue'],
   },
   'no-advisor': {
     columns: ENGAGEMENT_COLUMNS,

@@ -811,7 +811,7 @@ export const apiClient = {
    *  SystemAdminReportsFlow.tsx passes the current filter bar so this list
    *  narrows the same way the reports themselves do. */
   async getReportProjects(filters?: Record<string, string | number | boolean | undefined>, signal?: AbortSignal) {
-    return request<{ projects: Array<{ id: string; projectTitleHe: string; projectTitleEn: string; advisorName: string; startYearHebrew: string | null }> }>('/api/reports/projects', {
+    return request<{ projects: Array<{ id: string; projectTitleHe: string; projectTitleEn: string; advisorName: string; startYearHebrew: string | null; studentNames?: string[]; projectType?: string; projectStatus?: string }> }>('/api/reports/projects', {
       method: 'GET',
       params: filters,
       signal,
