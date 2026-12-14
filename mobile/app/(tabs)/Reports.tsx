@@ -2,23 +2,17 @@
 //
 // The reports suite (requirements doc section 12) — see
 // server/src/services/reports.ts / reportsController.ts. Mirrors web's
-// ProjectFirstReportsFlow.tsx: pick a report type, check off the
-// project(s)/thesis you want it for from a permission-scoped results list
-// (server already restricts this per role — see resolveFacultyScope in
-// reportsController.ts), pick its columns, and "Show Report" opens it
-// (components/reports/ReportView) to filter, sort and export. "Export
-// selected" downloads only the checked projects.
-// No filters before the report: the projects are a table (search + select
-// all) and every filter is inside the open report, per column. Full status
-// can run with nothing picked — every student in scope, inactive ones and
-// those without a supervisor/project included. Report type and columns are
-// saved as they change (shared with web); filters in older saved choices
-// are ignored.
+// ProjectFirstReportsFlow.tsx: pick a report type and "Create Report" — it
+// opens with every project/thesis the role may see (the server scopes it per
+// role — see resolveFacultyScope in reportsController.ts). Filtering,
+// sorting, adding/removing columns, removing projects/thesis and export all
+// happen inside the open report (components/reports/ReportView). Report type
+// and columns are saved as they change (shared with web).
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, Pressable,
-  ActivityIndicator, TextInput, Alert,
+  ActivityIndicator, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth } from '../../src/firebase/firebase';
@@ -26,16 +20,13 @@ import type { Lang } from '../../components/i18n';
 import { TopBar } from '../../components/shared';
 import { apiClient } from '../../src/api/apiClient';
 import {
-  fetchReport, fetchReportProjects, fetchReportSetup, exportReport, NO_FILTERS,
-  type ReportPreferences, type ReportProject, type ReportSetup, type ReportType, type SavedReportChoice,
+  fetchReport, fetchReportSetup, NO_FILTERS,
+  type ReportPreferences, type ReportSetup, type ReportType, type SavedReportChoice,
 } from '../../src/api/reports';
-import ReportColumnPicker from '../../components/reports/ReportColumnPicker';
-import { chosenColumns } from '../../components/reports/reportTable';
 import ReportView, { type OpenReport } from '../../components/reports/ReportView';
 import { useSavedPreferences } from '../../components/reports/useSavedPreferences';
 import { SavedChoicesBar, rememberChoice } from '../../components/reports/SavedChoicesBar';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
-import DataTable, { Cell } from '../../components/ui/DataTable';
 
 // ─── Report type catalog ───────────────────────────────────────────────────────
 
@@ -103,18 +94,6 @@ const REPORTS: ReportDef[] = [
   },
 ];
 
-const PROCESS_STATUS_LABEL: Record<string, { he: string; en: string }> = {
-  active: { he: 'פעיל', en: 'Active' },
-  in_progress: { he: 'בתהליך', en: 'In Progress' },
-  completed: { he: 'הושלם', en: 'Completed' },
-  withdrawn: { he: 'פרש/ה', en: 'Withdrawn' },
-  admin_closed: { he: 'נסגר מנהלתית', en: 'Admin Closed' },
-};
-
-// The server scopes every list and report to the role; nothing else narrows
-// them before the report is open.
-const NO_SERVER_FILTERS = {};
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function Reports() {
@@ -131,14 +110,7 @@ export default function Reports() {
   const [prefs, setPrefs] = useState<ReportPreferences | null>(null);
   const { save: savePreferences, flush: flushPreferences } = useSavedPreferences(activeRole);
 
-  const [search, setSearch] = useState('');
-
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [projects, setProjects] = useState<ReportProject[] | null>(null);
-  const [projectsLoading, setProjectsLoading] = useState(false);
-
   const [creating, setCreating] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [openReport, setOpenReport] = useState<OpenReport | null>(null);
   const closeReport = useCallback(() => setOpenReport(null), []);
 
@@ -163,8 +135,6 @@ export default function Reports() {
     setSetup(null);
     setPrefs(null);
     setSetupFailed(false);
-    setProjects(null);
-    setSelectedIds(new Set());
     setOpenReport(null);
     try {
       const res = await fetchReportSetup(activeRole);
@@ -189,8 +159,8 @@ export default function Reports() {
   const activeReport = prefs?.reportType ?? null;
   const layout = setup && activeReport ? setup.reports[activeReport] : null;
   const columnKeys = layout && activeReport ? prefs?.columns[activeReport] ?? layout.defaults : [];
-  const setColumns = (keys: string[]) => {
-    if (prefs && activeReport) updatePrefs({ columns: { ...prefs.columns, [activeReport]: keys } });
+  const setColumns = (type: ReportType, keys: string[]) => {
+    if (prefs) updatePrefs({ columns: { ...prefs.columns, [type]: keys } });
   };
 
   const applySavedChoice = (choice: SavedReportChoice) => {
@@ -219,75 +189,19 @@ export default function Reports() {
     updateSavedChoices(rememberChoice(prefs.saved ?? [], { filters: NO_FILTERS, reportType: activeReport, columns: columnKeys }, reportName(activeReport)));
   };
 
-  const filters = NO_SERVER_FILTERS;
-
   const prefsReady = prefs !== null;
-  const loadProjects = useCallback(async () => {
-    if (!uid || !prefsReady) return;
-    setProjectsLoading(true);
-    try {
-      const list = await fetchReportProjects(filters);
-      setProjects(list);
-      // A filter change can drop a project out of the list out from under an
-      // existing checkbox pick — un-check it rather than silently running
-      // "Show Report" against a project no longer shown.
-      setSelectedIds((prev) => new Set([...prev].filter((id) => list.some((p) => p.id === id))));
-    } catch (err) {
-      setProjects([]);
-    } finally {
-      setProjectsLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, prefsReady, filters]);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state is set as the request runs
-  useEffect(() => { loadProjects(); }, [loadProjects]);
-
-  const filteredProjects = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!projects) return [];
-    if (!q) return projects;
-    return projects.filter(
-      (p) => p.projectTitleHe.toLowerCase().includes(q) || p.projectTitleEn.toLowerCase().includes(q) || p.advisorName.toLowerCase().includes(q)
-        || (p.studentNames ?? []).some((n) => n.toLowerCase().includes(q))
-    );
-  }, [projects, search]);
-
-  const toggleSelected = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-
-  // Select all / clear all acts on the projects currently shown (after the
-  // search box), so a search narrows what gets picked.
-  const allShownSelected = filteredProjects.length > 0 && filteredProjects.every((p) => selectedIds.has(p.id));
-  const toggleSelectAllShown = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allShownSelected) filteredProjects.forEach((p) => next.delete(p.id));
-      else filteredProjects.forEach((p) => next.add(p.id));
-      return next;
-    });
-  };
-
-  // Full status may run with nothing picked: every student in scope.
-  const canRunWithoutPick = activeReport === 'full-status';
-  const pickReady = selectedIds.size > 0 || canRunWithoutPick;
 
   const handleShowReport = async () => {
-    if (!activeReport || !layout || !pickReady || columnKeys.length === 0) return;
+    if (!activeReport || !layout) return;
     const def = REPORTS.find((r) => r.key === activeReport)!;
     setCreating(true);
     rememberCurrentChoices();
     try {
-      const data = await fetchReport(activeReport, { ...filters, projectIds: [...selectedIds] });
+      // No projectIds: every project/thesis the role may see.
+      const data = await fetchReport(activeReport, {});
       setOpenReport({
         type: def.key,
         title: { he: def.he, en: def.en },
-        columns: chosenColumns(layout.columns, columnKeys),
         rows: Array.isArray(data) ? data : data.students ?? [],
         threshold: data.threshold,
       });
@@ -298,22 +212,7 @@ export default function Reports() {
     }
   };
 
-  const handleExport = async () => {
-    if (!activeReport || columnKeys.length === 0 || !pickReady) return;
-    setExporting(true);
-    rememberCurrentChoices();
-    try {
-      await exportReport(activeReport, { ...filters, projectIds: [...selectedIds] }, columnKeys, lang);
-    } catch (e: any) {
-      Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', e.message || (lang === 'he' ? 'הייצוא נכשל' : 'Export failed'));
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const canShow = !!activeReport && pickReady && columnKeys.length > 0 && !creating;
-  const canExport = !!activeReport && pickReady && columnKeys.length > 0 && !exporting;
-  const projectLabel = (p: ReportProject) => (lang === 'he' ? p.projectTitleHe || p.projectTitleEn : p.projectTitleEn || p.projectTitleHe);
+  const canShow = !!activeReport && !creating;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F0F4FF' }}>
@@ -326,8 +225,15 @@ export default function Reports() {
       />
 
       {openReport ? (
-        // The selection stays in state, so going back returns to it as it was.
-        <ReportView lang={lang} report={openReport} onBack={closeReport} />
+        <ReportView
+          lang={lang}
+          report={openReport}
+          allColumns={setup!.reports[openReport.type].columns}
+          columnKeys={prefs?.columns[openReport.type] ?? setup!.reports[openReport.type].defaults}
+          defaultColumnKeys={setup!.reports[openReport.type].defaults}
+          onColumnsChange={(keys) => setColumns(openReport.type, keys)}
+          onBack={closeReport}
+        />
       ) : setupFailed ? (
         <View style={{ padding: 24, alignItems: 'center', gap: 12 }}>
           <Text style={{ fontSize: 13, color: '#DC2626' }} accessibilityRole="alert">
@@ -351,9 +257,9 @@ export default function Reports() {
           onChange={updateSavedChoices}
         />
 
-        {/* Step 1 — report type selector */}
+        {/* Report type selector */}
         <Text style={{ paddingHorizontal: 16, paddingTop: 14, fontSize: 13, fontWeight: '700', color: '#111' }}>
-          {lang === 'he' ? '1. בחר/י סוג דוח' : '1. Pick a report type'}
+          {lang === 'he' ? 'בחר/י סוג דוח' : 'Pick a report type'}
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingTop: 8, gap: 10 }}>
           {REPORTS.map((r) => (
@@ -379,124 +285,27 @@ export default function Reports() {
           ))}
         </View>
 
-        {/* Step 2 — project checklist */}
-        <Text style={{ paddingHorizontal: 16, paddingTop: 16, fontSize: 13, fontWeight: '700', color: '#111' }}>
-          {lang === 'he' ? `2. בחר/י פרויקטים/תזות (${selectedIds.size} נבחרו)` : `2. Pick project(s)/thesis (${selectedIds.size} selected)`}
+        <Text style={{ paddingHorizontal: 16, paddingTop: 12, fontSize: 11, color: '#5B6B8C' }}>
+          {lang === 'he'
+            ? 'הדוח ייווצר עם כל הפרויקטים והתזות שבהרשאתך. בתוך הדוח אפשר לסנן, למיין, להוסיף/להסיר עמודות ולהסיר פרויקטים/תזות.'
+            : 'The report is created with every project and thesis you have access to. Inside it you can filter, sort, add/remove columns and remove projects/theses.'}
         </Text>
-        {canRunWithoutPick && selectedIds.size === 0 && (
-          <Text style={{ paddingHorizontal: 16, paddingTop: 4, fontSize: 11, color: '#5B6B8C' }}>
-            {lang === 'he'
-              ? 'בלי בחירה, הדוח יכלול את כל הסטודנטים — גם הלא פעילים וגם מי שטרם בחר מנחה/פרויקט או תזה.'
-              : 'With nothing picked, the report covers every student — inactive ones and those without a supervisor/project or thesis too.'}
-          </Text>
-        )}
-        <Text style={{ paddingHorizontal: 16, paddingTop: 4, fontSize: 11, color: '#5B6B8C' }}>
-          {lang === 'he' ? 'הסינון נעשה בתוך הדוח עצמו, על כל עמודה.' : 'Filtering happens inside the report itself, on any column.'}
-        </Text>
-        <TextInput
-          style={{ marginHorizontal: 16, marginTop: 8, borderWidth: 1.5, borderColor: '#D0DEFF', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, backgroundColor: '#fff' }}
-          value={search}
-          onChangeText={setSearch}
-          placeholder={lang === 'he' ? 'חיפוש פרויקט/תזה או מנחה...' : 'Search project/thesis or advisor...'}
-          accessibilityLabel={lang === 'he' ? 'חיפוש פרויקט' : 'Search projects'}
-        />
-        {!projectsLoading && filteredProjects.length > 0 && (
-          <Pressable
-            onPress={toggleSelectAllShown}
-            style={{ alignSelf: 'flex-start', marginHorizontal: 16, marginTop: 8, borderWidth: 1.5, borderColor: '#2E86FF', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}
-            accessibilityRole="button"
-          >
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF' }}>
-              {allShownSelected
-                ? (lang === 'he' ? 'בטל/י בחירת הכל' : 'Clear all')
-                : (lang === 'he' ? `בחר/י הכל (${filteredProjects.length})` : `Select all (${filteredProjects.length})`)}
-            </Text>
-          </Pressable>
-        )}
 
-        {projectsLoading ? (
-          <ActivityIndicator size="small" color="#2E86FF" style={{ marginTop: 16 }} />
-        ) : filteredProjects.length === 0 ? (
-          <View style={{ alignItems: 'center', paddingVertical: 24 }}>
-            <Text style={{ fontSize: 28, marginBottom: 6 }}>📭</Text>
-            <Text style={{ fontSize: 13, color: '#8899BB' }}>
-              {search
-                ? (lang === 'he' ? 'לא נמצאו פרויקטים תואמים' : 'No matching projects found')
-                : (lang === 'he' ? 'אין פרויקטים' : 'No projects')}
-            </Text>
-          </View>
-        ) : (
-          <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
-            <DataTable
-              isRtl={isRtl}
-              rows={filteredProjects}
-              keyOf={(p) => p.id}
-              checkbox={{
-                checked: (p) => selectedIds.has(p.id),
-                onToggle: (p) => toggleSelected(p.id),
-                allChecked: allShownSelected,
-                onToggleAll: toggleSelectAllShown,
-              }}
-              columns={[
-                { key: 'title', title: lang === 'he' ? 'שם הנושא' : 'Topic', width: 200, render: (p) => <Cell isRtl={isRtl} bold>{projectLabel(p) || '—'}</Cell> },
-                { key: 'track', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 100, render: (p) => <Cell isRtl={isRtl} muted>{p.projectType ? (p.projectType === 'thesis' ? 'Thesis' : 'Final project') : '—'}</Cell> },
-                { key: 'students', title: lang === 'he' ? 'סטודנטים' : 'Students', width: 150, render: (p) => <Cell isRtl={isRtl}>{(p.studentNames ?? []).join(', ') || '—'}</Cell> },
-                { key: 'advisor', title: lang === 'he' ? 'מנחה' : 'Advisor', width: 130, render: (p) => <Cell isRtl={isRtl}>{p.advisorName || '—'}</Cell> },
-                { key: 'status', title: lang === 'he' ? 'סטטוס' : 'Status', width: 100, render: (p) => <Cell isRtl={isRtl} muted>{(p.projectStatus && PROCESS_STATUS_LABEL[p.projectStatus]?.[lang]) || p.projectStatus || '—'}</Cell> },
-                { key: 'year', title: lang === 'he' ? 'שנת התחלה' : 'Start Year', width: 90, render: (p) => <Cell isRtl={isRtl} muted>{p.startYearHebrew || '—'}</Cell> },
-              ]}
-            />
-          </View>
-        )}
-
-        {/* Step 3 — columns */}
-        {layout && (
-          <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#111' }}>
-              {lang === 'he' ? `3. בחר/י עמודות לדוח (${columnKeys.length} נבחרו)` : `3. Pick the report's columns (${columnKeys.length} selected)`}
-            </Text>
-            <ReportColumnPicker
-              key={activeReport}
-              lang={lang}
-              columns={layout.columns}
-              selected={columnKeys}
-              defaults={layout.defaults}
-              onChange={setColumns}
-            />
-          </View>
-        )}
-
-        {/* Show Report + Export */}
-        <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 16, marginTop: 16 }}>
-          <Pressable
-            style={{
-              flex: 1, backgroundColor: '#2E86FF', borderRadius: 10, paddingVertical: 10, alignItems: 'center',
-              opacity: canShow ? 1 : 0.5,
-            }}
-            onPress={handleShowReport}
-            disabled={!canShow}
-            accessibilityRole="button"
-          >
-            {creating
-              ? <ActivityIndicator color="#fff" />
-              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📊 {lang === 'he' ? 'הצג דוח' : 'Show Report'}</Text>
-            }
-          </Pressable>
-          <Pressable
-            style={{
-              flex: 1, backgroundColor: '#10B981', borderRadius: 10, paddingVertical: 10, alignItems: 'center',
-              opacity: canExport ? 1 : 0.5,
-            }}
-            onPress={handleExport}
-            disabled={!canExport}
-            accessibilityRole="button"
-          >
-            {exporting
-              ? <ActivityIndicator color="#fff" />
-              : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>📤 {lang === 'he' ? 'ייצוא הנבחרים' : 'Export selected'}</Text>
-            }
-          </Pressable>
-        </View>
+        <Pressable
+          style={{
+            marginHorizontal: 16, marginTop: 16, backgroundColor: '#2E86FF', borderRadius: 10, paddingVertical: 12, alignItems: 'center',
+            opacity: canShow ? 1 : 0.5,
+          }}
+          onPress={handleShowReport}
+          disabled={!canShow}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canShow }}
+        >
+          {creating
+            ? <ActivityIndicator color="#fff" />
+            : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>📊 {lang === 'he' ? 'צור דוח' : 'Create Report'}</Text>
+          }
+        </Pressable>
       </ScrollView>
       )}
     </SafeAreaView>

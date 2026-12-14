@@ -1,22 +1,23 @@
 'use client';
 
 // app/reports/ReportView.tsx
-// An open report: the rows for the chosen projects under the chosen columns,
-// with search, a filter on every column and sorting. "Export to Excel" here
-// downloads exactly what's on screen.
+// An open report: every project/thesis the role may see, under the chosen
+// columns, with search, a filter on every column, sorting, adding/removing
+// columns, and taking rows (a whole project/thesis at a time) out of the
+// report. "Export to Excel" here downloads exactly what's on screen.
 
 import { useMemo, useState } from 'react';
 import { ColumnFilterDialog } from './ColumnFilterDialog';
 import { downloadReportView } from './downloadExport';
+import { ReportColumnPicker } from './ReportColumnPicker';
 import {
-  cellText, isCustomKey, visibleRows,
+  cellText, chosenColumns, isCustomKey, visibleRows,
   type ColumnFilters, type ReportColumn, type ReportLang, type ReportRow, type ReportSort,
 } from './reportTable';
 import type { ReportDef } from './types';
 
 export interface OpenReport {
   def: ReportDef;
-  columns: ReportColumn[];
   rows: ReportRow[];
   /** Stuck-students only: the day count that makes a student "stuck". */
   threshold?: number;
@@ -25,11 +26,28 @@ export interface OpenReport {
 interface ReportViewProps {
   lang: ReportLang;
   report: OpenReport;
+  /** Every column this report type has, and the ones on screen now. */
+  allColumns: ReportColumn[];
+  columnKeys: string[];
+  defaultColumnKeys: string[];
+  onColumnsChange: (keys: string[]) => void;
   onBack: () => void;
 }
 
-export function ReportView({ lang, report, onBack }: ReportViewProps) {
-  const { def, columns, rows, threshold } = report;
+/** The project/thesis a row belongs to; '' when it has none (e.g. a
+ *  student without a project yet, or a per-advisor row). */
+function rowProjectId(row: ReportRow): string {
+  return typeof row.projectId === 'string' ? row.projectId : '';
+}
+
+export function ReportView({ lang, report, allColumns, columnKeys, defaultColumnKeys, onColumnsChange, onBack }: ReportViewProps) {
+  const { def, rows: allRows, threshold } = report;
+  const columns = useMemo(() => chosenColumns(allColumns, columnKeys), [allColumns, columnKeys]);
+  // Rows taken out of the report (by identity), and rows checked for removal.
+  const [removed, setRemoved] = useState<Set<ReportRow>>(new Set());
+  const [checked, setChecked] = useState<Set<ReportRow>>(new Set());
+  const [showColumns, setShowColumns] = useState(false);
+  const rows = useMemo(() => allRows.filter((r) => !removed.has(r)), [allRows, removed]);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<ColumnFilters>({});
   const [sort, setSort] = useState<ReportSort | null>(null);
@@ -56,6 +74,36 @@ export function ReportView({ lang, report, onBack }: ReportViewProps) {
     setSort((prev) => (prev?.key !== key ? { key, dir: 'asc' } : prev.dir === 'asc' ? { key, dir: 'desc' } : null));
   };
 
+  const toggleChecked = (row: ReportRow) => {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(row)) next.delete(row); else next.add(row);
+      return next;
+    });
+  };
+  const allShownChecked = shown.length > 0 && shown.every((r) => checked.has(r));
+  const toggleCheckAllShown = () => {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (allShownChecked) shown.forEach((r) => next.delete(r));
+      else shown.forEach((r) => next.add(r));
+      return next;
+    });
+  };
+
+  // Removing a row removes its whole project/thesis — every student row of it.
+  const removeChecked = () => {
+    const pids = new Set([...checked].map(rowProjectId).filter(Boolean));
+    setRemoved((prev) => {
+      const next = new Set(prev);
+      for (const r of allRows) {
+        if (checked.has(r) || (pids.size > 0 && pids.has(rowProjectId(r)))) next.add(r);
+      }
+      return next;
+    });
+    setChecked(new Set());
+  };
+
   const handleExport = async () => {
     setExporting(true);
     setError('');
@@ -76,23 +124,53 @@ export function ReportView({ lang, report, onBack }: ReportViewProps) {
           onClick={onBack}
           className="rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-primary hover:text-primary"
         >
-          {lang === 'he' ? '→ חזרה לבחירה' : '← Back to selection'}
+          {lang === 'he' ? '→ חזרה לסוגי הדוחות' : '← Back to report types'}
         </button>
         <h2 className="text-base font-semibold text-ink">{def[lang]}</h2>
         <button
           type="button"
+          onClick={() => setShowColumns((v) => !v)}
+          aria-expanded={showColumns}
+          className={`ms-auto rounded-lg border px-3.5 py-2 text-sm font-medium ${
+            showColumns ? 'border-primary bg-primary/5 text-primary' : 'border-line bg-surface text-ink hover:border-primary hover:text-primary'
+          }`}
+        >
+          {lang === 'he' ? `🧩 עמודות (${columnKeys.length})` : `🧩 Columns (${columnKeys.length})`}
+        </button>
+        <button
+          type="button"
           onClick={handleExport}
           disabled={exporting || shown.length === 0}
-          className="ms-auto rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+          className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
         >
           {exporting ? '…' : `📤 ${lang === 'he' ? 'ייצוא לאקסל' : 'Export to Excel'}`}
         </button>
       </div>
 
+      {showColumns && (
+        <ReportColumnPicker
+          key={def.key}
+          lang={lang}
+          columns={allColumns}
+          selected={columnKeys}
+          defaults={defaultColumnKeys}
+          onChange={onColumnsChange}
+        />
+      )}
+
       {threshold != null && (
         <p className="mb-3 text-xs text-muted">{lang === 'he' ? `סף "תקוע": ${threshold} ימים` : `"Stuck" threshold: ${threshold} days`}</p>
       )}
       {error && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
+
+      {removed.size > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-muted">
+          {lang === 'he' ? `${removed.size} שורות הוסרו מהדוח` : `${removed.size} row(s) removed from the report`}
+          <button type="button" onClick={() => setRemoved(new Set())} className="text-xs font-semibold text-primary hover:underline">
+            {lang === 'he' ? 'החזר/י את כולן' : 'Restore all'}
+          </button>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <p className="text-sm text-muted">📭 {lang === 'he' ? 'אין נתונים' : 'No data'}</p>
@@ -109,6 +187,16 @@ export function ReportView({ lang, report, onBack }: ReportViewProps) {
             <p className="text-sm text-muted" aria-live="polite">
               {lang === 'he' ? `${shown.length} מתוך ${rows.length} שורות` : `${shown.length} of ${rows.length} rows`}
             </p>
+            {checked.size > 0 && (
+              <button
+                type="button"
+                onClick={removeChecked}
+                title={lang === 'he' ? 'כל השורות של הפרויקט/התזה יוסרו' : 'All rows of the project/thesis are removed'}
+                className="rounded-lg border border-danger px-3.5 py-2 text-sm font-semibold text-danger hover:bg-danger-bg"
+              >
+                {lang === 'he' ? `🗑 הסר/י מהדוח (${checked.size})` : `🗑 Remove from report (${checked.size})`}
+              </button>
+            )}
           </div>
 
           {/* Every filter lives here, inside the report: one per column
@@ -154,6 +242,15 @@ export function ReportView({ lang, report, onBack }: ReportViewProps) {
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-paper">
+                  <th scope="col" className="w-10 border-b border-line px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={allShownChecked}
+                      onChange={toggleCheckAllShown}
+                      aria-label={lang === 'he' ? 'סמן/י הכל' : 'Check all'}
+                      className="h-4 w-4 accent-[var(--primary)]"
+                    />
+                  </th>
                   {columns.map((c) => {
                     // Its cells are all empty, so there's nothing to sort or filter.
                     if (isCustomKey(c.key)) {
@@ -203,13 +300,22 @@ export function ReportView({ lang, report, onBack }: ReportViewProps) {
               <tbody>
                 {shown.length === 0 ? (
                   <tr className="bg-surface">
-                    <td colSpan={columns.length} className="px-3 py-6 text-center text-muted">
+                    <td colSpan={columns.length + 1} className="px-3 py-6 text-center text-muted">
                       {lang === 'he' ? 'אין שורות שמתאימות לסינון' : 'No rows match the filters'}
                     </td>
                   </tr>
                 ) : (
                   shown.map((row, idx) => (
-                    <tr key={idx} className="bg-surface even:bg-paper/40">
+                    <tr key={idx} className={checked.has(row) ? 'bg-danger-bg/40' : 'bg-surface even:bg-paper/40'}>
+                      <td className="border-b border-line px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={checked.has(row)}
+                          onChange={() => toggleChecked(row)}
+                          aria-label={lang === 'he' ? 'סמן/י להסרה' : 'Check to remove'}
+                          className="h-4 w-4 accent-[var(--primary)]"
+                        />
+                      </td>
                       {columns.map((c) => (
                         <td key={c.key} className="border-b border-line px-3 py-2 text-ink">{cellText(c, row, lang)}</td>
                       ))}

@@ -1,23 +1,24 @@
 // components/reports/ReportView.tsx
 // An open report — mirrors web's ReportView.tsx, as a table that scrolls
-// sideways: search, a filter and sorting on every column, and an
-// Excel export of exactly what's on screen.
+// sideways: every project/thesis the role may see, with search, a filter and
+// sorting on every column, adding/removing columns, removing rows (a whole
+// project/thesis at a time), and an Excel export of exactly what's on screen.
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { exportReportView, type ReportType } from '../../src/api/reports';
 import ColumnFilterModal from './ColumnFilterModal';
+import ReportColumnPicker from './ReportColumnPicker';
 import DataTable, { Cell } from '../ui/DataTable';
 import {
-  cellText, isCustomKey, visibleRows,
+  cellText, chosenColumns, isCustomKey, visibleRows,
   type ColumnFilters, type ReportColumn, type ReportLang, type ReportRow, type ReportSort,
 } from './reportTable';
 
 export interface OpenReport {
   type: ReportType;
   title: { he: string; en: string };
-  columns: ReportColumn[];
   rows: ReportRow[];
   /** Stuck-students only: the day count that makes a student "stuck". */
   threshold?: number;
@@ -26,7 +27,17 @@ export interface OpenReport {
 interface Props {
   lang: ReportLang;
   report: OpenReport;
+  /** Every column this report type has, and the ones on screen now. */
+  allColumns: ReportColumn[];
+  columnKeys: string[];
+  defaultColumnKeys: string[];
+  onColumnsChange: (keys: string[]) => void;
   onBack: () => void;
+}
+
+/** The project/thesis a row belongs to; '' when it has none. */
+function rowProjectId(row: ReportRow): string {
+  return typeof row.projectId === 'string' ? row.projectId : '';
 }
 
 function Chip({ label, active, onPress, accessibilityLabel }: {
@@ -48,11 +59,17 @@ function Chip({ label, active, onPress, accessibilityLabel }: {
   );
 }
 
-export default function ReportView({ lang, report, onBack }: Props) {
+export default function ReportView({ lang, report, allColumns, columnKeys, defaultColumnKeys, onColumnsChange, onBack }: Props) {
   const isRtl = lang === 'he';
   const textAlign = isRtl ? 'right' : 'left';
   const row = isRtl ? 'row-reverse' : 'row';
-  const { columns, rows, threshold } = report;
+  const { rows: allRows, threshold } = report;
+  const columns = useMemo(() => chosenColumns(allColumns, columnKeys), [allColumns, columnKeys]);
+  // Rows taken out of the report (by identity), and rows checked for removal.
+  const [removed, setRemoved] = useState<Set<ReportRow>>(new Set());
+  const [checked, setChecked] = useState<Set<ReportRow>>(new Set());
+  const [showColumns, setShowColumns] = useState(false);
+  const rows = useMemo(() => allRows.filter((r) => !removed.has(r)), [allRows, removed]);
   // A custom column's cells are all empty: nothing to filter or sort.
   const dataColumns = columns.filter((c) => !isCustomKey(c.key));
 
@@ -76,6 +93,35 @@ export default function ReportView({ lang, report, onBack }: Props) {
     () => visibleRows(rows, columns, { search, filters, sort }, lang),
     [rows, columns, search, filters, sort, lang]
   );
+
+  const toggleChecked = (r: ReportRow) => {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(r)) next.delete(r); else next.add(r);
+      return next;
+    });
+  };
+  const allShownChecked = shown.length > 0 && shown.every((r) => checked.has(r));
+  const toggleCheckAllShown = () => {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (allShownChecked) shown.forEach((r) => next.delete(r));
+      else shown.forEach((r) => next.add(r));
+      return next;
+    });
+  };
+  // Removing a row removes its whole project/thesis — every student row of it.
+  const removeChecked = () => {
+    const pids = new Set([...checked].map(rowProjectId).filter(Boolean));
+    setRemoved((prev) => {
+      const next = new Set(prev);
+      for (const r of allRows) {
+        if (checked.has(r) || (pids.size > 0 && pids.has(rowProjectId(r)))) next.add(r);
+      }
+      return next;
+    });
+    setChecked(new Set());
+  };
 
   // Ascending → descending → the report's own order.
   const cycleSort = (key: string) => {
@@ -103,14 +149,44 @@ export default function ReportView({ lang, report, onBack }: Props) {
           onPress={onBack}
           style={{ borderWidth: 1.5, borderColor: '#D0DEFF', backgroundColor: '#fff', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
           accessibilityRole="button"
-          accessibilityLabel={isRtl ? 'חזרה לבחירה' : 'Back to selection'}
+          accessibilityLabel={isRtl ? 'חזרה לסוגי הדוחות' : 'Back to report types'}
         >
           <Text style={{ fontSize: 13, fontWeight: '600', color: '#2E86FF' }}>{isRtl ? '→ חזרה' : '← Back'}</Text>
         </Pressable>
         <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: '#111', textAlign }} accessibilityRole="header">
           {report.title[lang]}
         </Text>
+        <Pressable
+          onPress={() => setShowColumns((v) => !v)}
+          style={{ borderWidth: 1.5, borderColor: showColumns ? '#2E86FF' : '#D0DEFF', backgroundColor: showColumns ? '#EAF2FF' : '#fff', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showColumns }}
+        >
+          <Text style={{ fontSize: 13, fontWeight: '600', color: '#2E86FF' }}>🧩 {isRtl ? `עמודות (${columnKeys.length})` : `Columns (${columnKeys.length})`}</Text>
+        </Pressable>
       </View>
+
+      {showColumns && (
+        <ReportColumnPicker
+          key={report.type}
+          lang={lang}
+          columns={allColumns}
+          selected={columnKeys}
+          defaults={defaultColumnKeys}
+          onChange={onColumnsChange}
+        />
+      )}
+
+      {removed.size > 0 && (
+        <View style={{ flexDirection: row, alignItems: 'center', gap: 12, marginTop: 10 }}>
+          <Text style={{ fontSize: 12, color: '#5B6B8C' }}>
+            {isRtl ? `${removed.size} שורות הוסרו מהדוח` : `${removed.size} row(s) removed from the report`}
+          </Text>
+          <Pressable onPress={() => setRemoved(new Set())} accessibilityRole="button" hitSlop={8}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF' }}>{isRtl ? 'החזר/י את כולן' : 'Restore all'}</Text>
+          </Pressable>
+        </View>
+      )}
 
       {threshold != null && (
         <Text style={{ fontSize: 12, color: '#5B6B8C', marginTop: 8, textAlign }}>
@@ -172,6 +248,19 @@ export default function ReportView({ lang, report, onBack }: Props) {
             )}
           </View>
 
+          {checked.size > 0 && (
+            <Pressable
+              onPress={removeChecked}
+              style={{ borderWidth: 1.5, borderColor: '#DC2626', borderRadius: 10, paddingVertical: 10, alignItems: 'center', marginTop: 12 }}
+              accessibilityRole="button"
+              accessibilityHint={isRtl ? 'כל השורות של הפרויקט/התזה יוסרו' : 'All rows of the project/thesis are removed'}
+            >
+              <Text style={{ color: '#DC2626', fontWeight: '700', fontSize: 13 }}>
+                🗑 {isRtl ? `הסר/י מהדוח (${checked.size})` : `Remove from report (${checked.size})`}
+              </Text>
+            </Pressable>
+          )}
+
           <Pressable
             onPress={handleExport}
             disabled={!canExport}
@@ -206,6 +295,12 @@ export default function ReportView({ lang, report, onBack }: Props) {
             isRtl={isRtl}
             rows={shown.map((item, idx) => ({ item, idx }))}
             keyOf={(r) => String(r.idx)}
+            checkbox={{
+              checked: (r) => checked.has(r.item),
+              onToggle: (r) => toggleChecked(r.item),
+              allChecked: allShownChecked,
+              onToggleAll: toggleCheckAllShown,
+            }}
             columns={columns.map((c) => ({
               key: c.key,
               title: c[lang],
