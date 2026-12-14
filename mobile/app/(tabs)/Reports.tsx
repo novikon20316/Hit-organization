@@ -103,10 +103,6 @@ const REPORTS: ReportDef[] = [
   },
 ];
 
-const PROJECT_TYPE_LABEL: Record<string, { he: string; en: string }> = {
-  project: { he: 'פרויקט', en: 'Project' },
-  thesis: { he: 'תזה', en: 'Thesis' },
-};
 const PROCESS_STATUS_LABEL: Record<string, { he: string; en: string }> = {
   active: { he: 'פעיל', en: 'Active' },
   in_progress: { he: 'בתהליך', en: 'In Progress' },
@@ -442,10 +438,10 @@ export default function Reports() {
                 onToggleAll: toggleSelectAllShown,
               }}
               columns={[
-                { key: 'title', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 200, render: (p) => <Cell isRtl={isRtl} bold>{projectLabel(p) || '—'}</Cell> },
+                { key: 'title', title: lang === 'he' ? 'שם הנושא' : 'Topic', width: 200, render: (p) => <Cell isRtl={isRtl} bold>{projectLabel(p) || '—'}</Cell> },
+                { key: 'track', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 100, render: (p) => <Cell isRtl={isRtl} muted>{p.projectType ? (p.projectType === 'thesis' ? 'Thesis' : 'Final project') : '—'}</Cell> },
                 { key: 'students', title: lang === 'he' ? 'סטודנטים' : 'Students', width: 150, render: (p) => <Cell isRtl={isRtl}>{(p.studentNames ?? []).join(', ') || '—'}</Cell> },
                 { key: 'advisor', title: lang === 'he' ? 'מנחה' : 'Advisor', width: 130, render: (p) => <Cell isRtl={isRtl}>{p.advisorName || '—'}</Cell> },
-                { key: 'track', title: lang === 'he' ? 'מסלול' : 'Track', width: 80, render: (p) => <Cell isRtl={isRtl} muted>{(p.projectType && PROJECT_TYPE_LABEL[p.projectType]?.[lang]) || p.projectType || '—'}</Cell> },
                 { key: 'status', title: lang === 'he' ? 'סטטוס' : 'Status', width: 100, render: (p) => <Cell isRtl={isRtl} muted>{(p.projectStatus && PROCESS_STATUS_LABEL[p.projectStatus]?.[lang]) || p.projectStatus || '—'}</Cell> },
                 { key: 'year', title: lang === 'he' ? 'שנת התחלה' : 'Start Year', width: 90, render: (p) => <Cell isRtl={isRtl} muted>{p.startYearHebrew || '—'}</Cell> },
               ]}
