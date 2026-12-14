@@ -1568,8 +1568,10 @@ export const submitStudentMilestone = async (req: AuthenticatedRequest, res: Res
     // Team milestone — same lock as the web submit route
     // (milestoneController.ts's submitMilestone): once any teammate has
     // submitted, block the rest until it's rejected or fully approved.
-    if (isSeminarInProgress(milestoneData.status)) {
-      return res.status(409).json({ message: L(req, 'Your supervisor already approved this seminar.', 'המנחה כבר אישר/ה את הסמינר הזה.') });
+    // A seminar has no submission — the administrative coordinator sets the
+    // date (services/seminarScheduling.ts).
+    if (milestoneData.seminarScheduling || isSeminarInProgress(milestoneData.status)) {
+      return res.status(409).json({ message: L(req, 'The seminar has no submission — the administrative coordinator sets its date.', 'לסמינר אין הגשה — הרכזת האדמיניסטרטיבית קובעת את מועדו.') });
     }
     // Same thesis-exam guard as the web route — this route used to lack it,
     // so the exam milestone could be submitted into the generic chain.

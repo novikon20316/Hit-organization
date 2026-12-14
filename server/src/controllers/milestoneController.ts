@@ -123,8 +123,10 @@ export const submitMilestone = async (req: AuthenticatedRequest, res: Response) 
     if (!studentIds.includes(studentId))
       return res.status(403).json({ message: L(req, 'Forbidden.', 'הגישה נדחתה.') });
 
-    if (isSeminarInProgress(milestoneData.status)) {
-      return res.status(409).json({ message: L(req, 'Your supervisor already approved this seminar.', 'המנחה כבר אישר/ה את הסמינר הזה.') });
+    // A seminar has no submission — the administrative coordinator sets the
+    // date (services/seminarScheduling.ts).
+    if (milestoneData.seminarScheduling || isSeminarInProgress(milestoneData.status)) {
+      return res.status(409).json({ message: L(req, 'The seminar has no submission — the administrative coordinator sets its date.', 'לסמינר אין הגשה — הרכזת האדמיניסטרטיבית קובעת את מועדו.') });
     }
     // The thesis exam has no student submission — see services/thesisExam.ts.
     const examBlock = thesisExamSubmitBlock(milestoneData);

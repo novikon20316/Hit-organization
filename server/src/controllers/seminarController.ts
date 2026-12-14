@@ -67,6 +67,21 @@ async function denySeminarAction(req: AuthenticatedRequest, res: Response, miles
   return null;
 }
 
+/** Whether the talk took place: the administrative coordinator (in scope)
+ *  or the milestone's own supervisor / secondary supervisor. */
+async function denySeminarOutcome(req: AuthenticatedRequest, res: Response, milestoneId: string): Promise<Response | null> {
+  if (req.user && hasAnyRole(req.user, SEMINAR_ROLES)) return denySeminarAction(req, res, milestoneId);
+  const uid = req.user?.uid;
+  if (!uid) return res.status(401).json({ message: L(req, 'Unauthorized.', 'אין הרשאה.') });
+  const snap = await db.collection('milestones').doc(milestoneId).get();
+  if (!snap.exists) return res.status(404).json({ message: L(req, 'Milestone not found.', 'אבן הדרך לא נמצאה.') });
+  const m = snap.data()!;
+  if (m.supervisorId !== uid && m.secondarySupervisorId !== uid) {
+    return res.status(403).json({ message: L(req, 'Only the supervisor or the administrative coordinator can record this.', 'רק המנחה או הרכזת האדמיניסטרטיבית יכולים לסמן זאת.') });
+  }
+  return null;
+}
+
 function resolvedContactRequests(requests: SeminarContactRequest[] | undefined): SeminarContactRequest[] {
   const now = admin.firestore.Timestamp.now();
   return (requests ?? []).map((r) => (r.resolvedAt ? r : { ...r, resolvedAt: now }));
@@ -257,8 +272,9 @@ export const scheduleSeminar = async (req: AuthenticatedRequest, res: Response) 
  */
 export const recordSeminarOutcome = async (req: AuthenticatedRequest, res: Response) => {
   const milestoneId = req.params.milestoneId as string;
-  const denied = await denySeminarAction(req, res, milestoneId);
+  const denied = await denySeminarOutcome(req, res, milestoneId);
   if (denied) return denied;
+  const byStaff = hasAnyRole(req.user!, SEMINAR_ROLES);
 
   const performed = req.body?.performed;
   if (typeof performed !== 'boolean') return res.status(400).json({ message: L(req, 'Please choose whether the seminar took place.', 'יש לבחור אם הסמינר התקיים.') });
@@ -294,7 +310,8 @@ export const recordSeminarOutcome = async (req: AuthenticatedRequest, res: Respo
       if (performed) {
         update.status = 'coordinator_approved';
         update.coordinatorApprovedAt = admin.firestore.FieldValue.serverTimestamp();
-        update.coordinatorId = req.user!.uid;
+        if (byStaff) update.coordinatorId = req.user!.uid;
+        update.seminarPerformedConfirmedBy = byStaff ? 'administrative_secretary' : 'supervisor';
       } else {
         update.status = SEMINAR_AWAITING_DATE;
         update.seminarSchedule = null;
@@ -317,7 +334,7 @@ export const recordSeminarOutcome = async (req: AuthenticatedRequest, res: Respo
 
   await logAuditEvent({
     userId: req.user!.uid,
-    userRole: req.user?.role ?? 'administrative_secretary',
+    userRole: byStaff ? (req.user?.role ?? 'administrative_secretary') : 'supervisor',
     action: performed ? 'seminar_performed' : 'seminar_not_performed',
     entityType: 'milestone',
     entityId: milestoneId,
@@ -327,7 +344,7 @@ export const recordSeminarOutcome = async (req: AuthenticatedRequest, res: Respo
     projectId: milestone!.projectId,
     type: performed ? 'seminar_performed' : 'seminar_not_performed',
     actorId: req.user!.uid,
-    actorRole: req.user?.role ?? 'administrative_secretary',
+    actorRole: byStaff ? (req.user?.role ?? 'administrative_secretary') : 'supervisor',
     actorDisplayName: req.user?.displayName,
     data: { milestoneId, date: attempt!.date, note },
   });

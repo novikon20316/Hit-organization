@@ -24,6 +24,7 @@ import ExaminerOpinionFormModal from './modals/ExaminerOpinionFormModal';
 import FinalGradeCertificateModal from './modals/FinalGradeCertificateModal';
 import UpdateGradeModal from './modals/UpdateGradeModal';
 import ImportedGradeEntry from './ImportedGradeEntry';
+import SeminarOutcomeEntry from './SeminarOutcomeEntry';
 import { ProjectRemindersPanel, type ReminderMilestoneOption } from './ProjectRemindersPanel';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import type { OpenMilestoneRequest } from '@/types';
@@ -105,6 +106,9 @@ interface StudentMilestoneRow {
   importedAsDone?: boolean;
   /** …and approve/reject only: no grade to enter. */
   importedApprovalOnly?: boolean;
+  /** Seminar milestone — coordinator sets the date; see SeminarOutcomeEntry. */
+  seminarScheduling?: boolean;
+  seminarSchedule?: { date: string; time: string; location?: string } | null;
   opinionOutcome?: 'continue' | 'revise' | 'reject' | null;
   supervisorEvaluationSubmitted: boolean;
   autoCalculatedFinalGrade: number | null;
@@ -544,6 +548,9 @@ export default function ProjectWorkflowSection({ lang, projectId, project, openR
                         branch. Mirrors web's ProjectWorkflowSection.tsx. */}
                     {/* Finished before the student joined the system: only
                         the grade is left — none of the actions below apply. */}
+                    {!m.importedAsDone && m.seminarScheduling && m.id && ['seminar_awaiting_date', 'seminar_scheduled'].includes(m.status) && (
+                      <SeminarOutcomeEntry milestoneId={m.id} status={m.status} schedule={m.seminarSchedule ?? null} lang={lang} onSaved={refreshDetailSilently} />
+                    )}
                     {m.importedAsDone && m.id && (
                       <ImportedGradeEntry milestoneId={m.id} finalGrade={m.finalGrade} approvalOnly={!!m.importedApprovalOnly} lang={lang} onSaved={refreshDetailSilently} />
                     )}

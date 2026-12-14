@@ -17,6 +17,7 @@ import { notifyUser } from './notify.js';
 import { logProjectRecordEntry } from './projectRecords.js';
 import { relativeDurationDays, addDaysAtDueTime } from './relativeDueDates.js';
 import { closeOpenIdeasForStudent } from './studentIdeas.js';
+import { onImportedSeminarWaiting, seminarHandoffFields } from './seminarScheduling.js';
 
 // Students may now have several open applications at once — this closes out
 // every OTHER one the instant any of the three enrollment surfaces below
@@ -190,7 +191,10 @@ export async function enrollStudentInProject(
   // stale check and both reach here. The re-check + all writes below happen
   // atomically, so only the first to commit wins; the loser gets a thrown
   // error instead of silently double-enrolling the student.
+  // An imported student whose current milestone is a seminar (see below).
+  let importedSeminarId: string | null = null;
   await db.runTransaction(async (transaction) => {
+    importedSeminarId = null;
     const studentSnap = await transaction.get(studentRef);
     const studentDataBefore = studentSnap.data();
     // Fresh read (not the pre-transaction projectSnapForTemplate above) so a
@@ -321,6 +325,13 @@ export async function enrollStudentInProject(
       const milestoneRef = db.collection('milestones').doc();
       const routing = resolveMilestoneRouting(t, templateDefaultRouting);
       const importedDone = doneTypes.has(t.type);
+      // Imported part-way and the seminar talk is where they are now: the
+      // supervisor's part happened before the system, so it goes straight to
+      // the administrative coordinator's calendar (seminarScheduling.ts) —
+      // as 'pending' it would never be listed there.
+      const importedSeminarWaiting = !!imported && imported.completedMilestones > 0
+        && !!t.seminarScheduling && orderedSpecs[imported.completedMilestones]?.type === t.type;
+      if (importedSeminarWaiting) importedSeminarId = milestoneRef.id;
       transaction.set(milestoneRef, {
         projectId, studentIds: [studentId], supervisorId, facultyId,
         ...(secondarySupervisorId ? { secondarySupervisorId } : {}),
@@ -434,6 +445,7 @@ export async function enrollStudentInProject(
         // still needs one — staff enter it via POST
         // /api/milestones/:id/imported-grade; an approve-only one (no grade
         // step anywhere, see milestoneTakesGrade) is simply done.
+        ...(importedSeminarWaiting ? { ...seminarHandoffFields(routing), importedSeminarHandoff: true } : {}),
         ...(importedDone ? {
           status: 'coordinator_approved',
           currentStageIndex: routing.length,
@@ -451,6 +463,14 @@ export async function enrollStudentInProject(
   // enrollment (including a second/third teammate joining an already
   // non-empty project) is sufficient; no separate "first student" detection
   // is needed here.
+  if (importedSeminarId) {
+    const seminarSnap = await db.collection('milestones').doc(importedSeminarId).get();
+    if (seminarSnap.exists) {
+      await onImportedSeminarWaiting(importedSeminarId, seminarSnap.data()!)
+        .catch((err) => console.error(`enrollStudentInProject: seminar staff notify failed for ${importedSeminarId}:`, err));
+    }
+  }
+
   await logProjectRecordEntry({
     projectId,
     type: 'student_joined_project',

@@ -3787,6 +3787,11 @@ export const apiClient = {
 
   /** POST /api/milestones/:id/imported-grade — grade for a milestone the
    *  student finished before being imported into the system (importedAsDone). */
+  /** Supervisor (or secondary) records whether the booked seminar took place. */
+  async recordSeminarOutcomeAsSupervisor(milestoneId: string, performed: boolean, note?: string) {
+    return request<{ success: boolean }>(`/api/milestones/${milestoneId}/seminar-outcome`, { method: 'POST', body: { performed, note } });
+  },
+
   async setImportedMilestoneGrade(milestoneId: string, grade: number, comment?: string) {
     return request<{ success: boolean }>(`/api/milestones/${milestoneId}/imported-grade`, { method: 'POST', body: { grade, comment } });
   },

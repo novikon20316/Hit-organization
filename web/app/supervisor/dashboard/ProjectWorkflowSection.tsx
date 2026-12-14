@@ -15,6 +15,7 @@ import { Select } from '@/components/ui/Select';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImportedGradeEntry } from './ImportedGradeEntry';
+import { SeminarOutcomeEntry } from './SeminarOutcomeEntry';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/lib/apiClient';
@@ -109,6 +110,9 @@ export interface StudentMilestoneRow {
   importedAsDone?: boolean;
   /** …and approve/reject only: no grade to enter. */
   importedApprovalOnly?: boolean;
+  /** Seminar milestone — coordinator sets the date; see SeminarOutcomeEntry. */
+  seminarScheduling?: boolean;
+  seminarSchedule?: { date: string; time: string; location?: string } | null;
   opinionOutcome?: 'continue' | 'revise' | 'reject' | null;
   supervisorEvaluationSubmitted: boolean;
   autoCalculatedFinalGrade: number | null;
@@ -755,6 +759,9 @@ export function ProjectWorkflowSection({ project, pendingGrades, onGrade, openRe
                           {/* Finished before the student joined the system:
                               only the grade is left — none of the normal
                               sign/grade/evaluate actions below apply. */}
+                          {!m.importedAsDone && m.seminarScheduling && m.id && ['seminar_awaiting_date', 'seminar_scheduled'].includes(m.status) && (
+                            <SeminarOutcomeEntry milestoneId={m.id} status={m.status} schedule={m.seminarSchedule ?? null} lang={lang} onSaved={refreshDetailSilently} />
+                          )}
                           {m.importedAsDone && m.id && (
                             <ImportedGradeEntry milestoneId={m.id} finalGrade={m.finalGrade} approvalOnly={!!m.importedApprovalOnly} lang={lang} onSaved={refreshDetailSilently} />
                           )}
@@ -1082,6 +1089,7 @@ export function ProjectWorkflowSection({ project, pendingGrades, onGrade, openRe
                               })}
                             </div>
                           )}
+
 
                           {/* Staff record action (research_proposal/progress_report only). */}
                           {!m.importedAsDone && m.staffRecordMode === 'upload_or_form' && m.id && (

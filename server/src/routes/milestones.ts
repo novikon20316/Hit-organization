@@ -16,7 +16,7 @@ import { verifyFileSignatures } from '../services/fileSignature.js';
 import { resolveMilestoneScope } from '../services/scopeAuthorization.js';
 import { isCsPilotMajor } from '../config/csPilot.js';
 import { getMilestoneStudentContacts } from '../controllers/studentContactsController.js';
-import { contactSeminarCoordinator } from '../controllers/seminarController.js';
+import { contactSeminarCoordinator, recordSeminarOutcome } from '../controllers/seminarController.js';
 import { setImportedMilestoneGrade } from '../controllers/importedGradeController.js';
 import { getMilestoneFileUrl } from '../controllers/milestoneFileController.js';
 const router = Router();
@@ -39,6 +39,8 @@ router.get('/:milestoneId/examiner-opinions', verifyToken, getExaminerOpinions)
 router.post('/:milestoneId/revision-decision', verifyToken, submitRevisionDecision)
 // A student's message to the administrative coordinator about their seminar date.
 router.post('/:milestoneId/seminar-contact', verifyToken, contactSeminarCoordinator)
+// The supervisor (or secondary) records whether the booked seminar took place.
+router.post('/:milestoneId/seminar-outcome', verifyToken, recordSeminarOutcome)
 // Grade for a milestone finished before the student was imported (importedAsDone).
 router.post('/:milestoneId/imported-grade', verifyToken, setImportedMilestoneGrade)
 // GET /api/milestones/:id/committee-review — submission + votes so far, for a committee member/chairman

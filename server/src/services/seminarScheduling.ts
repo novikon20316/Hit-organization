@@ -5,6 +5,13 @@
 // chain finishes, the milestone isn't done — the student still has to give
 // the talk. It goes to the administrative coordinator instead:
 //
+// Decided 2026-12-14: the seminar has NO student submission and NO
+// supervisor approval. The moment it becomes the student's current milestone
+// (every earlier one done) it opens straight in seminar_awaiting_date —
+// openSeminarIfCurrent, driven by the milestone watcher. The yes/no on the
+// talk can be recorded by her or by the student's supervisor. (The chain
+// path below is kept for any milestone already mid-chain.)
+//
 //   chain done → seminar_awaiting_date → (she books a date) → seminar_scheduled
 //     → performed:     coordinator_approved, the next milestone opens
 //     → not performed: seminar_awaiting_date again, she must book a new date
@@ -20,6 +27,7 @@ import admin from 'firebase-admin';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
+import type { DocumentData } from 'firebase-admin/firestore';
 import { db } from '../config/firebase.js';
 import { notifyUser, type NotifyParams } from './notify.js';
 import { resolveMilestoneScope, resolveStaffForScope, type ResourceScope } from './scopeAuthorization.js';
@@ -201,6 +209,20 @@ export async function onSeminarChainComplete(milestoneId: string, m: FirebaseFir
   });
 }
 
+/** A student imported mid-thesis (roster file) whose current milestone is the
+ *  seminar: they're already past the supervisor's part, so the milestone is
+ *  created straight in seminar_awaiting_date — tell the calendar staff. The
+ *  student isn't told (they may not have signed up; the roadmap shows it). */
+export async function onImportedSeminarWaiting(milestoneId: string, m: FirebaseFirestore.DocumentData): Promise<void> {
+  const title = milestoneTitle(m);
+  await notifySeminarStaff(milestoneId, m, {
+    titleHe: 'יש לקבוע מועד סמינר',
+    titleEn: 'Seminar date needed',
+    bodyHe: `סטודנט/ית שהועלה/תה מקובץ ממתין/ה ל"${title.he}" — יש לקבוע מועד להרצאת הסמינר.`,
+    bodyEn: `A student imported from the roster file is waiting for "${title.en}" — please set the seminar date.`,
+  });
+}
+
 export async function notifySeminarDateSet(
   milestoneId: string,
   m: FirebaseFirestore.DocumentData,
@@ -352,4 +374,79 @@ export async function catchUpSeminarTasks(uid: string): Promise<number> {
     created++;
   }
   return created;
+}
+
+// ── Opening a seminar when it becomes current ───────────────────────────────
+// Fed every milestone snapshot change by milestoneChangeSignal.ts (like
+// relativeDueDates.ts): a project that still has a 'pending' seminar
+// milestone is re-checked after any change to one of its milestones (and on
+// startup), so the seminar opens whichever path finished the one before it.
+
+const OPEN_DONE = new Set(['coordinator_approved', 'completed']);
+
+/** Opens the project's seminar for date-setting if it is now the current
+ *  milestone. Transactional and idempotent (only a 'pending' one moves). */
+export async function openSeminarIfCurrent(projectId: string): Promise<boolean> {
+  const snap = await db.collection('milestones').where('projectId', '==', projectId).get();
+  const docs = snap.docs.slice().sort((a, b) => (Number(a.data().order) || 0) - (Number(b.data().order) || 0));
+  const current = docs.find((d) => !OPEN_DONE.has(d.data().status));
+  if (!current || !current.data().seminarScheduling || current.data().status !== 'pending') return false;
+  const project = (await db.collection('projects').doc(projectId).get()).data();
+  if (!project || project.isArchived) return false;
+
+  const opened = await db.runTransaction(async (tx) => {
+    const fresh = (await tx.get(current.ref)).data();
+    if (!fresh?.seminarScheduling || fresh.status !== 'pending') return null;
+    tx.update(current.ref, { ...seminarHandoffFields((fresh.routing ?? []) as ChainStage[]), seminarOpenedDirectly: true });
+    return fresh;
+  });
+  if (!opened) return false;
+
+  const title = milestoneTitle(opened);
+  await notifySeminarStaff(current.id, opened, {
+    titleHe: 'יש לקבוע מועד סמינר',
+    titleEn: 'Seminar date needed',
+    bodyHe: `סטודנט/ית הגיע/ה לשלב "${title.he}" — יש לקבוע מועד להרצאת הסמינר.`,
+    bodyEn: `A student reached "${title.en}" — please set the seminar date.`,
+  });
+  if (!opened.importedSeminarHandoff) {
+    const bodyHe = `הגעת לשלב "${title.he}". אין צורך בהגשה — הרכזת האדמיניסטרטיבית תקבע מועד להרצאה ותישלח אליך הודעה.`;
+    const bodyEn = `You've reached "${title.en}". No submission is needed — the administrative coordinator will set the date and you'll be notified.`;
+    await notifySeminarStudents(opened, current.id, {
+      type: 'general',
+      inAppType: 'seminar_supervisor_approved',
+      titleHe: 'שלב הסמינר נפתח',
+      titleEn: 'Seminar stage opened',
+      bodyHe,
+      bodyEn,
+      emailData: { message: { he: bodyHe, en: bodyEn } },
+    });
+  }
+  return true;
+}
+
+const pendingSeminarsByProject = new Map<string, Set<string>>();
+const projectsToCheck = new Set<string>();
+let openTimer: NodeJS.Timeout | null = null;
+
+export function noteMilestoneForSeminarOpening(docId: string, data: DocumentData | null): void {
+  let projectId: string | null = typeof data?.projectId === 'string' ? data.projectId : null;
+  if (!projectId) {
+    for (const [pid, set] of pendingSeminarsByProject) if (set.has(docId)) { projectId = pid; break; }
+  }
+  if (!projectId) return;
+  const set = pendingSeminarsByProject.get(projectId) ?? new Set<string>();
+  if (data?.seminarScheduling === true && data.status === 'pending') set.add(docId); else set.delete(docId);
+  if (set.size) pendingSeminarsByProject.set(projectId, set); else pendingSeminarsByProject.delete(projectId);
+  if (!set.size) return;
+  projectsToCheck.add(projectId);
+  if (openTimer) return;
+  openTimer = setTimeout(async () => {
+    openTimer = null;
+    const ids = [...projectsToCheck];
+    projectsToCheck.clear();
+    for (const id of ids) {
+      await openSeminarIfCurrent(id).catch((err) => console.error(`openSeminarIfCurrent(${id}) failed:`, err));
+    }
+  }, 2000);
 }
