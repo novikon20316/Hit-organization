@@ -69,6 +69,7 @@ import { samplePresenceHistory, prunePresenceHistory } from './services/presence
 import { pruneAuditLog } from './services/auditLog.js';
 import { pruneFormDrafts } from './services/formDrafts.js';
 import { runTrackedJob, runTrackedJobIfDue } from './services/systemHealth.js';
+import { refreshSemesterCalendar, startSemesterCalendarWatcher } from './services/semesterCalendar.js';
 import { sweepPausedMilestoneDates } from './services/relativeDueDates.js';
 import { sendEmailDigests } from './services/emailDigest.js';
 import { sendScheduledReminders } from './services/supervisorReminders.js';
@@ -348,12 +349,16 @@ setInterval(() => {
 //  - advancePastFixedMilestoneDates: rolls a template's fixed-calendar-date
 //    milestones forward a year once the date's passed and this cycle saw a
 //    submission (services/fixedDateRollover.ts)
+//  - refreshSemesterCalendar: reads the semester dates from HIT's calendar
+//    page and moves "end of semester" milestones with them
+//    (services/semesterCalendar.ts)
 //  - prunePresenceHistory: services/presenceHistory.ts
 //  - pruneFormDrafts: examiner form drafts expire after 60 days
 //    (services/formDrafts.ts)
 const runDueDailyJobs = () => {
   void runTrackedJobIfDue('flagGraduatedStudents', flagGraduatedStudents);
   void runTrackedJobIfDue('advancePastFixedMilestoneDates', advancePastFixedMilestoneDates);
+  void runTrackedJobIfDue('refreshSemesterCalendar', refreshSemesterCalendar);
   void runTrackedJobIfDue('prunePresenceHistory', prunePresenceHistory);
   void runTrackedJobIfDue('pruneFormDrafts', pruneFormDrafts);
 };
@@ -437,6 +442,8 @@ startUsersChangeWatcher();
 startDefenseScheduleChangeWatcher();
 // Students' and supervisors' milestone live refresh — see services/milestoneChangeSignal.ts.
 startMilestoneChangeWatcher();
+// Semester end dates, kept in memory — see services/semesterCalendar.ts.
+startSemesterCalendarWatcher();
 
 // ─── 0.0.0.0 lets physical devices reach the server on local network ──────────
 app.listen(PORT, '0.0.0.0', () => {

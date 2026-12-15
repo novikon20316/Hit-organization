@@ -17,6 +17,7 @@
 
 import { db } from '../config/firebase.js';
 import { atDueTime } from '../utils/dueTime.js';
+import { resolveSemesterEnd, type SemesterDueRef, type SemesterEndSpec } from './semesterCalendar.js';
 
 export type ProcessType = 'msc_thesis' | 'msc_project' | 'bsc_project';
 
@@ -292,13 +293,26 @@ export function submissionRequirementMet(
 export function resolveMilestoneDueDate(
   spec: WorkflowMilestoneSpec,
   baseDate: Date,
+  allSpecs?: WorkflowMilestoneSpec[],
+): Date {
+  return resolveMilestoneDue(spec, baseDate, allSpecs).due;
+}
+
+/** resolveMilestoneDueDate plus, for a date that follows a semester's end,
+ *  the `dueDateSemester` snapshot to store on the milestone doc next to it
+ *  (so a calendar change can move it later — see semesterCalendar.ts). */
+export function resolveMilestoneDue(
+  spec: WorkflowMilestoneSpec,
+  baseDate: Date,
   /** The full sibling milestone list of the same template — needed to
    *  resolve spec.syncDueDateWith. Omitted (every pre-existing call site
    *  before this feature) simply disables syncing, same as an unresolvable
    *  reference — never a hard error. */
   allSpecs?: WorkflowMilestoneSpec[],
+  /** See resolveSemesterEnd — only affects semester-end dates. */
+  notBefore?: Date,
   _visited: Set<string> = new Set(),
-): Date {
+): { due: Date; semester?: SemesterDueRef } {
   // syncDueDateWith ties this milestone's date to another one in the same
   // template (e.g. a presentation + poster pair that must always be due the
   // same day) — resolved recursively so a chain of synced milestones still
@@ -310,17 +324,21 @@ export function resolveMilestoneDueDate(
     const target = allSpecs.find((s) => s.type === spec.syncDueDateWith);
     if (target) {
       _visited.add(spec.type);
-      return resolveMilestoneDueDate(target, baseDate, allSpecs, _visited);
+      return resolveMilestoneDue(target, baseDate, allSpecs, notBefore, _visited);
     }
   }
   // Always 12:00 Israel time on the due day — see utils/dueTime.ts.
   if (spec.dateMode === 'fixed' && spec.fixedDate) {
     const fixed = new Date(spec.fixedDate);
-    if (!isNaN(fixed.getTime())) return atDueTime(spec.fixedDate.length === 10 ? spec.fixedDate : fixed);
+    if (!isNaN(fixed.getTime())) return { due: atDueTime(spec.fixedDate.length === 10 ? spec.fixedDate : fixed) };
+  }
+  if (spec.dateMode === 'semester_end' && spec.semesterEnd) {
+    const { due, ref } = resolveSemesterEnd(spec.semesterEnd, baseDate, notBefore);
+    return { due, semester: ref };
   }
   const dueDate = new Date(baseDate);
   dueDate.setDate(baseDate.getDate() + spec.dueDaysFromStart);
-  return atDueTime(dueDate);
+  return { due: atDueTime(dueDate) };
 }
 
 // A defense milestone's `dueDate` is dual-purpose: resolveMilestoneDueDate
@@ -417,8 +435,11 @@ export interface WorkflowMilestoneSpec {
    *  program-wide deadline). Omitted (or 'offset') is the original behavior:
    *  `dueDaysFromStart` days after the student's own enrollment date. A
    *  template can mix both across its milestones. */
-  dateMode?: 'offset' | 'fixed';
-  /** Ignored when dateMode === 'fixed'. */
+  dateMode?: 'offset' | 'fixed' | 'semester_end';
+  /** Only meaningful when dateMode === 'semester_end': due on the last day
+   *  of a semester, taken from HIT's calendar — see semesterCalendar.ts. */
+  semesterEnd?: SemesterEndSpec;
+  /** Only used when dateMode is omitted or 'offset'. */
   dueDaysFromStart: number;
   /** ISO date string (e.g. '2026-11-15'). Only meaningful when
    *  dateMode === 'fixed'. */

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import { apiClient, type WorkflowTemplateReview } from '@/lib/apiClient';
+import { semesterEndLabel } from '@/lib/semesterEnd';
 import { chainRoleLabel, processTypeLabel, type ChainRole, type ProcessType } from './types';
 
 interface TemplateReviewModalProps {
@@ -188,7 +189,9 @@ export function TemplateReviewModal({ templateId, canApprove, onApprove, onClose
                       <p className="mt-0.5 text-xs text-muted">
                         {m.due.kind === 'offset'
                           ? (he ? `מועד: ${m.due.days} ימים מתחילת הפרויקט` : `Due ${m.due.days} days after the project starts`)
-                          : m.due.kind === 'fixed'
+                          : m.due.kind === 'semester_end'
+                            ? (he ? `מועד: ${semesterEndLabel(m.due, lang)} מתחילת הפרויקט` : `Due: ${semesterEndLabel(m.due, lang)} after the project starts`)
+                            : m.due.kind === 'fixed'
                             ? (he ? `מועד קבוע: ${formatDate(m.due.date, lang)}` : `Fixed due date: ${formatDate(m.due.date, lang)}`)
                             : (he ? `מועד זהה ל-${m.due.withType}` : `Same due date as ${m.due.withType}`)}
                         {' · '}

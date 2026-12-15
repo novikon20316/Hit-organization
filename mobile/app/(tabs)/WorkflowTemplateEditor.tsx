@@ -40,6 +40,8 @@ import {
   type GradingComponentSpec, type FormFieldSpec, type FinalGradeComponents,
   type MilestoneSpec, type ApplyMode, type SubmissionRequirement, type CommitteeOption, type MilestoneFileType,
 } from './WorkflowTemplateManager';
+import { SemesterEndPicker } from '@/components/SemesterEndPicker';
+import { DEFAULT_SEMESTER_END, semesterEndLabel, type SemesterEndSpec } from '@/constants/semesterEnd';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { FieldGuideTarget } from '@/components/guidance/FieldGuideTarget';
@@ -660,7 +662,8 @@ export default function WorkflowTemplateEditor() {
   const [editingMs, setEditingMs] = useState<MilestoneSpec | null>(null);
   const [msNameHe, setMsNameHe] = useState('');
   const [msNameEn, setMsNameEn] = useState('');
-  const [msDateMode, setMsDateMode] = useState<'offset' | 'fixed'>('offset');
+  const [msDateMode, setMsDateMode] = useState<'offset' | 'fixed' | 'semester_end'>('offset');
+  const [msSemesterEnd, setMsSemesterEnd] = useState<SemesterEndSpec>(DEFAULT_SEMESTER_END);
   const [msDays, setMsDays] = useState('90');
   const [msFixedDate, setMsFixedDate] = useState('');
   // Ties this milestone's due date to another milestone in the SAME
@@ -721,7 +724,8 @@ export default function WorkflowTemplateEditor() {
       setEditingMs(ms);
       setMsNameHe(ms.nameHe);
       setMsNameEn(ms.nameEn);
-      setMsDateMode(ms.dateMode === 'fixed' ? 'fixed' : 'offset');
+      setMsDateMode(ms.dateMode ?? 'offset');
+      setMsSemesterEnd(ms.semesterEnd ?? DEFAULT_SEMESTER_END);
       setMsDays(String(ms.dueDaysFromStart));
       setMsFixedDate(ms.fixedDate ?? '');
       setMsSyncDueDateWith(ms.syncDueDateWith ?? '');
@@ -745,7 +749,7 @@ export default function WorkflowTemplateEditor() {
       setMsExaminerDefenseWeight(String(ms.finalGradeComponents?.examinerDefenseEvaluation.weight ?? 30));
     } else {
       setEditingMs(null);
-      setMsNameHe(''); setMsNameEn(''); setMsDateMode('offset'); setMsDays('90'); setMsFixedDate(''); setMsSyncDueDateWith(''); setMsPercentOfFinalGrade('0'); setMsExaminers(false); setMsExaminerCount('2');
+      setMsNameHe(''); setMsNameEn(''); setMsDateMode('offset'); setMsSemesterEnd(DEFAULT_SEMESTER_END); setMsDays('90'); setMsFixedDate(''); setMsSyncDueDateWith(''); setMsPercentOfFinalGrade('0'); setMsExaminers(false); setMsExaminerCount('2');
       setMsOverrideChain(false);
       setMsRouting([emptyStage()]);
       setMsSubmissionRequirement('both');
@@ -775,7 +779,7 @@ export default function WorkflowTemplateEditor() {
         return;
       }
       fixedDate = msFixedDate;
-    } else {
+    } else if (msDateMode === 'offset') {
       days = parseInt(msDays, 10);
       if (!Number.isFinite(days) || days < 0) {
         Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', lang === 'he' ? 'מספר ימים לא תקין' : 'Invalid number of days');
@@ -857,8 +861,9 @@ export default function WorkflowTemplateEditor() {
           ...m, nameHe: msNameHe.trim(), nameEn: msNameEn.trim(), dueDaysFromStart: days, percentOfFinalGrade, requiresExaminers: msExaminers,
           submissionRequirement: msSubmissionRequirement,
         };
+        delete next.dateMode; delete next.fixedDate; delete next.semesterEnd;
         if (msDateMode === 'fixed') { next.dateMode = 'fixed'; next.fixedDate = fixedDate; }
-        else { delete next.dateMode; delete next.fixedDate; }
+        if (msDateMode === 'semester_end') { next.dateMode = 'semester_end'; next.semesterEnd = msSemesterEnd; }
         if (msSyncDueDateWith) next.syncDueDateWith = msSyncDueDateWith;
         else delete next.syncDueDateWith;
         if (msExaminers) {
@@ -890,6 +895,7 @@ export default function WorkflowTemplateEditor() {
           submissionRequirement: msSubmissionRequirement,
         };
         if (msDateMode === 'fixed') { next.dateMode = 'fixed'; next.fixedDate = fixedDate; }
+        if (msDateMode === 'semester_end') { next.dateMode = 'semester_end'; next.semesterEnd = msSemesterEnd; }
         if (msSyncDueDateWith) next.syncDueDateWith = msSyncDueDateWith;
         if (msExaminers) {
           next.examinerCount = examinerCount;
@@ -1042,7 +1048,9 @@ export default function WorkflowTemplateEditor() {
                 </Text>
               </Text>
               <Text style={{ fontSize: 11, color: '#8899BB', marginTop: 2 }}>
-                📅 {ms.dateMode === 'fixed'
+                📅 {ms.dateMode === 'semester_end'
+                    ? semesterEndLabel(ms.semesterEnd, lang)
+                    : ms.dateMode === 'fixed'
                   ? (lang === 'he' ? `תאריך קבוע: ${ms.fixedDate ?? '—'}` : `Fixed: ${ms.fixedDate ?? '—'}`)
                   : (lang === 'he' ? `יום ${ms.dueDaysFromStart}` : `Day ${ms.dueDaysFromStart}`)}
                 {ms.requiresExaminers ? '  ·  👥' : ''}
@@ -1393,9 +1401,21 @@ export default function WorkflowTemplateEditor() {
                   {lang === 'he' ? 'תאריך קבוע' : 'Fixed date'}
                 </Text>
               </Pressable>
+              <Pressable
+                onPress={() => setMsDateMode('semester_end')}
+                style={{ flex: 1, borderRadius: 8, paddingVertical: 8, alignItems: 'center', borderWidth: 1.5, borderColor: msDateMode === 'semester_end' ? '#7C3AED' : '#DDD6FE', backgroundColor: msDateMode === 'semester_end' ? '#7C3AED' : '#fff' }}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: msDateMode === 'semester_end' }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '600', color: msDateMode === 'semester_end' ? '#fff' : '#374151' }}>
+                  {lang === 'he' ? 'סוף סמסטר' : 'End of semester'}
+                </Text>
+              </Pressable>
             </View>
             {msDateMode === 'offset' ? (
               <TextInput accessibilityLabel={lang === 'he' ? 'ימים מתחילת הפרויקט' : 'Days from project start'} style={{ borderWidth: 1.5, borderColor: '#DDD6FE', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 14, marginBottom: 12 }} value={msDays} onChangeText={setMsDays} keyboardType="numeric" placeholder="90" />
+            ) : msDateMode === 'semester_end' ? (
+              <SemesterEndPicker value={msSemesterEnd} onChange={setMsSemesterEnd} lang={lang} />
             ) : (
               <>
                 <TextInput accessibilityLabel={lang === 'he' ? 'תאריך קבוע (YYYY-MM-DD)' : 'Fixed date (YYYY-MM-DD)'}

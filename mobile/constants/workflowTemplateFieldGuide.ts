@@ -99,8 +99,8 @@ export const MILESTONE_FIELD_GUIDE: FieldGuideStep[] = [
     key: 'dateMode',
     label: { he: 'מועד היעד', en: 'Due date' },
     description: {
-      he: 'תאריך יעד יכול להיות מספר ימים קבוע מתחילת התהליך (״יום 90״), תאריך קבוע בלוח השנה, או מסונכרן אוטומטית עם מועד היעד של אבן דרך אחרת.',
-      en: 'A due date can be a fixed number of days from the start of the process ("Day 90"), a fixed calendar date, or automatically synced to another milestone\'s due date.',
+      he: 'תאריך יעד יכול להיות מספר ימים קבוע מתחילת התהליך (״יום 90״), תאריך קבוע בלוח השנה, סוף סמסטר לפי לוח השנה של HIT (נבדק מדי יום), או מסונכרן אוטומטית עם מועד היעד של אבן דרך אחרת.',
+      en: 'A due date can be a fixed number of days from the start of the process ("Day 90"), a fixed calendar date, the end of a semester taken from HIT\'s calendar (checked daily), or automatically synced to another milestone\'s due date.',
     },
   },
   {

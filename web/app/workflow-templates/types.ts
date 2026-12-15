@@ -14,6 +14,7 @@
 
 import { HIT_FACULTIES } from '@/lib/faculties';
 import { hasActionGrant, type ScopeRule } from '@/lib/permissions';
+import type { SemesterEndSpec } from '@/lib/semesterEnd';
 
 export type ProcessType = 'msc_thesis' | 'msc_project' | 'bsc_project';
 export type TemplateStatus = 'pending_approval' | 'approved' | 'rejected' | 'superseded';
@@ -197,8 +198,10 @@ export interface MilestoneSpec {
    *  regardless of when they individually enrolled. Omitted (or 'offset')
    *  is the original behavior. A template can mix both across milestones.
    *  Mirrors server/src/services/workflowTemplates.ts. */
-  dateMode?: 'offset' | 'fixed';
-  /** Ignored when dateMode === 'fixed'. */
+  dateMode?: 'offset' | 'fixed' | 'semester_end';
+  /** Only meaningful when dateMode === 'semester_end'. */
+  semesterEnd?: SemesterEndSpec;
+  /** Only used when dateMode is omitted or 'offset'. */
   dueDaysFromStart: number;
   /** ISO date (YYYY-MM-DD). Only meaningful when dateMode === 'fixed'. */
   fixedDate?: string;

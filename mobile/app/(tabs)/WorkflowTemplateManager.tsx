@@ -26,6 +26,7 @@ import { PERMISSION_FACULTY_IDS, hasActionGrant, type ScopeRule } from '../../co
 import { getFilteredPrograms } from '../../constants/faculties';
 import { apiClient } from '../../src/api/apiClient';
 import TemplateReviewModal from '../../components/modals/TemplateReviewModal';
+import { semesterEndLabel, type SemesterEndSpec } from '../../constants/semesterEnd';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -185,8 +186,10 @@ export interface MilestoneSpec {
    *  same absolute calendar date for every student under this template,
    *  regardless of when they individually enrolled. Omitted (or 'offset')
    *  is the original behavior. Mirrors web/app/workflow-templates/types.ts. */
-  dateMode?: 'offset' | 'fixed';
-  /** Ignored when dateMode === 'fixed'. */
+  dateMode?: 'offset' | 'fixed' | 'semester_end';
+  /** Only meaningful when dateMode === 'semester_end'. */
+  semesterEnd?: SemesterEndSpec;
+  /** Only used when dateMode is omitted or 'offset'. */
   dueDaysFromStart: number;
   /** ISO date (YYYY-MM-DD). Only meaningful when dateMode === 'fixed'. */
   fixedDate?: string;
@@ -899,7 +902,9 @@ export default function WorkflowTemplateManager() {
                         </Text>
                       </Text>
                       <Text style={{ fontSize: 11, color: '#8899BB' }}>
-                        📅 {m.dateMode === 'fixed'
+                        📅 {m.dateMode === 'semester_end'
+                    ? semesterEndLabel(m.semesterEnd, lang)
+                    : m.dateMode === 'fixed'
                           ? (lang === 'he' ? `תאריך קבוע: ${m.fixedDate ?? '—'}` : `Fixed: ${m.fixedDate ?? '—'}`)
                           : (lang === 'he' ? `יום ${m.dueDaysFromStart}` : `Day ${m.dueDaysFromStart}`)}
                         {m.requiresExaminers ? `  ·  👥 ${lang === 'he' ? 'בוחנים' : 'Examiners'}` : ''}

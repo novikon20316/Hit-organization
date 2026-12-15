@@ -10,7 +10,7 @@
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import {
-  deriveProcessType, getActiveMilestonesFor, getMilestonesForTemplateId, resolveMilestoneRouting, resolveMilestoneDueDate,
+  deriveProcessType, getActiveMilestonesFor, getMilestonesForTemplateId, resolveMilestoneRouting, resolveMilestoneDue,
   type WorkflowMilestoneSpec, type MilestoneRoutingSpec, type WorkflowTemplateRef,
 } from './workflowTemplates.js';
 import { notifyUser } from './notify.js';
@@ -306,12 +306,14 @@ export async function enrollStudentInProject(
     // the milestone they're on is due now + its own duration; each later one
     // waits for the previous to finish (provisional date chained meanwhile).
     // Finished milestones keep their historical start-based dates. A
-    // fixed-date milestone keeps its fixed date either way.
+    // fixed-date milestone keeps its fixed date either way, and a
+    // semester-end one stays on a semester's end (the next one, when the one
+    // counted from their start has already passed).
     const importedDates = new Map<string, { due: Date; relativeDueDays: number; waits: boolean }>();
     if (imported) {
       let prev: Date | null = null;
       orderedSpecs.forEach((t, i) => {
-        if (i < imported.completedMilestones || (t.dateMode === 'fixed' && t.fixedDate)) return;
+        if (i < imported.completedMilestones || (t.dateMode === 'fixed' && t.fixedDate) || (t.dateMode === 'semester_end' && t.semesterEnd)) return;
         const days = relativeDurationDays(orderedSpecs, i);
         const isCurrent = i === imported.completedMilestones;
         const due = addDaysAtDueTime(isCurrent || !prev ? new Date() : prev, days);
@@ -321,7 +323,9 @@ export async function enrollStudentInProject(
     }
     for (const t of milestoneTemplates) {
       const importedDate = importedDates.get(t.type);
-      const dueDate = importedDate?.due ?? resolveMilestoneDueDate(t, baseDate, milestoneTemplates);
+      const resolvedDue = importedDate ? null
+        : resolveMilestoneDue(t, baseDate, milestoneTemplates, imported && !doneTypes.has(t.type) ? new Date() : undefined);
+      const dueDate = importedDate?.due ?? resolvedDue!.due;
       const milestoneRef = db.collection('milestones').doc();
       const routing = resolveMilestoneRouting(t, templateDefaultRouting);
       const importedDone = doneTypes.has(t.type);
@@ -338,6 +342,7 @@ export async function enrollStudentInProject(
         type: t.type, nameHe: t.nameHe, nameEn: t.nameEn, order: t.order,
         status:          'pending',
         dueDate:         admin.firestore.Timestamp.fromDate(dueDate),
+        ...(resolvedDue?.semester ? { dueDateSemester: resolvedDue.semester } : {}),
         createdAt:       admin.firestore.FieldValue.serverTimestamp(),
         finalGrade:      null, fileUrls: [],
         supervisorScore: null,
@@ -440,6 +445,8 @@ export async function enrollStudentInProject(
           dueDateWaitsForPrevious: importedDate.waits,
           ...(imported?.pausedUntilSignup ? { dueDatePausedUntilSignup: true } : {}),
         } : {}),
+        // Kept on a semester's end while they haven't signed up (same file).
+        ...(resolvedDue?.semester && imported?.pausedUntilSignup && !importedDone ? { dueDatePausedUntilSignup: true } : {}),
         // Finished before the student was brought into the system: closed
         // as approved, past every chain stage. A milestone that takes a grade
         // still needs one — staff enter it via POST

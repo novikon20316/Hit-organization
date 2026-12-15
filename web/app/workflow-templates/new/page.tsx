@@ -29,6 +29,7 @@ import { useModalA11y } from '@/hooks/useModalA11y';
 import { apiClient, ApiError, SoftError, type CommitteeRecord } from '@/lib/apiClient';
 import { tx } from '@/lib/i18n';
 import type { AppRole } from '@/lib/roles';
+import { semesterEndLabel, type SemesterEndSpec } from '@/lib/semesterEnd';
 import { MilestoneRowModal } from '../MilestoneRowModal';
 import { ChainEditor } from '../ChainEditor';
 import {
@@ -324,7 +325,7 @@ function ProposeVersionForm({
   };
 
   const handleSaveRow = (values: {
-    nameHe: string; nameEn: string; dateMode: 'offset' | 'fixed'; dueDaysFromStart: number; fixedDate?: string;
+    nameHe: string; nameEn: string; dateMode: 'offset' | 'fixed' | 'semester_end'; dueDaysFromStart: number; fixedDate?: string; semesterEnd?: SemesterEndSpec;
     syncDueDateWith?: string;
     requiresExaminers: boolean; examinerCount?: number; gradingComponents: GradingComponentSpec[]; routing?: MilestoneRoutingSpec;
     examinerOnlyGrading?: boolean; examinerFormFields?: FormFieldSpec[];
@@ -509,7 +510,9 @@ function ProposeVersionForm({
                   </span>
                 </p>
                 <p className="mt-0.5 text-xs text-muted">
-                  📅 {ms.dateMode === 'fixed'
+                  📅 {ms.dateMode === 'semester_end'
+                    ? semesterEndLabel(ms.semesterEnd, lang)
+                    : ms.dateMode === 'fixed'
                     ? (lang === 'he' ? `תאריך קבוע: ${ms.fixedDate ?? '—'}` : `Fixed: ${ms.fixedDate ?? '—'}`)
                     : (lang === 'he' ? `יום ${ms.dueDaysFromStart}` : `Day ${ms.dueDaysFromStart}`)}
                   {ms.requiresExaminers ? ` · 👥 ${lang === 'he' ? 'בוחנים' : 'Examiners'}` : ''}

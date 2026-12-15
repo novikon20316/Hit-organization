@@ -25,6 +25,7 @@ import admin from 'firebase-admin';
 import type { DocumentData } from 'firebase-admin/firestore';
 import { db } from '../config/firebase.js';
 import { atDueTime } from '../utils/dueTime.js';
+import { resolveSemesterEnd, type SemesterDueRef } from './semesterCalendar.js';
 import { resolveMilestoneOrder, type WorkflowMilestoneSpec } from './workflowTemplates.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -158,6 +159,19 @@ export async function redatePausedMilestones(projectId: string, resume = false):
     }
     const days = Number(data.relativeDueDays) || 0;
     if (!days) {
+      // A semester-end date that passed while nobody could work moves to the
+      // next end of that same semester.
+      const sem = data.dueDateSemester as SemesterDueRef | undefined;
+      if (sem && (data.dueDate?.toMillis?.() ?? 0) <= Date.now()) {
+        const next = resolveSemesterEnd({ semester: sem.semester, count: 1 }, new Date());
+        batch.update(d.ref, {
+          dueDate: admin.firestore.Timestamp.fromDate(next.due),
+          dueDateSemester: next.ref,
+          ...(resume ? { dueDatePausedUntilSignup: del } : {}),
+        });
+        writes++;
+        continue;
+      }
       if (resume) { batch.update(d.ref, { dueDatePausedUntilSignup: del }); writes++; }
       continue;
     }

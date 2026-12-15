@@ -17,6 +17,8 @@ import { useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { CommitteeRecord } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
+import { DEFAULT_SEMESTER_END, type SemesterEndSpec } from '@/lib/semesterEnd';
+import { SemesterEndPicker } from './SemesterEndPicker';
 import { ChainEditor, emptyStage } from './ChainEditor';
 import { SUBMISSION_REQUIREMENTS, MILESTONE_FILE_TYPES, DEFAULT_ALLOWED_FILE_TYPES } from './types';
 import type { FormFieldSpec, GradingComponentSpec, MilestoneFileType, MilestoneRoutingSpec, MilestoneSpec, SubmissionRequirement } from './types';
@@ -253,9 +255,10 @@ interface MilestoneRowModalProps {
   onSave: (values: {
     nameHe: string;
     nameEn: string;
-    dateMode: 'offset' | 'fixed';
+    dateMode: 'offset' | 'fixed' | 'semester_end';
     dueDaysFromStart: number;
     fixedDate?: string;
+    semesterEnd?: SemesterEndSpec;
     syncDueDateWith?: string;
     percentOfFinalGrade: number;
     requiresExaminers: boolean;
@@ -278,7 +281,8 @@ export function MilestoneRowModal({ open, editing, otherMilestones, committees, 
   useModalA11y(dialogRef, open, onCancel);
   const [nameHe, setNameHe] = useState(editing?.nameHe ?? '');
   const [nameEn, setNameEn] = useState(editing?.nameEn ?? '');
-  const [dateMode, setDateMode] = useState<'offset' | 'fixed'>(editing?.dateMode === 'fixed' ? 'fixed' : 'offset');
+  const [dateMode, setDateMode] = useState<'offset' | 'fixed' | 'semester_end'>(editing?.dateMode ?? 'offset');
+  const [semesterEnd, setSemesterEnd] = useState<SemesterEndSpec>(editing?.semesterEnd ?? DEFAULT_SEMESTER_END);
   const [days, setDays] = useState(String(editing?.dueDaysFromStart ?? 90));
   const [fixedDate, setFixedDate] = useState(editing?.fixedDate ?? '');
   // Every other milestone this one could sync its due date to — excludes
@@ -352,7 +356,7 @@ export function MilestoneRowModal({ open, editing, otherMilestones, committees, 
         return;
       }
       parsedFixedDate = fixedDate;
-    } else {
+    } else if (dateMode === 'offset') {
       parsedDays = parseInt(days, 10);
       if (!Number.isFinite(parsedDays) || parsedDays < 0) {
         setError(lang === 'he' ? 'מספר ימים לא תקין' : 'Invalid number of days');
@@ -456,6 +460,7 @@ export function MilestoneRowModal({ open, editing, otherMilestones, committees, 
       dateMode,
       dueDaysFromStart: parsedDays,
       ...(dateMode === 'fixed' ? { fixedDate: parsedFixedDate } : {}),
+      ...(dateMode === 'semester_end' ? { semesterEnd } : {}),
       ...(syncDueDateWith ? { syncDueDateWith } : {}),
       percentOfFinalGrade: parsedPercent,
       requiresExaminers,
@@ -531,9 +536,18 @@ export function MilestoneRowModal({ open, editing, otherMilestones, committees, 
               >
                 {lang === 'he' ? 'תאריך קבוע' : 'Fixed date'}
               </button>
+              <button
+                type="button"
+                onClick={() => setDateMode('semester_end')}
+                className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium ${dateMode === 'semester_end' ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-paper text-ink'}`}
+              >
+                {lang === 'he' ? 'סוף סמסטר' : 'End of semester'}
+              </button>
             </div>
             {dateMode === 'offset' ? (
               <input type="number" min={0} value={days} onChange={(e) => setDays(e.target.value)} placeholder="90" className={inputCls} />
+            ) : dateMode === 'semester_end' ? (
+              <SemesterEndPicker value={semesterEnd} onChange={setSemesterEnd} className={inputCls} />
             ) : (
               <>
                 <IsraeliDateInput value={fixedDate} onChange={(e) => setFixedDate(e.target.value)} className={inputCls} />

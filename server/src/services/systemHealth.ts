@@ -50,6 +50,7 @@ export const SYSTEM_JOBS = {
   purgeDueAccounts:                     { intervalMs: ONE_HOUR_MS, he: 'מחיקת חשבונות שהגיע מועדם', en: 'Purge accounts due for deletion' },
   flagGraduatedStudents:                { intervalMs: ONE_DAY_MS,  he: 'סימון בוגרים', en: 'Flag graduated students' },
   advancePastFixedMilestoneDates:       { intervalMs: ONE_DAY_MS,  he: 'גלגול מועדים קבועים לשנה הבאה', en: 'Roll fixed milestone dates forward' },
+  refreshSemesterCalendar:              { intervalMs: ONE_DAY_MS,  he: 'בדיקת מועדי הסמסטרים בלוח השנה של HIT', en: 'Check semester dates in the HIT calendar' },
   sendMilestoneDeadlineReminders:       { intervalMs: ONE_HOUR_MS, he: 'תזכורות מועדי אבני דרך', en: 'Milestone deadline reminders' },
   sendExaminerDeadlineReminders:        { intervalMs: ONE_HOUR_MS, he: 'תזכורות לבוחנים', en: 'Examiner deadline reminders' },
   sendSeminarOutcomeReminders:          { intervalMs: ONE_HOUR_MS, he: 'תזכורות תוצאות סמינר', en: 'Seminar outcome reminders' },

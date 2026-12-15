@@ -17,6 +17,7 @@ import { useModalA11y } from '@/hooks/useModalA11y';
 import { apiClient, ApiError, SoftError } from '@/lib/apiClient';
 import type { AppRole } from '@/lib/roles';
 import { FACULTY_LABELS, facultyLabel, type FacultyId } from '@/lib/i18n';
+import { semesterEndLabel } from '@/lib/semesterEnd';
 import { RejectModal } from './RejectModal';
 import { TemplateReviewModal } from './TemplateReviewModal';
 import {
@@ -481,7 +482,9 @@ function WorkflowTemplatesContent() {
                         </span>
                       </p>
                       <p className="text-xs text-muted">
-                        📅 {m.dateMode === 'fixed'
+                        📅 {m.dateMode === 'semester_end'
+                    ? semesterEndLabel(m.semesterEnd, lang)
+                    : m.dateMode === 'fixed'
                           ? (lang === 'he' ? `תאריך קבוע: ${m.fixedDate ?? '—'}` : `Fixed: ${m.fixedDate ?? '—'}`)
                           : (lang === 'he' ? `יום ${m.dueDaysFromStart}` : `Day ${m.dueDaysFromStart}`)}
                         {m.requiresExaminers ? ` · 👥 ${lang === 'he' ? 'בוחנים' : 'Examiners'}` : ''}

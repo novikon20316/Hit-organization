@@ -24,7 +24,8 @@
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import { logAuditEvent } from './auditLog.js';
-import { resolveMilestoneRouting, resolveMilestoneDueDate, type MilestoneRoutingSpec, type ProcessType, type WorkflowMilestoneSpec } from './workflowTemplates.js';
+import type { SemesterDueRef } from './semesterCalendar.js';
+import { resolveMilestoneRouting, resolveMilestoneDue, type MilestoneRoutingSpec, type ProcessType, type WorkflowMilestoneSpec } from './workflowTemplates.js';
 
 interface MatchingProject {
   id: string;
@@ -147,6 +148,8 @@ export interface RetroactivePlanItem {
   status: string | null;
   dueBefore: Date | null;
   dueAfter: Date | null;
+  /** Set when dueAfter is a semester's end — see semesterCalendar.ts. */
+  dueSemester?: SemesterDueRef | undefined;
   spec?: WorkflowMilestoneSpec;
   existing?: ExistingMilestone;
 }
@@ -160,16 +163,16 @@ function planRetroactiveChanges(existing: ExistingMilestone[], specs: WorkflowMi
     const current = existingByType.get(spec.type);
     // Due dates are recomputed from `now` (the approval moment), not from the
     // student's own start date — offset milestones move accordingly.
-    const dueAfter = resolveMilestoneDueDate(spec, now, specs);
+    const { due: dueAfter, semester: dueSemester } = resolveMilestoneDue(spec, now, specs);
     if (!current) {
-      return { type: spec.type, nameHe: spec.nameHe, nameEn: spec.nameEn, action: 'create', status: null, dueBefore: null, dueAfter, spec };
+      return { type: spec.type, nameHe: spec.nameHe, nameEn: spec.nameEn, action: 'create', status: null, dueBefore: null, dueAfter, dueSemester, spec };
     }
     // Never touch a milestone that's moved past 'pending' — already
     // submitted/graded/completed stays exactly as it is.
     if (current.status !== 'pending') {
       return { type: spec.type, nameHe: current.nameHe ?? spec.nameHe, nameEn: current.nameEn ?? spec.nameEn, action: 'keep_started', status: current.status, dueBefore: current.dueDate, dueAfter: current.dueDate, spec };
     }
-    return { type: spec.type, nameHe: spec.nameHe, nameEn: spec.nameEn, action: 'update', status: current.status, dueBefore: current.dueDate, dueAfter, spec, existing: current };
+    return { type: spec.type, nameHe: spec.nameHe, nameEn: spec.nameEn, action: 'update', status: current.status, dueBefore: current.dueDate, dueAfter, dueSemester, spec, existing: current };
   });
   const specTypes = new Set(specs.map((s) => s.type));
   for (const m of existing) {
@@ -307,6 +310,7 @@ export async function applyTemplateRetroactively(
           // A milestone inserted earlier in the template renumbers the rest.
           order: spec.order,
           dueDate: admin.firestore.Timestamp.fromDate(dueDate),
+          dueDateSemester: item.dueSemester ?? admin.firestore.FieldValue.delete(),
           ...(spec.gradingComponents ? { gradingComponents: spec.gradingComponents } : {}),
           ...(spec.staffRecordMode === 'upload_or_form' ? { staffRecordMode: spec.staffRecordMode, staffFormFields: spec.staffFormFields ?? [] } : {}),
           ...(spec.finalGradeComponents ? { finalGradeComponents: spec.finalGradeComponents } : {}),
@@ -343,6 +347,7 @@ export async function applyTemplateRetroactively(
           ...(spec.submissionRequirement ? { submissionRequirement: spec.submissionRequirement } : {}),
           status: 'pending',
           dueDate: admin.firestore.Timestamp.fromDate(dueDate),
+          ...(item.dueSemester ? { dueDateSemester: item.dueSemester } : {}),
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
           finalGrade: null,
           fileUrls: [],

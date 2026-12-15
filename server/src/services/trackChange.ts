@@ -12,7 +12,7 @@
 
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
-import { getMilestonesForTemplateId, resolveMilestoneRouting, resolveWorkflowTemplateRefs, resolveMilestoneDueDate } from './workflowTemplates.js';
+import { getMilestonesForTemplateId, resolveMilestoneRouting, resolveWorkflowTemplateRefs, resolveMilestoneDue } from './workflowTemplates.js';
 import { logAuditEvent } from './auditLog.js';
 
 export type ProjectTrack = 'thesis' | 'project';
@@ -126,7 +126,7 @@ export async function changeProjectTrack(
 
   const baseDate = new Date();
   for (const t of milestoneTemplates) {
-    const dueDate = resolveMilestoneDueDate(t, baseDate, milestoneTemplates);
+    const { due: dueDate, semester } = resolveMilestoneDue(t, baseDate, milestoneTemplates);
     const milestoneRef = db.collection('milestones').doc();
     batch.set(milestoneRef, {
       projectId: newProjectRef.id,
@@ -138,6 +138,7 @@ export async function changeProjectTrack(
       nameEn: t.nameEn,
       status: 'pending',
       dueDate: admin.firestore.Timestamp.fromDate(dueDate),
+      ...(semester ? { dueDateSemester: semester } : {}),
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       supervisorScore: null,
       finalGrade: null,

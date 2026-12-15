@@ -35,6 +35,7 @@ import { buildTemplateReview } from '../services/workflowTemplateReview.js';
 import { majorsForFaculty } from '../config/majors.js';
 import { logAuditEvent } from '../services/auditLog.js';
 import { hasActionGrant, ResourceScope, facultyIdMatches, withinCoordinatorScope } from '../services/scopeAuthorization.js';
+import { validateSemesterEnd } from '../services/semesterCalendar.js';
 import { L } from '../utils/localize.js';
 
 const PROCESS_TYPES: ProcessType[] = ['msc_thesis', 'msc_project', 'bsc_project'];
@@ -393,12 +394,15 @@ export function validateMilestones(input: any, why?: MilestoneProblem): Workflow
     // 'fixed' means the milestone uses one absolute calendar date for every
     // student under this template instead of an offset from enrollment —
     // see workflowTemplates.ts's WorkflowMilestoneSpec/resolveMilestoneDueDate.
-    const dateMode: 'offset' | 'fixed' = m.dateMode === 'fixed' ? 'fixed' : 'offset';
+    const dateMode: 'offset' | 'fixed' | 'semester_end' = m.dateMode === 'fixed' || m.dateMode === 'semester_end' ? m.dateMode : 'offset';
+    const semesterEnd = dateMode === 'semester_end' ? validateSemesterEnd(m.semesterEnd) : null;
     let dueDaysFromStart = 0;
     let fixedDate = '';
     if (dateMode === 'fixed') {
       if (typeof m.fixedDate !== 'string' || isNaN(new Date(m.fixedDate).getTime())) return bad(`באבן הדרך ${n} נבחר "תאריך קבוע" אבל לא נבחר תאריך תקין`, `Milestone ${n} uses a fixed date but no valid date was chosen`);
       fixedDate = m.fixedDate;
+    } else if (dateMode === 'semester_end') {
+      if (!semesterEnd) return bad(`באבן הדרך ${n} נבחר "סוף סמסטר" אבל לא נבחר סמסטר תקין`, `Milestone ${n} is due at the end of a semester but no valid semester was chosen`);
     } else {
       dueDaysFromStart = Number(m.dueDaysFromStart);
       if (!Number.isFinite(dueDaysFromStart) || dueDaysFromStart < 0) return bad(`באבן הדרך ${n} מספר הימים מתחילת הפרויקט ריק או שלילי`, `Milestone ${n} has an empty or negative number of days from start`);
@@ -490,6 +494,9 @@ export function validateMilestones(input: any, why?: MilestoneProblem): Workflow
     if (dateMode === 'fixed') {
       spec.dateMode = 'fixed';
       spec.fixedDate = fixedDate;
+    } else if (semesterEnd) {
+      spec.dateMode = 'semester_end';
+      spec.semesterEnd = semesterEnd;
     }
     if (gradingComponents.length > 0) spec.gradingComponents = gradingComponents;
     if (routing.value) spec.routing = routing.value;

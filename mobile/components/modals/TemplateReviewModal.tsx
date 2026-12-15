@@ -11,6 +11,7 @@ import { Modal, View, Text, ScrollView, Pressable, ActivityIndicator } from 'rea
 import { apiClient } from '../../src/api/apiClient';
 import { ap } from '../../constants/theme';
 import type { Lang } from '../i18n';
+import { semesterEndLabel, type SemesterEndSpec } from '@/constants/semesterEnd';
 
 type Bilingual = { he: string; en: string };
 type FieldChange = { field: string; label: Bilingual; before: string; after: string };
@@ -23,7 +24,7 @@ interface TemplateReview {
   warnings: Array<{ severity: 'error' | 'warning' | 'info'; he: string; en: string }>;
   walkthrough: Array<{
     type: string; nameHe: string; nameEn: string;
-    due: { kind: 'offset'; days: number } | { kind: 'fixed'; date: string } | { kind: 'synced'; withType: string };
+    due: { kind: 'offset'; days: number } | { kind: 'fixed'; date: string } | ({ kind: 'semester_end' } & SemesterEndSpec) | { kind: 'synced'; withType: string };
     sampleDueDate: string;
     stages: Array<{ role: string; action: 'grade' | 'approve' | 'notify'; who: Who }>;
   }>;
@@ -188,7 +189,9 @@ export default function TemplateReviewModal({ visible, lang, templateId, canAppr
                 <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, textAlign: align, marginTop: 2 }}>
                   {m.due.kind === 'offset'
                     ? (he ? `${m.due.days} ימים מתחילת הפרויקט` : `${m.due.days} days after start`)
-                    : m.due.kind === 'fixed'
+                    : m.due.kind === 'semester_end'
+                            ? (he ? `מועד: ${semesterEndLabel(m.due, lang)} מתחילת הפרויקט` : `Due: ${semesterEndLabel(m.due, lang)} after the project starts`)
+                            : m.due.kind === 'fixed'
                       ? (he ? `מועד קבוע: ${formatDate(m.due.date, lang)}` : `Fixed: ${formatDate(m.due.date, lang)}`)
                       : (he ? `כמו ${m.due.withType}` : `Same as ${m.due.withType}`)}
                   {' · '}

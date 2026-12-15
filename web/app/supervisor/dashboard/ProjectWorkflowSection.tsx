@@ -14,6 +14,7 @@
 import { Select } from '@/components/ui/Select';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { semesterEndLabel, type SemesterEndSpec } from '@/lib/semesterEnd';
 import { ImportedGradeEntry } from './ImportedGradeEntry';
 import { SeminarOutcomeEntry } from './SeminarOutcomeEntry';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -54,7 +55,8 @@ interface TemplateMilestone {
   nameHe: string;
   nameEn: string;
   order: number;
-  dateMode?: 'offset' | 'fixed';
+  dateMode?: 'offset' | 'fixed' | 'semester_end';
+  semesterEnd?: SemesterEndSpec;
   dueDaysFromStart: number;
   fixedDate?: string;
   /** The real computed due date for this project (from the actual milestone
@@ -566,7 +568,9 @@ export function ProjectWorkflowSection({ project, pendingGrades, onGrade, openRe
                       ? (lang === 'he' ? `תאריך קבוע: ${m.fixedDate ?? '—'}` : `Fixed: ${m.fixedDate ?? '—'}`)
                       : m.dueDate
                         ? (lang === 'he' ? `תאריך יעד: ${formatShortDate(m.dueDate, lang)}` : `Due: ${formatShortDate(m.dueDate, lang)}`)
-                        : (lang === 'he' ? `יום ${m.dueDaysFromStart}` : `Day ${m.dueDaysFromStart}`)}
+                        : m.dateMode === 'semester_end'
+                          ? semesterEndLabel(m.semesterEnd, lang)
+                          : (lang === 'he' ? `יום ${m.dueDaysFromStart}` : `Day ${m.dueDaysFromStart}`)}
                     {m.requiresExaminers ? ` · 👥` : ''}
                   </span>
                 </div>

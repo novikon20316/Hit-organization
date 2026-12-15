@@ -15,6 +15,7 @@ export interface UserEmails {
   notificationEmail: string | null;
 }
 import type { SeminarAttempt, SeminarSlot } from './seminar';
+import type { SemesterEndOptions, SemesterEndSpec } from './semesterEnd';
 import type { ReportPreferences, ReportSetup } from '@/app/reports/types';
 import { auth, appCheck } from './firebase';
 import { getToken as getAppCheckToken } from 'firebase/app-check';
@@ -2137,7 +2138,7 @@ export const apiClient = {
     return request<{
       templateMilestones: Array<{
         type: string; nameHe: string; nameEn: string; order: number;
-        dateMode?: 'offset' | 'fixed'; dueDaysFromStart: number; fixedDate?: string;
+        dateMode?: 'offset' | 'fixed' | 'semester_end'; dueDaysFromStart: number; fixedDate?: string; semesterEnd?: SemesterEndSpec;
         requiresExaminers: boolean;
         percentOfFinalGrade?: number;
         staffRecordMode?: 'none' | 'upload_or_form';
@@ -2670,11 +2671,16 @@ export const apiClient = {
     }>('/api/workflow-templates', { method: 'GET', params: { facultyId, major: major === null ? 'all' : major } });
   },
 
+  /** Real semester end dates from HIT's calendar, for the editor. */
+  async getSemesterEnds() {
+    return request<SemesterEndOptions>('/api/workflow-templates/semester-ends', { method: 'GET' });
+  },
+
   async createWorkflowTemplateProposal(payload: {
     processType: 'msc_thesis' | 'msc_project' | 'bsc_project';
     milestones: Array<{
       type: string; nameHe: string; nameEn: string; order: number; dueDaysFromStart: number; requiresExaminers: boolean;
-      dateMode?: 'offset' | 'fixed'; fixedDate?: string;
+      dateMode?: 'offset' | 'fixed' | 'semester_end'; fixedDate?: string; semesterEnd?: SemesterEndSpec;
       gradingComponents?: Array<{ key: string; labelHe: string; labelEn: string; maxScore: number; weight: number; hasComment: boolean; visibleToStudent: boolean }>;
       routing?: Array<{ id: string; role: string; action: 'grade' | 'approve' | 'notify'; rejectTo: string; onlyIfRequiresExaminers?: boolean }>;
       /** research_proposal/progress_report only — see workflowTemplates.ts's staffRecordMode. */
@@ -2726,7 +2732,7 @@ export const apiClient = {
   async updateWorkflowTemplateProposal(id: string, payload: {
     milestones: Array<{
       type: string; nameHe: string; nameEn: string; order: number; dueDaysFromStart: number; requiresExaminers: boolean;
-      dateMode?: 'offset' | 'fixed'; fixedDate?: string;
+      dateMode?: 'offset' | 'fixed' | 'semester_end'; fixedDate?: string; semesterEnd?: SemesterEndSpec;
       gradingComponents?: Array<{ key: string; labelHe: string; labelEn: string; maxScore: number; weight: number; hasComment: boolean; visibleToStudent: boolean }>;
       routing?: Array<{ id: string; role: string; action: 'grade' | 'approve' | 'notify'; rejectTo: string; onlyIfRequiresExaminers?: boolean }>;
       staffRecordMode?: 'none' | 'upload_or_form';
@@ -4257,7 +4263,7 @@ export interface WorkflowTemplateReview {
     nameHe: string;
     nameEn: string;
     order: number;
-    due: { kind: 'offset'; days: number } | { kind: 'fixed'; date: string } | { kind: 'synced'; withType: string };
+    due: { kind: 'offset'; days: number } | { kind: 'fixed'; date: string } | ({ kind: 'semester_end' } & SemesterEndSpec) | { kind: 'synced'; withType: string };
     sampleDueDate: string;
     percentOfFinalGrade: number | null;
     stages: Array<{

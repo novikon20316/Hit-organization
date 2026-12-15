@@ -24,6 +24,7 @@
 // templates for the template's own scope.
 
 import { db } from '../config/firebase.js';
+import type { SemesterEndSpec } from './semesterCalendar.js';
 import {
   DEFAULT_MILESTONES,
   DEFAULT_FINAL_REPORT_SIGNATURE_ROLES,
@@ -79,7 +80,7 @@ export interface WalkthroughMilestone {
   nameHe: string;
   nameEn: string;
   order: number;
-  due: { kind: 'offset'; days: number } | { kind: 'fixed'; date: string } | { kind: 'synced'; withType: string };
+  due: { kind: 'offset'; days: number } | { kind: 'fixed'; date: string } | ({ kind: 'semester_end' } & SemesterEndSpec) | { kind: 'synced'; withType: string };
   /** Due date for a student starting today — the same resolution enrollment uses. */
   sampleDueDate: string;
   stages: WalkthroughStage[];
@@ -142,6 +143,7 @@ function chainText(routing: MilestoneRoutingSpec): string {
 function dueText(m: WorkflowMilestoneSpec): string {
   if (m.syncDueDateWith) return `same as ${m.syncDueDateWith}`;
   if (m.dateMode === 'fixed' && m.fixedDate) return m.fixedDate.slice(0, 10);
+  if (m.dateMode === 'semester_end' && m.semesterEnd) return `end of ${m.semesterEnd.semester} semester #${m.semesterEnd.count}`;
   return `day ${m.dueDaysFromStart}`;
 }
 
@@ -272,7 +274,8 @@ export async function buildTemplateReview(template: WorkflowTemplateDoc): Promis
     }
     const due: WalkthroughMilestone['due'] = m.syncDueDateWith
       ? { kind: 'synced', withType: m.syncDueDateWith }
-      : m.dateMode === 'fixed' && m.fixedDate ? { kind: 'fixed', date: m.fixedDate } : { kind: 'offset', days: m.dueDaysFromStart };
+      : m.dateMode === 'fixed' && m.fixedDate ? { kind: 'fixed', date: m.fixedDate }
+      : m.dateMode === 'semester_end' && m.semesterEnd ? { kind: 'semester_end', ...m.semesterEnd } : { kind: 'offset', days: m.dueDaysFromStart };
     walkthrough.push({
       type: m.type, nameHe: m.nameHe, nameEn: m.nameEn, order: m.order, due,
       sampleDueDate: resolveMilestoneDueDate(m, today, milestones).toISOString(),
