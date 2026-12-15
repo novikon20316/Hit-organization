@@ -28,6 +28,9 @@ export interface ReportColumn {
   sources?: { he: string[]; en: string[] };
   /** Display names for coded values; an unlisted value shows as it is. */
   labels?: Record<string, { he: string; en: string }>;
+  /** A numeric row field to sort (and order the filter's checklist) by,
+   *  instead of the shown text — e.g. the current milestone by its step. */
+  sortBy?: string;
 }
 
 const GROUP = {
@@ -166,6 +169,8 @@ const ENGAGEMENT_COLUMNS: ReportColumn[] = [
       he: ['currentMilestoneNameHe', 'currentMilestoneNameEn', 'currentMilestoneType'],
       en: ['currentMilestoneNameEn', 'currentMilestoneNameHe', 'currentMilestoneType'],
     },
+    // By the step the student is on (first milestone first), not A–Z.
+    sortBy: 'currentMilestoneOrder',
   },
   { key: 'currentStatus', he: 'סטטוס אבן הדרך הנוכחית', en: 'Current Milestone Status', type: 'text', group: GROUP.progress, labels: MILESTONE_STATUS },
   { key: 'currentDueDate', he: 'תאריך יעד נוכחי', en: 'Current Due Date', type: 'date', group: GROUP.progress },

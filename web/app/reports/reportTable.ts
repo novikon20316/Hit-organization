@@ -17,6 +17,15 @@ export interface ReportColumn {
   sources?: { he: string[]; en: string[] };
   /** Display names for coded values. */
   labels?: Record<string, { he: string; en: string }>;
+  /** A numeric row field to sort by instead of the shown text (the current
+   *  milestone sorts by the step the student is on, not A–Z). */
+  sortBy?: string;
+}
+
+/** The column's sort number for a row, when it sorts by one (see sortBy). */
+function sortNumber(col: ReportColumn, row: ReportRow): number | null {
+  const v = col.sortBy ? row[col.sortBy] : null;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
 export type ReportRow = Record<string, unknown>;
@@ -146,6 +155,8 @@ export function usesRange(col: ReportColumn): boolean {
 /** Every distinct value in a column, for its filter's checklist. */
 export function columnOptions(col: ReportColumn, rows: ReportRow[], lang: ReportLang): { key: string; label: string; count: number }[] {
   const byKey = new Map<string, { key: string; label: string; count: number }>();
+  // Sort-by-number columns (sortBy) list their values in that order.
+  const orderOf = new Map<string, number>();
   for (const row of rows) {
     for (const key of valueKeys(col, row)) {
       const known = byKey.get(key);
@@ -157,10 +168,18 @@ export function columnOptions(col: ReportColumn, rows: ReportRow[], lang: Report
         ? (lang === 'he' ? '(ריק)' : '(Empty)')
         : col.type === 'list' ? labelOf(col, key, lang) : cellText(col, row, lang);
       byKey.set(key, { key, label, count: 1 });
+      const n = sortNumber(col, row);
+      if (n != null) orderOf.set(key, n);
     }
   }
-  return [...byKey.values()].sort((a, b) =>
-    a.key === EMPTY_KEY ? 1 : b.key === EMPTY_KEY ? -1 : a.label.localeCompare(b.label, lang, { numeric: true }));
+  return [...byKey.values()].sort((a, b) => {
+    if (a.key === EMPTY_KEY) return 1;
+    if (b.key === EMPTY_KEY) return -1;
+    const oa = orderOf.get(a.key);
+    const ob = orderOf.get(b.key);
+    if (oa != null && ob != null && oa !== ob) return oa - ob;
+    return a.label.localeCompare(b.label, lang, { numeric: true });
+  });
 }
 
 /** False for a filter that can't hide anything (e.g. a range with both ends open). */
@@ -184,6 +203,12 @@ function compare(col: ReportColumn, a: ReportRow, b: ReportRow, sort: ReportSort
   const vb = rawValue(col, b, lang);
   // Empty cells stay last in both directions.
   if (va == null || vb == null) return Number(va == null) - Number(vb == null);
+  if (col.sortBy) {
+    const na = sortNumber(col, a);
+    const nb = sortNumber(col, b);
+    if (na != null && nb != null && na !== nb) return sign * (na - nb);
+    if ((na == null) !== (nb == null)) return Number(na == null) - Number(nb == null);
+  }
   if (col.type === 'boolean') return sign * (Number(va) - Number(vb));
   if (col.type === 'number') {
     // A number column can hold a labelled word (a milestone approved without a

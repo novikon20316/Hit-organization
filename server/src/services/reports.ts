@@ -19,6 +19,25 @@ import {
   MilestoneDoc,
   STUCK_THRESHOLD_DAYS,
 } from './studentProgress.js';
+import { resolveMilestoneOrder } from './workflowTemplates.js';
+
+const MILESTONE_DONE = new Set(['coordinator_approved', 'completed']);
+
+/** Which step of their own process the student is on: 1 = the first
+ *  milestone. Sorts the "Current Milestone" column by stage, not by name.
+ *  Every milestone done → just past the last one, so finished students sort
+ *  after those still at the last step. */
+function currentMilestonePosition(milestones: MilestoneDoc[], currentType: string | null): number | null {
+  if (!currentType) return null;
+  const types: string[] = [];
+  for (const m of milestones.slice().sort((a, b) => resolveMilestoneOrder(a) - resolveMilestoneOrder(b))) {
+    if (!types.includes(m.type)) types.push(m.type);
+  }
+  const idx = types.indexOf(currentType);
+  if (idx < 0) return null;
+  const allDone = milestones.length > 0 && milestones.every((m) => MILESTONE_DONE.has(m.status));
+  return idx + 1 + (allDone ? 0.5 : 0);
+}
 
 export interface ReportFilters {
   facultyId?: string | undefined;
@@ -77,6 +96,8 @@ export interface EngagementRecord {
   currentMilestoneType: string | null;
   currentMilestoneNameHe: string;
   currentMilestoneNameEn: string;
+  /** 1-based step of the current milestone in the student's process (see currentMilestonePosition). */
+  currentMilestoneOrder: number | null;
   enteredStageAt: string | null;
   daysInStage: number;
   isOverdue: boolean;
@@ -228,6 +249,10 @@ export async function gatherEngagements(
         currentMilestoneType: progress.current?.type ?? null,
         currentMilestoneNameHe: progress.current?.nameHe ?? '',
         currentMilestoneNameEn: progress.current?.nameEn ?? '',
+        currentMilestoneOrder: currentMilestonePosition(
+          studentId ? milestonesOf(projectMilestones, studentId) : projectMilestones,
+          progress.current?.type ?? null,
+        ),
         enteredStageAt: null,
         daysInStage: progress.daysInStage,
         isOverdue: progress.isOverdue,
