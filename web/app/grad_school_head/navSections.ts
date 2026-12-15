@@ -7,128 +7,233 @@
 
 import type { SidebarSection } from '@/components/dashboard/SidebarShell';
 import { withinCoordinatorScope, CS_MASTERS_SCOPE } from '@/lib/permissions';
+import { navGroup } from '@/lib/navGroups';
 
 export const GRAD_SCHOOL_HEAD_NAV_SECTIONS: SidebarSection[] = [
   {
     title: { he: 'ניווט', en: 'Navigation' },
     items: [
-      {
-        key: 'overview',
-        icon: '📊',
-        href: '/grad_school_head/dashboard',
-        label: { he: 'סקירה כללית', en: 'Overview' },
+      navGroup({
+        key: 'group_home',
+        icon: '🏠',
+        label: { he: 'בית', en: 'Home' },
         description: {
-          he: 'תמונת מצב חוצת-פקולטות של כל מה שדורש את תשומת ליבך כרגע.',
-          en: 'A cross-faculty snapshot of everything that needs your attention right now.',
+          he: 'תמונת מצב של כל מה שדורש את תשומת ליבך, ופרסום פרויקט חדש.',
+          en: 'A snapshot of everything that needs your attention, plus posting a new project.',
         },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && (!sp.get('tab') || sp.get('tab') === 'overview'),
-      },
-      {
-        key: 'approvals',
+        tabs: [
+          {
+            key: 'overview',
+            icon: '📊',
+            href: '/grad_school_head/dashboard',
+            label: { he: 'סקירה כללית', en: 'Overview' },
+            description: {
+              he: 'תמונת מצב חוצת-פקולטות של כל מה שדורש את תשומת ליבך כרגע.',
+              en: 'A cross-faculty snapshot of everything that needs your attention right now.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && (!sp.get('tab') || sp.get('tab') === 'overview'),
+          },
+          {
+            key: 'newProject',
+            icon: '📁',
+            href: '/grad_school_head/dashboard?modal=newProject',
+            label: { he: 'פרסום פרויקט חדש', en: 'Post New Project' },
+            isAction: true,
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('modal') === 'newProject',
+          },
+        ],
+      }),
+      navGroup({
+        key: 'group_approvals',
         icon: '✅',
-        href: '/grad_school_head/dashboard?tab=approvals',
-        label: { he: 'ממתין לאישורי', en: 'Approvals' },
+        label: { he: 'אישורים', en: 'Approvals' },
         description: {
-          he: 'החלטות הממתינות לך ברמת בית הספר ללימודי מוסמך — מנחים, בוחנים, הצעות וציונים.',
-          en: 'Decisions waiting on you at the grad-school level — supervisors, examiners, proposals, and grades.',
+          he: 'החלטות, ועדות ובחינות תזה הממתינות לך.',
+          en: 'Decisions, committees and thesis exams waiting on you.',
         },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'approvals',
-        badgeTargetScreens: ['grad_school_head_approvals'],
-      },
-      {
-        key: 'stuck',
-        icon: '🚧',
-        href: '/grad_school_head/dashboard?tab=stuck',
-        label: { he: 'תקועים', en: 'Stuck' },
+        tabs: [
+          {
+            key: 'approvals',
+            icon: '✅',
+            href: '/grad_school_head/dashboard?tab=approvals',
+            label: { he: 'ממתין לאישורי', en: 'Approvals' },
+            description: {
+              he: 'החלטות הממתינות לך ברמת בית הספר ללימודי מוסמך — מנחים, בוחנים, הצעות וציונים.',
+              en: 'Decisions waiting on you at the grad-school level — supervisors, examiners, proposals, and grades.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'approvals',
+            badgeTargetScreens: ['grad_school_head_approvals'],
+          },
+          {
+            key: 'committees',
+            icon: '🧑‍⚖️',
+            href: '/committees',
+            label: { he: 'ועדות', en: 'Committees' },
+            description: {
+              he: 'ועדות שאתה חבר/ה בהן, וסקירות הממתינות לך.',
+              en: "Committees you're a member of, and any reviews waiting on you.",
+            },
+            isActive: (pathname) => pathname === '/committees',
+            // Shown to every coordinator-and-above role (not gated on
+            // membership), with a badge for new review requests — see
+            // committeeReviewController.ts's onEnterCommitteeStage.
+            badgeTargetScreens: ['committees'],
+          },
+          {
+            key: 'thesis_exam',
+            icon: '🎓',
+            href: '/thesis-exam',
+            label: { he: 'בחינת תזה', en: 'Thesis Exam' },
+            description: {
+              he: 'מינוי בוחנים, בחירת תאריכים, אישורים וטופס הבחינה.',
+              en: 'Examiner nomination, date picking, approvals and the exam form.',
+            },
+            isActive: (pathname: string) => pathname === '/thesis-exam',
+            badgeTargetScreens: ['thesis_exam'],
+            // Only for people taking part in a CS thesis exam (NotificationsContext).
+            visible: (_userData, live) => live.hasThesisExams,
+          },
+        ],
+      }),
+      navGroup({
+        key: 'group_students',
+        icon: '🧑‍🎓',
+        label: { he: 'סטודנטים', en: 'Students' },
         description: {
-          he: 'פרויקטים שנתקעו ללא התקדמות לאחרונה, בכל הפקולטות.',
-          en: 'Projects that have stalled with no recent progress, across every faculty.',
+          he: 'רשימת הסטודנטים והציונים שאושרו.',
+          en: 'The students list and their approved grades.',
         },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'stuck',
-      },
-      {
-        key: 'examiners',
-        icon: '🧑‍⚖️',
-        href: '/grad_school_head/dashboard?tab=examiners',
-        label: { he: 'עומס בוחנים', en: 'Examiners' },
+        tabs: [
+          {
+            key: 'students',
+            icon: '🎓',
+            href: '/grad_school_head/dashboard?tab=students',
+            label: { he: 'רשימת סטודנטים', en: 'Students List' },
+            description: {
+              he: 'רשימה מלאה של הסטודנטים בכל הפקולטות.',
+              en: 'The full list of students across every faculty.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'students',
+          },
+          {
+            key: 'grades',
+            icon: '🎓',
+            href: '/grad_school_head/dashboard?tab=grades',
+            label: { he: 'ציונים מאושרים', en: 'Approved Grades' },
+            description: {
+              he: 'ציונים סופיים שהשלימו את תהליך האישור ברמת בית הספר ללימודי מוסמך.',
+              en: 'Final grades that have completed grad-school approval.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'grades',
+          },
+          {
+            key: 'ungraded',
+            icon: '📝',
+            href: '/grad_school_head/dashboard?tab=ungraded',
+            label: { he: 'סטודנטים ללא ציון ממוצע', en: 'Students Without a Grade Average' },
+            description: {
+              he: 'סטודנטים ללא ציון ממוצע מחושב — סקור או טפל בהם כאן.',
+              en: 'Students without a computed grade average — review or resolve them here.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'ungraded',
+            // Only ever lists computer_science master's students (see
+            // UngradedCsMastersTab.tsx) — a grad_school_head not scoped to that
+            // population (e.g. a different faculty) shouldn't see the link.
+            // Mirrors the CS_MASTERS_SCOPE check the page itself re-verifies.
+            visible: (userData) => withinCoordinatorScope(userData, CS_MASTERS_SCOPE),
+          },
+        ],
+      }),
+      navGroup({
+        key: 'group_followUp',
+        icon: '⏳',
+        label: { he: 'מעקב', en: 'Follow-up' },
         description: {
-          he: 'עומס העבודה הנוכחי של כל בוחן, כדי לעזור לאזן הקצאות חדשות.',
-          en: "Each examiner's current workload, to help balance new assignments.",
+          he: 'סטודנטים ואבני דרך שנתקעו, וארכיון הפרויקטים.',
+          en: 'Stuck students and milestones, and the project archive.',
         },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'examiners',
-        badgeTargetScreens: ['grad_school_head_examiners'],
-      },
-      {
-        key: 'grades',
-        icon: '🎓',
-        href: '/grad_school_head/dashboard?tab=grades',
-        label: { he: 'ציונים מאושרים', en: 'Approved Grades' },
+        tabs: [
+          {
+            key: 'stuck',
+            icon: '🚧',
+            href: '/grad_school_head/dashboard?tab=stuck',
+            label: { he: 'סטודנטים תקועים', en: 'Stuck Students' },
+            description: {
+              he: 'פרויקטים שנתקעו ללא התקדמות לאחרונה, בכל הפקולטות.',
+              en: 'Projects that have stalled with no recent progress, across every faculty.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'stuck',
+          },
+          {
+            key: 'stuck_milestones',
+            icon: '⏳',
+            href: '/stuck-milestones',
+            label: { he: 'אבני דרך תקועות', en: 'Stuck Milestones' },
+            description: {
+              he: 'אבני דרך שממתינות בשלב אחד יותר מהמגבלה שנקבעה — שלחו תזכורת לגורם המעכב.',
+              en: 'Milestones waiting on one step longer than their limit — remind whoever is holding them up.',
+            },
+            isActive: (pathname) => pathname === '/stuck-milestones',
+            badgeTargetScreens: ['stuck_milestones'],
+          },
+          {
+            key: 'records',
+            icon: '📜',
+            href: '/grad_school_head/records',
+            label: { he: 'רישומי פרויקטים', en: 'Project Records' },
+            description: {
+              he: 'ארכיון קבוע לחיפוש של כל פרויקט בכל הפקולטות.',
+              en: 'A permanent, searchable archive of every project across every faculty.',
+            },
+            isActive: (pathname) => pathname.startsWith('/grad_school_head/records'),
+          },
+        ],
+      }),
+      navGroup({
+        key: 'group_staff',
+        icon: '🧑‍🏫',
+        label: { he: 'סגל ובוחנים', en: 'Staff & Examiners' },
         description: {
-          he: 'ציונים סופיים שהשלימו את תהליך האישור ברמת בית הספר ללימודי מוסמך.',
-          en: 'Final grades that have completed grad-school approval.',
+          he: 'חשבונות הסגל, עומס הבוחנים והרשאות.',
+          en: 'Staff accounts, examiner workload and permissions.',
         },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'grades',
-      },
-      {
-        key: 'staff',
-        icon: '🧑‍💼',
-        href: '/grad_school_head/dashboard?tab=staff',
-        label: { he: 'סגל', en: 'Staff' },
-        description: {
-          he: 'חשבונות סגל בכל הפקולטות.',
-          en: 'Staff accounts across every faculty.',
-        },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'staff',
-      },
-      {
-        key: 'students',
-        icon: '🎓',
-        href: '/grad_school_head/dashboard?tab=students',
-        label: { he: 'רשימת סטודנטים', en: 'Students List' },
-        description: {
-          he: 'רשימה מלאה של הסטודנטים בכל הפקולטות.',
-          en: 'The full list of students across every faculty.',
-        },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'students',
-      },
-      {
-        key: 'ungraded',
-        icon: '📝',
-        href: '/grad_school_head/dashboard?tab=ungraded',
-        label: { he: 'סטודנטים ללא ציון ממוצע', en: 'Students Without a Grade Average' },
-        description: {
-          he: 'סטודנטים ללא ציון ממוצע מחושב — סקור או טפל בהם כאן.',
-          en: 'Students without a computed grade average — review or resolve them here.',
-        },
-        isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'ungraded',
-        // Only ever lists computer_science master's students (see
-        // UngradedCsMastersTab.tsx) — a grad_school_head not scoped to that
-        // population (e.g. a different faculty) shouldn't see the link.
-        // Mirrors the CS_MASTERS_SCOPE check the page itself re-verifies.
-        visible: (userData) => withinCoordinatorScope(userData, CS_MASTERS_SCOPE),
-      },
-      {
-        key: 'workflowTemplates',
-        icon: '🧬',
-        href: '/workflow-templates',
-        label: { he: 'תבניות תהליך', en: 'Process Templates' },
-        description: {
-          he: 'שרשראות אבני הדרך והאישורים שבהן פרויקטים מתנהלים בכל הפקולטות — ערוך אותן כאן.',
-          en: 'The milestone/approval chains projects follow across every faculty — edit them here.',
-        },
-        isActive: (pathname) => pathname === '/workflow-templates',
-      },
-      {
-        key: 'bulkPermissions',
-        icon: '🛡️',
-        href: '/bulk-permissions',
-        label: { he: 'הרשאות מרוכזות', en: 'Bulk Permissions' },
-        description: {
-          he: 'הענק או שלול הרשאות ספציפיות להרבה חשבונות סגל בבת אחת, בכל הפקולטות.',
-          en: 'Grant or revoke specific permissions for many staff accounts at once, across faculties.',
-        },
-        isActive: (pathname) => pathname === '/bulk-permissions',
-      },
+        tabs: [
+          {
+            key: 'staff',
+            icon: '🧑‍💼',
+            href: '/grad_school_head/dashboard?tab=staff',
+            label: { he: 'סגל', en: 'Staff' },
+            description: {
+              he: 'חשבונות סגל בכל הפקולטות.',
+              en: 'Staff accounts across every faculty.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'staff',
+          },
+          {
+            key: 'examiners',
+            icon: '🧑‍⚖️',
+            href: '/grad_school_head/dashboard?tab=examiners',
+            label: { he: 'עומס בוחנים', en: 'Examiners' },
+            description: {
+              he: 'עומס העבודה הנוכחי של כל בוחן, כדי לעזור לאזן הקצאות חדשות.',
+              en: "Each examiner's current workload, to help balance new assignments.",
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'examiners',
+            badgeTargetScreens: ['grad_school_head_examiners'],
+          },
+          {
+            key: 'bulkPermissions',
+            icon: '🛡️',
+            href: '/bulk-permissions',
+            label: { he: 'הרשאות מרוכזות', en: 'Bulk Permissions' },
+            description: {
+              he: 'הענק או שלול הרשאות ספציפיות להרבה חשבונות סגל בבת אחת, בכל הפקולטות.',
+              en: 'Grant or revoke specific permissions for many staff accounts at once, across faculties.',
+            },
+            isActive: (pathname) => pathname === '/bulk-permissions',
+          },
+        ],
+      }),
       {
         key: 'reports',
         icon: '📈',
@@ -141,78 +246,16 @@ export const GRAD_SCHOOL_HEAD_NAV_SECTIONS: SidebarSection[] = [
         isActive: (pathname) => pathname === '/reports',
       },
       {
-        key: 'thesis_exam',
-        icon: '🎓',
-        href: '/thesis-exam',
-        label: { he: 'בחינת תזה', en: 'Thesis Exam' },
+        key: 'workflowTemplates',
+        icon: '🧬',
+        href: '/workflow-templates',
+        label: { he: 'תבניות תהליך', en: 'Process Templates' },
         description: {
-          he: 'מינוי בוחנים, בחירת תאריכים, אישורים וטופס הבחינה.',
-          en: 'Examiner nomination, date picking, approvals and the exam form.',
+          he: 'שרשראות אבני הדרך והאישורים שבהן פרויקטים מתנהלים בכל הפקולטות — ערוך אותן כאן.',
+          en: 'The milestone/approval chains projects follow across every faculty — edit them here.',
         },
-        isActive: (pathname: string) => pathname === '/thesis-exam',
-        badgeTargetScreens: ['thesis_exam'],
-        // Only for people taking part in a CS thesis exam (NotificationsContext).
-        visible: (_userData, live) => live.hasThesisExams,
-      },
-      {
-        key: 'committees',
-        icon: '🧑‍⚖️',
-        href: '/committees',
-        label: { he: 'ועדות', en: 'Committees' },
-        description: {
-          he: 'ועדות שאתה חבר/ה בהן, וסקירות הממתינות לך.',
-          en: "Committees you're a member of, and any reviews waiting on you.",
-        },
-        isActive: (pathname) => pathname === '/committees',
-        // Shown to every coordinator-and-above role (not gated on
-        // membership), with a badge for new review requests — see
-        // committeeReviewController.ts's onEnterCommitteeStage.
-        badgeTargetScreens: ['committees'],
-      },
-      {
-        key: 'stuck_milestones',
-        icon: '⏳',
-        href: '/stuck-milestones',
-        label: { he: 'אבני דרך תקועות', en: 'Stuck Milestones' },
-        description: {
-          he: 'אבני דרך שממתינות בשלב אחד יותר מהמגבלה שנקבעה — שלחו תזכורת לגורם המעכב.',
-          en: 'Milestones waiting on one step longer than their limit — remind whoever is holding them up.',
-        },
-        isActive: (pathname) => pathname === '/stuck-milestones',
-        badgeTargetScreens: ['stuck_milestones'],
-      },
-      {
-        key: 'records',
-        icon: '📜',
-        href: '/grad_school_head/records',
-        label: { he: 'רישומי פרויקטים', en: 'Project Records' },
-        description: {
-          he: 'ארכיון קבוע לחיפוש של כל פרויקט בכל הפקולטות.',
-          en: 'A permanent, searchable archive of every project across every faculty.',
-        },
-        isActive: (pathname) => pathname.startsWith('/grad_school_head/records'),
+        isActive: (pathname) => pathname === '/workflow-templates',
       },
     ],
   },
 ];
-
-export const GRAD_SCHOOL_HEAD_QUICK_ACTIONS: SidebarSection = {
-  title: { he: 'פעולות מהירות', en: 'Quick Actions' },
-  items: [
-    {
-      key: 'newProject',
-      icon: '📁',
-      // Preserves whatever ?tab= is already open on the dashboard — opening
-      // "Post New Project" from the Stuck tab shouldn't bounce the user
-      // back to Approvals once they close it. Same pattern as
-      // app/admin/layout.tsx's QUICK_ACTIONS.
-      href: (sp: URLSearchParams) => `/grad_school_head/dashboard?${sp.get('tab') ? `tab=${sp.get('tab')}&` : ''}modal=newProject`,
-      label: { he: 'פרסום פרויקט חדש', en: 'Post New Project' },
-      description: {
-        he: 'פרסם פרויקט חדש בשם כל מנחה, בכל פקולטה.',
-        en: 'Post a new project on behalf of any supervisor, in any faculty.',
-      },
-      isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('modal') === 'newProject',
-    },
-  ],
-};

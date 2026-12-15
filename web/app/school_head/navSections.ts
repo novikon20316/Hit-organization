@@ -6,6 +6,7 @@
 // scope, so those don't apply).
 
 import type { SidebarSection } from '@/components/dashboard/SidebarShell';
+import { navGroup } from '@/lib/navGroups';
 
 export const SCHOOL_HEAD_NAV_SECTIONS: SidebarSection[] = [
   {
@@ -22,29 +23,110 @@ export const SCHOOL_HEAD_NAV_SECTIONS: SidebarSection[] = [
         },
         isActive: (pathname, sp) => pathname === '/school_head/dashboard' && (!sp.get('tab') || sp.get('tab') === 'overview'),
       },
-      {
-        key: 'approvals',
+      navGroup({
+        key: 'group_approvals',
         icon: '✅',
-        href: '/school_head/dashboard?tab=approvals',
-        label: { he: 'ממתין לאישורי', en: 'Approvals' },
+        label: { he: 'אישורים', en: 'Approvals' },
         description: {
-          he: 'החלטות הממתינות לך — בוחנים, תבניות וציונים, במגמה/ות שלך בלבד.',
-          en: 'Decisions waiting on you — examiners, templates, and grades, within your assigned major(s) only.',
+          he: 'החלטות וועדות הממתינות לך.',
+          en: 'Decisions and committees waiting on you.',
         },
-        isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'approvals',
-        badgeTargetScreens: ['school_head_approvals'],
-      },
-      {
-        key: 'stuck',
-        icon: '🚧',
-        href: '/school_head/dashboard?tab=stuck',
-        label: { he: 'תקועים', en: 'Stuck' },
+        tabs: [
+          {
+            key: 'approvals',
+            icon: '✅',
+            href: '/school_head/dashboard?tab=approvals',
+            label: { he: 'ממתין לאישורי', en: 'Approvals' },
+            description: {
+              he: 'החלטות הממתינות לך — בוחנים, תבניות וציונים, במגמה/ות שלך בלבד.',
+              en: 'Decisions waiting on you — examiners, templates, and grades, within your assigned major(s) only.',
+            },
+            isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'approvals',
+            badgeTargetScreens: ['school_head_approvals'],
+          },
+          {
+            key: 'committees',
+            icon: '🧑‍⚖️',
+            href: '/committees',
+            label: { he: 'ועדות', en: 'Committees' },
+            description: {
+              he: 'ועדות שאתה חבר/ה בהן, וסקירות הממתינות לך.',
+              en: "Committees you're a member of, and any reviews waiting on you.",
+            },
+            isActive: (pathname) => pathname === '/committees',
+            // Shown to every coordinator-and-above role (not gated on
+            // membership), with a badge for new review requests — see
+            // committeeReviewController.ts's onEnterCommitteeStage.
+            badgeTargetScreens: ['committees'],
+          },
+        ],
+      }),
+      navGroup({
+        key: 'group_students',
+        icon: '🧑‍🎓',
+        label: { he: 'סטודנטים', en: 'Students' },
         description: {
-          he: 'פרויקטים שנתקעו ללא התקדמות לאחרונה, במגמה/ות שלך.',
-          en: 'Projects that have stalled with no recent progress, within your assigned major(s).',
+          he: 'רשימת הסטודנטים והציונים שאושרו.',
+          en: 'The students list and their approved grades.',
         },
-        isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'stuck',
-      },
+        tabs: [
+          {
+            key: 'students',
+            icon: '👥',
+            href: '/school_head/dashboard?tab=students',
+            label: { he: 'רשימת סטודנטים', en: 'Students List' },
+            description: {
+              he: 'רשימת הסטודנטים במגמה/ות שלך בלבד.',
+              en: 'The list of students within your assigned major(s) only.',
+            },
+            isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'students',
+          },
+          {
+            key: 'grades',
+            icon: '🎓',
+            href: '/school_head/dashboard?tab=grades',
+            label: { he: 'ציונים מאושרים', en: 'Approved Grades' },
+            description: {
+              he: 'ציונים סופיים שהושלם עבורם תהליך האישור, במגמה/ות שלך.',
+              en: 'Final grades that have completed approval, within your assigned major(s).',
+            },
+            isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'grades',
+          },
+        ],
+      }),
+      navGroup({
+        key: 'group_followUp',
+        icon: '⏳',
+        label: { he: 'מעקב', en: 'Follow-up' },
+        description: {
+          he: 'פרויקטים שנתקעו, וארכיון הפרויקטים.',
+          en: 'Stalled projects, and the project archive.',
+        },
+        tabs: [
+          {
+            key: 'stuck',
+            icon: '🚧',
+            href: '/school_head/dashboard?tab=stuck',
+            label: { he: 'תקועים', en: 'Stuck' },
+            description: {
+              he: 'פרויקטים שנתקעו ללא התקדמות לאחרונה, במגמה/ות שלך.',
+              en: 'Projects that have stalled with no recent progress, within your assigned major(s).',
+            },
+            isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'stuck',
+          },
+          {
+            key: 'records',
+            icon: '📜',
+            href: '/school_head/records',
+            label: { he: 'רישומי פרויקטים', en: 'Project Records' },
+            description: {
+              he: 'ארכיון קבוע לחיפוש של כל פרויקט במגמה/ות שלך.',
+              en: 'A permanent, searchable archive of every project within your assigned major(s).',
+            },
+            isActive: (pathname) => pathname.startsWith('/school_head/records'),
+          },
+        ],
+      }),
       {
         key: 'examiners',
         icon: '🧑‍⚖️',
@@ -55,54 +137,6 @@ export const SCHOOL_HEAD_NAV_SECTIONS: SidebarSection[] = [
           en: "Each examiner's current workload within your assigned major(s).",
         },
         isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'examiners',
-      },
-      {
-        key: 'grades',
-        icon: '🎓',
-        href: '/school_head/dashboard?tab=grades',
-        label: { he: 'ציונים מאושרים', en: 'Approved Grades' },
-        description: {
-          he: 'ציונים סופיים שהושלם עבורם תהליך האישור, במגמה/ות שלך.',
-          en: 'Final grades that have completed approval, within your assigned major(s).',
-        },
-        isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'grades',
-      },
-      {
-        key: 'students',
-        icon: '👥',
-        href: '/school_head/dashboard?tab=students',
-        label: { he: 'רשימת סטודנטים', en: 'Students List' },
-        description: {
-          he: 'רשימת הסטודנטים במגמה/ות שלך בלבד.',
-          en: 'The list of students within your assigned major(s) only.',
-        },
-        isActive: (pathname, sp) => pathname === '/school_head/dashboard' && sp.get('tab') === 'students',
-      },
-      {
-        key: 'records',
-        icon: '📜',
-        href: '/school_head/records',
-        label: { he: 'רישומי פרויקטים', en: 'Project Records' },
-        description: {
-          he: 'ארכיון קבוע לחיפוש של כל פרויקט במגמה/ות שלך.',
-          en: 'A permanent, searchable archive of every project within your assigned major(s).',
-        },
-        isActive: (pathname) => pathname.startsWith('/school_head/records'),
-      },
-      {
-        key: 'committees',
-        icon: '🧑‍⚖️',
-        href: '/committees',
-        label: { he: 'ועדות', en: 'Committees' },
-        description: {
-          he: 'ועדות שאתה חבר/ה בהן, וסקירות הממתינות לך.',
-          en: "Committees you're a member of, and any reviews waiting on you.",
-        },
-        isActive: (pathname) => pathname === '/committees',
-        // Shown to every coordinator-and-above role (not gated on
-        // membership), with a badge for new review requests — see
-        // committeeReviewController.ts's onEnterCommitteeStage.
-        badgeTargetScreens: ['committees'],
       },
     ],
   },

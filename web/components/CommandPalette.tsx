@@ -15,6 +15,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import { apiClient } from '@/lib/apiClient';
 import { getChromeForRole } from '@/lib/roleChrome';
+import { leavesOf } from '@/lib/navGroups';
 import type { AppRole } from '@/lib/roles';
 
 interface Result {
@@ -82,7 +83,8 @@ export function CommandPalette() {
   }, []);
 
   // Every screen in the user's own menu, minus "switch role" entries
-  // (those change state, they aren't places).
+  // (those change state, they aren't places). Grouped menu items are opened
+  // up, so each screen is found by its own name with its group as subtitle.
   const screens = useMemo<Result[]>(() => {
     const chrome = getChromeForRole(activeRole, roles);
     if (!chrome) return [];
@@ -91,12 +93,13 @@ export function CommandPalette() {
     const seen = new Set<string>();
     return sections.flatMap((section) => section.items
       .filter((item) => !item.onSelect)
-      .map((item) => ({
+      .flatMap((item) => leavesOf(item).map((leaf) => ({ leaf, sub: item.tabs ? item.label[lang] : section.title[lang] })))
+      .map(({ leaf: item, sub }) => ({
         key: `screen-${item.key}`,
         group: 'screens' as const,
         icon: item.icon,
         label: item.label[lang],
-        sub: section.title[lang],
+        sub,
         href: typeof item.href === 'function' ? item.href(empty) : item.href,
       }))
       .filter((r) => (seen.has(r.href) ? false : (seen.add(r.href), true))));

@@ -34,11 +34,11 @@ import type { AppRole } from './roles';
 import { getHomeRoute } from './roles';
 import { screensForRole } from './notificationScreens';
 import type { SidebarSection, SidebarNavItem, SidebarTheme } from '@/components/dashboard/SidebarShell';
-import { ADMIN_NAV_SECTIONS, ADMIN_QUICK_ACTIONS } from '@/app/admin/navConfig';
-import { buildCoordinatorNavSections, COORDINATOR_QUICK_ACTIONS } from '@/app/coordinator/navSections';
+import { ADMIN_NAV_SECTIONS } from '@/app/admin/navConfig';
+import { buildCoordinatorNavSections } from '@/app/coordinator/navSections';
 import { ADMINISTRATIVE_COORDINATOR_NAV_SECTIONS } from '@/app/administrative_coordinator/navSections';
-import { FACULTY_ADMIN_NAV_SECTIONS, FACULTY_ADMIN_QUICK_ACTIONS } from '@/app/faculty_admin/navSections';
-import { GRAD_SCHOOL_HEAD_NAV_SECTIONS, GRAD_SCHOOL_HEAD_QUICK_ACTIONS } from '@/app/grad_school_head/navSections';
+import { FACULTY_ADMIN_NAV_SECTIONS } from '@/app/faculty_admin/navSections';
+import { GRAD_SCHOOL_HEAD_NAV_SECTIONS } from '@/app/grad_school_head/navSections';
 import { SCHOOL_HEAD_NAV_SECTIONS } from '@/app/school_head/navSections';
 import { buildProgramHeadNavSections } from '@/app/program_head/navSections';
 import { DIVISION_HEAD_NAV_SECTIONS } from '@/app/division_head/navSections';
@@ -141,14 +141,12 @@ function getBaseChromeForRole(role: AppRole | undefined, roles: AppRole[]): Role
       return {
         brand: { name: 'HIT', subtitle: { he: 'פורטל מנהל מערכת', en: 'System Admin Portal' } },
         sections: ADMIN_NAV_SECTIONS,
-        quickActions: ADMIN_QUICK_ACTIONS,
         theme: { mode: 'tokens', tokenPrefix: 'admin' },
       };
     case 'grad_school_head':
       return {
         brand: { name: 'HIT', subtitle: { he: 'פורטל ראש בית ספר ללימודי מוסמכים', en: 'Grad School Head Portal' } },
         sections: GRAD_SCHOOL_HEAD_NAV_SECTIONS,
-        quickActions: GRAD_SCHOOL_HEAD_QUICK_ACTIONS,
         theme: { mode: 'accent' },
       };
     case 'school_head':
@@ -161,7 +159,6 @@ function getBaseChromeForRole(role: AppRole | undefined, roles: AppRole[]): Role
       return {
         brand: { name: 'HIT', subtitle: { he: 'פורטל ראש מנהל פקולטה', en: 'Faculty Admin Portal' } },
         sections: FACULTY_ADMIN_NAV_SECTIONS,
-        quickActions: FACULTY_ADMIN_QUICK_ACTIONS,
         theme: { mode: 'accent' },
       };
     case 'program_head':
@@ -186,7 +183,6 @@ function getBaseChromeForRole(role: AppRole | undefined, roles: AppRole[]): Role
       return {
         brand: { name: 'HIT', subtitle: { he: 'פורטל רכז', en: 'Coordinator Portal' } },
         sections: buildCoordinatorNavSections('coordinator'),
-        quickActions: COORDINATOR_QUICK_ACTIONS,
         theme: { mode: 'accent' },
       };
     case 'administrative_secretary':

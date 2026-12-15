@@ -24,7 +24,7 @@
 //    (same route, different accent) since it reads the signed-in user's
 //    own activeRole rather than taking a hardcoded prop.
 
-import { Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, createContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -33,6 +33,7 @@ import { useNotifications } from '@/contexts/NotificationsContext';
 import { getRoleAccent } from '@/lib/facultyColors';
 import { deriveSidebarTones } from '@/lib/colorTones';
 import { rememberScreen } from '@/lib/lastScreen';
+import { findActiveLeaf, resolveSections } from '@/lib/navGroups';
 import { NotificationBell } from '@/components/NotificationBell';
 import { MyDetailsButton } from '@/components/MissingDetailsPrompt';
 import { OnboardingTour } from '@/components/onboarding/OnboardingTour';
@@ -82,6 +83,14 @@ export interface SidebarNavItem {
    *  (the one setActiveRole(mainRole) returns them to). Omit for plain nav
    *  items, which have no need for it. */
   badge?: { he: string; en: string };
+  /** Makes this a group: one menu entry standing for these screens, which
+   *  components/dashboard/GroupTabs.tsx shows as tabs inside the page. Build
+   *  groups with lib/navGroups.ts's navGroup(), which derives href, isActive
+   *  and the badge total from the tabs. */
+  tabs?: SidebarNavItem[];
+  /** Inside a group only: a button that opens a pop-up (an `href` with
+   *  `?modal=`) rather than a screen of its own. */
+  isAction?: boolean;
 }
 
 export interface SidebarSection {
@@ -98,6 +107,10 @@ interface SidebarShellProps {
   theme: SidebarTheme;
   children: ReactNode;
 }
+
+/** The menu as this user sees it (hidden items already dropped) — read by
+ *  GroupTabs, which sits inside the page. Null outside any sidebar. */
+export const VisibleNavContext = createContext<SidebarSection[] | null>(null);
 
 type ThemeClasses = Record<'nav' | 'brand' | 'subtitle' | 'avatar' | 'sectionLabel' | 'itemActive' | 'itemInactive' | 'divider', string>;
 
@@ -125,26 +138,21 @@ function SidebarNavSections({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const resolveHref = (href: SidebarNavItem['href']) => (typeof href === 'function' ? href(searchParams) : href);
-  const { badgeCountFor: countBadge, hasOpenRelayTasks, isOnAnyCommittee, isCommitteeSubstitute, hasThesisExams, markTabSeen } = useNotifications();
-  const { userData, activeRole } = useAuth();
+  const { badgeCountFor: countBadge, markTabSeen } = useNotifications();
+  const { activeRole } = useAuth();
 
   const badgeCountFor = (item: SidebarNavItem) => countBadge(item.badgeTargetScreens ?? [], item.badgeRole ?? activeRole);
 
-  // Items with a `visible` gate (e.g. a tab scoped narrower than the role
-  // itself) are dropped from both the rendered list and the tour/badge
-  // bookkeeping below — same visibility rule everywhere, not just the menu.
-  const isVisible = (item: SidebarNavItem) => !item.visible || item.visible(userData, { hasOpenRelayTasks, isOnAnyCommittee, isCommitteeSubstitute, hasThesisExams });
-  const visibleSections = sections.map((s) => ({ ...s, items: s.items.filter(isVisible) })).filter((s) => s.items.length > 0);
-  const visibleQuickActions = quickActions ? { ...quickActions, items: quickActions.items.filter(isVisible) } : undefined;
-
-  // Whichever item is currently open gets its badge cleared — as soon as
+  // Whichever screen is currently open gets its badge cleared (only that
+  // screen's, never the rest of its group's — unseen work in a sibling tab
+  // must keep showing) — as soon as
   // the count goes from 0 to >0 while already sitting on that tab (a new
   // notification streaming in live) it clears right back to 0 too, same as
   // reading a chat that's already open. Still-open tasks are the exception:
   // marking them read doesn't clear them, so the badge stays until the work
   // is done (server/src/services/pendingTasks.ts).
-  const allItems = [...visibleSections.flatMap((s) => s.items), ...(visibleQuickActions?.items ?? [])];
-  const activeItem = allItems.find((item) => item.isActive(pathname, searchParams));
+  const allItems = [...sections.flatMap((s) => s.items), ...(quickActions?.items ?? [])];
+  const activeItem = findActiveLeaf(allItems, pathname, searchParams);
   const activeBadgeCount = activeItem ? badgeCountFor(activeItem) : 0;
   const activeBadgeScreensKey = activeItem?.badgeTargetScreens?.join(',') ?? '';
   const searchParamsKey = searchParams.toString();
@@ -202,8 +210,8 @@ function SidebarNavSections({
 
   return (
     <>
-      {visibleSections.map((section) => renderSection(section))}
-      {visibleQuickActions && renderSection(visibleQuickActions)}
+      {sections.map((section) => renderSection(section))}
+      {quickActions && renderSection(quickActions)}
     </>
   );
 }
@@ -283,12 +291,13 @@ export function SidebarShell({ brand, sections, quickActions, theme, children }:
 
   const initial = (userData?.displayName || '?').charAt(0).toUpperCase();
 
-  // Same visibility gate SidebarNavSections applies to the rendered menu —
-  // computed here too so the onboarding tour never walks a first-time user
-  // through a tab their scope keeps hidden from them.
+  // Items with a `visible` gate (e.g. a tab scoped narrower than the role
+  // itself) are dropped once, here — the menu, its badges, the in-page tabs
+  // and the onboarding tour all read the result, so none can show a screen
+  // the others hide.
   const isItemVisible = (item: SidebarNavItem) => !item.visible || item.visible(userData, { hasOpenRelayTasks, isOnAnyCommittee, isCommitteeSubstitute, hasThesisExams });
-  const tourSections = sections.map((s) => ({ ...s, items: s.items.filter(isItemVisible) })).filter((s) => s.items.length > 0);
-  const tourQuickActions = quickActions ? { ...quickActions, items: quickActions.items.filter(isItemVisible) } : undefined;
+  const visibleSections = resolveSections(sections, isItemVisible);
+  const visibleQuickActions = quickActions ? resolveSections([quickActions], isItemVisible)[0] : undefined;
 
   return (
     <div className={`flex min-h-screen bg-paper ${isPhone ? 'flex-col' : ''}`}>
@@ -349,7 +358,7 @@ export function SidebarShell({ brand, sections, quickActions, theme, children }:
         </div>
 
         <Suspense fallback={null}>
-          <SidebarNavSections sections={sections} quickActions={quickActions} cls={cls} lang={lang} onNavigate={() => setDrawerOpen(false)} />
+          <SidebarNavSections sections={visibleSections} quickActions={visibleQuickActions} cls={cls} lang={lang} onNavigate={() => setDrawerOpen(false)} />
         </Suspense>
 
         {/* Pinned to the very bottom via mt-auto, set apart from the nav
@@ -377,13 +386,15 @@ export function SidebarShell({ brand, sections, quickActions, theme, children }:
         </div>
       </nav>
 
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 flex-1">
+        <VisibleNavContext.Provider value={visibleSections}>{children}</VisibleNavContext.Provider>
+      </div>
 
       {/* system_admin uses theme.mode 'tokens' exclusively — every other
        *  role uses 'accent', which doubles as "not system_admin" here
        *  without a separate role check. */}
       {theme.mode === 'accent' && userData && !userData.hasSeenOnboardingTour && (
-        <OnboardingTour sections={tourSections} quickActions={tourQuickActions} />
+        <OnboardingTour sections={visibleSections} quickActions={visibleQuickActions} />
       )}
     </div>
   );
