@@ -23,6 +23,10 @@ import { getPrivateContact, writePrivateContact } from './privateContact.js';
 const CODE_TTL_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
+// Twilio errors that mean the number itself can't get an SMS: invalid (21211),
+// not a mobile (21614), blocked our messages (21610). Anything else is our
+// SMS service failing (e.g. 21608, a trial account), not the user's number.
+const BAD_NUMBER_CODES = new Set([21211, 21614, 21610]);
 
 export class PhoneVerifyError extends Error {
   constructor(public he: string, public en: string, public status = 400) { super(en); }
@@ -76,11 +80,19 @@ export async function requestPhoneCode(uid: string, rawPhone: unknown): Promise<
   try {
     await sendSms(e164, text);
   } catch (err: any) {
-    console.error(`requestPhoneCode: SMS to ${uid} failed:`, err?.message ?? err);
+    // The Error itself, not just its text: System Health records the cause
+    // only from a logged Error (serverIncidents.ts).
+    console.error(`requestPhoneCode: SMS to ${uid} failed:`, err);
     await ref.delete().catch(() => {});
+    if (BAD_NUMBER_CODES.has(Number(err?.code))) {
+      throw new PhoneVerifyError(
+        'אי אפשר לשלוח SMS למספר הזה, ולכן הוא לא נשמר. יש לבדוק את המספר ולנסות שוב.',
+        "This number can't receive our SMS, so it was not saved. Check the number and try again.",
+      );
+    }
     throw new PhoneVerifyError(
-      'לא הצלחנו לשלוח SMS למספר הזה, ולכן הוא לא נשמר. יש לבדוק את המספר ולנסות שוב מאוחר יותר.',
-      "We couldn't send an SMS to this number, so it was not saved. Check the number and try again later.",
+      'שירות ה-SMS של המערכת אינו זמין כרגע, ולכן המספר לא נשמר. הבעיה אינה במספר שלך — יש לנסות שוב מאוחר יותר.',
+      "The system's SMS service is unavailable right now, so the number was not saved. The problem is not your number — try again later.",
       502,
     );
   }

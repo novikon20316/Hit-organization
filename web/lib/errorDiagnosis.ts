@@ -24,6 +24,8 @@ export interface DiagnosisInput {
   platform: 'web' | 'mobile';
   message: string;
   route: string | null;
+  /** What our own server recorded for this endpoint, newest first. */
+  code?: { incidents: { samples: { status: number | null; message: string | null }[] } | null } | null;
 }
 
 const has = (msg: string, ...needles: (string | RegExp)[]) =>
@@ -71,6 +73,35 @@ export function diagnose(r: DiagnosisInput): Diagnosis {
         fixes: [
           { he: 'השווה את זמני ההופעה למועד הפריסה (עמודת "גרסת שרת") ולמצב התחזוקה.', en: 'Compare occurrence times with the deploy time ("server revision" column) and maintenance mode.' },
           { he: 'אם לא קשור לתחזוקה/פריסה — העלה max-instances או זיכרון לשירות api.', en: 'If unrelated to maintenance/deploys — raise max-instances or memory for the api service.' },
+        ],
+      };
+    }
+    // A recorded sample with this status means our own code chose to answer it
+    // (an external service failed) — the instance did not crash.
+    const own = r.code?.incidents?.samples.find((s) => s.status === status);
+    if (own && has(own.message ?? '', 'Trial accounts cannot send')) {
+      return {
+        title: { he: 'ה-SMS לא נשלח — חשבון Twilio במצב ניסיון', en: 'SMS not sent — the Twilio account is on trial' },
+        meaning: { he: 'השרת תקין. חשבון ניסיון של Twilio שולח SMS רק למספרים שאומתו ידנית ב-Twilio, ולכן שאר המשתמשים לא מקבלים SMS.', en: 'The server is fine. A Twilio trial account sends SMS only to numbers verified by hand in Twilio, so other users get no SMS.' },
+        causes: [
+          { he: 'חשבון Twilio לא שודרג לחשבון בתשלום.', en: 'The Twilio account was not upgraded to a paid one.' },
+        ],
+        fixes: [
+          { he: 'שדרג את החשבון ב-Twilio Console (Billing → Upgrade). אין צורך בשינוי קוד.', en: 'Upgrade the account in the Twilio Console (Billing → Upgrade). No code change is needed.' },
+          { he: 'זמנית, למספר בודד: הוסף אותו ב-Twilio תחת Verified Caller IDs.', en: 'For a single number meanwhile: add it in Twilio under Verified Caller IDs.' },
+        ],
+      };
+    }
+    if (status === 502 && own) {
+      return {
+        title: { he: 'השרת השיב 502 — שירות חיצוני נכשל', en: 'Server answered 502 — an external service failed' },
+        meaning: { he: 'השרת לא קרס: הקוד שלנו פנה לשירות חיצוני (SMS, מייל, Cloudinary, Zoom, Google Calendar), הפנייה נכשלה, והוא החזיר 502 בכוונה.', en: 'The server did not crash: our code called an external service (SMS, email, Cloudinary, Zoom, Google Calendar), the call failed, and it answered 502 on purpose.' },
+        causes: [
+          { he: 'מפתח/הרשאה של השירות החיצוני חסרים, פגו או שגויים.', en: "The external service's key/permission is missing, expired or wrong." },
+          { he: 'מגבלת חשבון או מכסה בשירות החיצוני, או תקלה זמנית אצלו.', en: 'An account limit or quota at the external service, or a temporary outage there.' },
+        ],
+        fixes: [
+          { he: 'קרא את ההודעה שהשרת תיעד ב"מיקום בקוד" או בלוגים — היא מציינת מה השירות החיצוני דחה.', en: 'Read the message the server recorded under "Code location" or in the logs — it says what the external service refused.' },
         ],
       };
     }
