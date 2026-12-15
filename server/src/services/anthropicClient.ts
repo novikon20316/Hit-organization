@@ -12,8 +12,29 @@ const MODEL = 'claude-sonnet-5';
 
 let client: Anthropic | null = null;
 
+// A secret saved from a file or a shell often ends with a newline (or starts
+// with a BOM). Neither is legal in an HTTP header, so every call would fail
+// with a bare "Connection error." before leaving the server. A real key never
+// contains whitespace, so strip all of it (\s includes the BOM).
+function getApiKey(): string {
+  return (process.env.ANTHROPIC_API_KEY ?? '').replace(/\s/g, '');
+}
+
+/**
+ * One log line for a failed call, including the underlying network cause that
+ * "Connection error." hides. Never log the error object itself: its `cause`
+ * can quote the API key.
+ */
+function describeError(error: unknown): string {
+  const status = error instanceof Anthropic.APIError && error.status ? ` ${error.status}` : '';
+  const message = error instanceof Error ? error.message : String(error);
+  const inner = (error as { cause?: unknown } | null)?.cause;
+  const cause = inner instanceof Error ? ` (cause: ${inner.message})` : '';
+  return `${status}: ${message}${cause}`.replace(/sk-ant-[\w-]+/g, '*****');
+}
+
 function getClient(): Anthropic | null {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = getApiKey();
   if (!apiKey) return null;
   if (!client) client = new Anthropic({ apiKey });
   return client;
@@ -41,7 +62,7 @@ export async function askClaude(params: {
     const block = response.content[0];
     return block?.type === 'text' ? block.text : null;
   } catch (error) {
-    console.error('askClaude error:', error);
+    console.error(`askClaude error${describeError(error)}`);
     return null;
   }
 }
@@ -101,11 +122,7 @@ export async function askAssistantModel(params: {
       .trim();
     return text ? { kind: 'answer', text } : null;
   } catch (error) {
-    if (error instanceof Anthropic.APIError) {
-      console.error(`askAssistantModel API error ${error.status}:`, error.message);
-    } else {
-      console.error('askAssistantModel error:', error);
-    }
+    console.error(`askAssistantModel error${describeError(error)}`);
     return null;
   }
 }
@@ -163,11 +180,7 @@ export async function askStructuredModel(params: {
     if (!text) return null;
     return { kind: 'json', data: JSON.parse(text) };
   } catch (error) {
-    if (error instanceof Anthropic.APIError) {
-      console.error(`askStructuredModel API error ${error.status}:`, error.message);
-    } else {
-      console.error('askStructuredModel error:', error);
-    }
+    console.error(`askStructuredModel error${describeError(error)}`);
     return null;
   }
 }
