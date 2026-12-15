@@ -63,7 +63,7 @@ export function OnboardingTourOverlay() {
       setRect(null);
       return;
     }
-    const targetRef = getTarget(step.key);
+    const targetRef = getTarget(step.targetKey ?? step.key);
     const view = targetRef?.current;
     if (!view) {
       setRect(null);

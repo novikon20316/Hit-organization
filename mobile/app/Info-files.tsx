@@ -13,6 +13,7 @@ import { ScreenTopBar } from '../components/ScreenTopBar';
 import { FACULTY_COLORS } from '../components/shared';
 import { PERMISSION_FACULTY_IDS, majorsForFaculty, degreeLevelsForFaculty } from '../constants/permissions';
 import { HIT_FACULTIES } from '../constants/faculties';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 interface InfoFile {
   id: string;
@@ -107,7 +108,7 @@ function scopeSummary(f: InfoFile, lang: Lang): string {
 }
 
 export default function InfoFilesAdmin() {
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [files, setFiles]             = useState<InfoFile[]>([]);

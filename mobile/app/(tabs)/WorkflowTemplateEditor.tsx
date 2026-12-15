@@ -22,6 +22,7 @@
 // list screen refetches on focus (see its useFocusEffect) so the new pending
 // proposal shows up there.
 
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable,
@@ -529,6 +530,7 @@ function GradingRubricEditor({
 // ─── Component ────────────────────────────────────────────────────────────
 
 export default function WorkflowTemplateEditor() {
+  const { activeRole } = useActiveRole();
   const router = useRouter();
   const params = useLocalSearchParams<{ payload: string }>();
 
@@ -975,7 +977,7 @@ export default function WorkflowTemplateEditor() {
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F8F7FF' }}>
       <TopBar
         name={payload.userName ?? ''}
-        role={(payload.userRole as any) ?? 'faculty_admin'}
+        role={activeRole ?? (payload.userRole as any) ?? 'faculty_admin'}
         lang={lang}
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}

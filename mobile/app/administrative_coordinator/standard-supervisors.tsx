@@ -14,13 +14,14 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { apiClient } from '@/src/api/apiClient';
 import { useUsersLiveRefresh } from '@/hooks/useUsersLiveRefresh';
 import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
 import { majorsForFaculty } from '@/constants/permissions';
 import { ap } from '@/constants/theme';
+import { ScreenTopBar } from '@/components/ScreenTopBar';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 type Category = 'bachelor_project' | 'masters_project' | 'masters_thesis';
 type Flags = Record<Category, boolean>;
@@ -59,9 +60,7 @@ function majorLabels(facultyId: string, majors: string[], lang: Lang): string {
 }
 
 export default function StandardSupervisorsScreen() {
-  const router = useRouter();
-  const { lang: langParam } = useLocalSearchParams<{ lang?: string }>();
-  const lang: Lang = langParam === 'en' ? 'en' : 'he';
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
   const textAlign = isRtl ? 'right' : 'left';
 
@@ -188,17 +187,8 @@ export default function StandardSupervisorsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: ap.surface }}>
+      <ScreenTopBar lang={lang} onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/administrative_coordinator/administrative_coordinator_dashboard' as any))}
-          style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', marginBottom: 12 }}
-          accessibilityRole="button"
-        >
-          <Text style={{ fontSize: 14, fontWeight: '600', color: ap.primary }}>
-            {isRtl ? '→' : '←'} {lang === 'he' ? 'חזרה' : 'Back'}
-          </Text>
-        </Pressable>
-
         <Text style={{ fontSize: 20, fontWeight: '700', color: ap.onSurface, textAlign }}>
           🎖️ {lang === 'he' ? 'מנחה סטנדרטי' : 'Standard Supervisor'}
         </Text>

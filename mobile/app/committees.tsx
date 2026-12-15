@@ -3,7 +3,8 @@
 // CommitteeReviewModal / ChairDecisionModal). Top-level screen like
 // relay-tasks.tsx — a committee member can hold any staff role, so it isn't
 // nested under one role's folder. Reached from TopBar's "Committees" menu
-// entry (coordinator-and-above, or a substituted supervisor — see TopBar)
+// entry (coordinator-and-above, or a substituted supervisor — see
+// components/roleMenu.ts)
 // and from committee notification taps (notifications.tsx's
 // TARGET_SCREEN_ROUTE). A system_admin also gets the "All Committees"
 // section with New Committee / Edit (EditCommitteeModal below, mirroring
@@ -27,6 +28,7 @@ import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
 import { TopBar } from '@/components/shared';
 import { majorsForFaculty, degreeLevelsForMajor, DEGREE_LEVELS, type DegreeLevel } from '@/constants/permissions';
 import { VALID_FACULTY_IDS } from '@/firebase/roles';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 const C = {
   bg: '#F7F8FA', card: '#fff', line: '#E5E7EB', ink: '#1A1F36', muted: '#6B7280', faint: '#8899BB',
@@ -44,13 +46,13 @@ const RECIPIENT_ROLE_LABEL: Record<DecisionRecipientCandidate['role'], { he: str
 const errMsg = (e: any, fallback: string) => e?.response?.data?.message || fallback;
 
 export default function CommitteesScreen() {
-  const { language, roles, activeRole } = useActiveRole();
+  const { roles, activeRole } = useActiveRole();
   const [userName, setUserName] = useState('');
   useEffect(() => {
     apiClient.get('/api/users/profile').then((res) => setUserName(res.data?.displayName || '')).catch(() => {});
   }, []);
   const isSystemAdmin = roles.includes('system_admin');
-  const [lang, setLang] = useState<Lang>(language === 'en' ? 'en' : 'he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
   const L = (he: string, en: string) => (lang === 'he' ? he : en);
   const align = { textAlign: isRtl ? 'right' : 'left' } as const;

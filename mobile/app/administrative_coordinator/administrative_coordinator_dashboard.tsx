@@ -13,7 +13,7 @@ import {
   TextInput, Modal, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Clipboard from 'expo-clipboard';
 import { auth } from '../../src/firebase/firebase';
@@ -30,11 +30,9 @@ import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import type { AppUser } from '@/types';
 import type { DatePickParticipant } from '@/utils/defenseDatePicks';
 import ChatbotFab from '@/components/ChatbotFab';
-import { TourTarget } from '@/components/onboarding/TourTarget';
+import { useDashboardModal, useDashboardTab } from '@/hooks/useDashboardParams';
 import { ap } from '@/constants/theme';
 import { saveStudentMessageRecipients } from '@/utils/studentMessageDraft';
-import { TabBadge } from '@/components/TabBadge';
-import { useNotifications } from '@/src/context/NotificationsContext';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
@@ -50,6 +48,7 @@ import {
   STUDENTS_REPORT_TAB_FIELD_GUIDE, STUDENTS_REPORT_TAB_GUIDE_KEY,
   OVERRIDES_TAB_FIELD_GUIDE, OVERRIDES_TAB_GUIDE_KEY,
 } from '@/constants/administrativeCoordinatorFieldGuide';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 function sendExaminerGuideEntry(key: string) {
   return SEND_EXAMINER_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -526,7 +525,7 @@ const contactStyles = {
 
 export default function ProjectCoordinatorDashboard() {
   const router              = useRouter();
-  const [lang, setLang]     = useState<Lang>('he');
+  const [lang, setLang]     = useScreenLang();
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [data, setData]             = useState<DashboardData | null>(null);
@@ -551,34 +550,7 @@ export default function ProjectCoordinatorDashboard() {
   // dashboard already supports.
   type AdminCoordinatorTab = 'groups' | 'students' | 'overrides' | 'committeeConflicts' | 'seminars';
   const ADMIN_COORDINATOR_TABS: AdminCoordinatorTab[] = ['groups', 'students', 'overrides', 'committeeConflicts', 'seminars'];
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const [activeTab, setActiveTab] = useState<AdminCoordinatorTab>(
-    ADMIN_COORDINATOR_TABS.includes(tabParam as AdminCoordinatorTab) ? (tabParam as AdminCoordinatorTab) : 'groups'
-  );
-  // "New since last opened" badge for Final Grade Approvals — driven by
-  // unread notifications bucketed by targetScreen, same mechanism as web's
-  // SidebarShell.tsx and mobile's coordinator/home.tsx.
-  const { unreadByTargetScreen, markTabSeen } = useNotifications();
-  const overridesBadgeCount = unreadByTargetScreen['admin_coordinator_overrides'] ?? 0;
-  const conflictsBadgeCount = unreadByTargetScreen['admin_coordinator_committee_conflicts'] ?? 0;
-  const seminarsBadgeCount = unreadByTargetScreen['admin_coordinator_seminars'] ?? 0;
-  useEffect(() => {
-    if (activeTab === 'overrides' && overridesBadgeCount > 0) {
-      markTabSeen(['admin_coordinator_overrides']);
-    }
-    if (activeTab === 'committeeConflicts' && conflictsBadgeCount > 0) {
-      markTabSeen(['admin_coordinator_committee_conflicts']);
-    }
-    if (activeTab === 'seminars' && seminarsBadgeCount > 0) {
-      markTabSeen(['admin_coordinator_seminars']);
-    }
-  }, [activeTab, overridesBadgeCount, conflictsBadgeCount, seminarsBadgeCount, markTabSeen]);
-  // "Replace Committee Member" only makes sense for a coordinator narrowed
-  // to a specific major — see web's page.tsx canSeeCommitteeConflicts for
-  // the same reasoning.
-  const canSeeCommitteeConflicts = (data?.scopes ?? []).some((s) => s.major);
-  // Only Computer Science has seminar milestones so far — see web's navSections.ts.
-  const canSeeSeminars = (data?.scopes ?? []).some((s) => (s.facultyId === 'sciences' || s.facultyId === 'all') && (!s.major || s.major === 'computer_science'));
+  const [activeTab] = useDashboardTab(ADMIN_COORDINATOR_TABS, 'groups');
   const [studentsReport, setStudentsReport] = useState<StudentReportRow[]>([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
   const [studentsLoaded, setStudentsLoaded] = useState(false);
@@ -1026,6 +998,11 @@ export default function ProjectCoordinatorDashboard() {
     })
     .sort((a, b) => createdAtMs(b) - createdAtMs(a));
 
+  useDashboardModal({
+    newProject: () => setShowNewProject(true),
+    bulkDueDates: () => setShowBulkDueDate(true),
+  }, !loading);
+
   if (loading) {
     return (
       <View style={s.centered}>
@@ -1045,58 +1022,6 @@ export default function ProjectCoordinatorDashboard() {
         lang={lang}
         isRtl={lang === 'he'}
         onToggleLang={() => setLang(l => l === 'he' ? 'en' : 'he')}
-        extraMenuItems={[
-          {
-            key: 'stuck-milestones', icon: '⏳',
-            label: lang === 'he' ? 'אבני דרך תקועות' : 'Stuck Milestones',
-            onPress: () => router.push({ pathname: '/stuck-milestones', params: { lang } } as any),
-          },
-          {
-            key: 'relay-tasks', icon: '📨',
-            label: lang === 'he' ? 'החלטות להעברה' : 'Decisions to Relay',
-            onPress: () => router.push('/relay-tasks' as any),
-          },
-          {
-            key: 'new-project', icon: '📁',
-            label: lang === 'he' ? 'פרסום פרויקט חדש' : 'Post New Project',
-            onPress: () => setShowNewProject(true),
-          },
-          {
-            key: 'bulk-due-dates', icon: '📅',
-            label: lang === 'he' ? 'עדכון תאריכי יעד מרוכז' : 'Bulk Update Due Dates',
-            onPress: () => setShowBulkDueDate(true),
-          },
-          {
-            key: 'academic-year', icon: '🎓',
-            label: lang === 'he' ? 'שנת לימודים' : 'Academic Year',
-            onPress: () => router.push('/AcademicYearManager' as any),
-          },
-          {
-            key: 'workflow-templates', icon: '🧬',
-            label: lang === 'he' ? 'תבניות תהליך' : 'Process Templates',
-            onPress: () => router.push('/WorkflowTemplateManager' as any),
-          },
-          {
-            key: 'reports', icon: '📊',
-            label: lang === 'he' ? 'דוחות' : 'Reports',
-            onPress: () => router.push('/Reports' as any),
-          },
-          {
-            key: 'credit-points', icon: '💰',
-            label: lang === 'he' ? 'נקודות זכות למנחים' : 'Supervisor Credit Points',
-            onPress: () => router.push({ pathname: '/administrative_coordinator/credit-points', params: { lang } } as any),
-          },
-          {
-            key: 'standard-supervisors', icon: '🎖️',
-            label: lang === 'he' ? 'מנחה סטנדרטי' : 'Standard Supervisor',
-            onPress: () => router.push({ pathname: '/administrative_coordinator/standard-supervisors', params: { lang } } as any),
-          },
-          {
-            key: 'project-records', icon: '📜',
-            label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records',
-            onPress: () => router.push({ pathname: '/administrative_coordinator/records', params: { lang } } as any),
-          },
-        ]}
       />
 
       {/* Stats strip */}
@@ -1114,36 +1039,6 @@ export default function ProjectCoordinatorDashboard() {
         ))}
       </View>
 
-      {/* Tab switcher: Project Groups / Students Report / Grade Overrides /
-          Replace Committee Member (only for a coordinator narrowed to a
-          specific major — see canSeeCommitteeConflicts above) */}
-      <View style={s.filterRow}>
-        {(['groups', 'students', 'overrides', ...(canSeeSeminars ? ['seminars' as const] : []), ...(canSeeCommitteeConflicts ? ['committeeConflicts' as const] : [])] as const).map((key) => (
-          <TourTarget key={key} tourKey={key}>
-            <Pressable
-              style={[s.filterChip, { flexDirection: 'row', alignItems: 'center' }, activeTab === key && { backgroundColor: fc.primary }]}
-              onPress={() => setActiveTab(key)}
-              accessibilityRole="button"
-            >
-              <Text style={[s.filterChipText, activeTab === key && { color: '#fff' }]}>
-                {key === 'groups'
-                  ? (lang === 'he' ? 'קבוצות פרויקט' : 'Project Groups')
-                  : key === 'students'
-                    ? (lang === 'he' ? 'דוח סטודנטים' : 'Students Report')
-                    : key === 'overrides'
-                      ? (lang === 'he' ? 'אישור ציונים סופיים' : 'Final Grade Approvals')
-                      : key === 'seminars'
-                        ? (lang === 'he' ? 'סמינרים' : 'Seminars')
-                        : (lang === 'he' ? 'החלפת חבר ועדה' : 'Replace Committee Member')}
-              </Text>
-              {key === 'overrides' && <TabBadge count={overridesBadgeCount} />}
-              {key === 'committeeConflicts' && <TabBadge count={conflictsBadgeCount} />}
-              {key === 'seminars' && <TabBadge count={seminarsBadgeCount} />}
-            </Pressable>
-          </TourTarget>
-        ))}
-      </View>
-
       <ScrollView
         contentContainerStyle={s.scroll}
         refreshControl={
@@ -1153,9 +1048,6 @@ export default function ProjectCoordinatorDashboard() {
           />
         }
       >
-        {/* Bulk Update Due Dates / Academic Year moved into the TopBar's ☰
-            menu (extraMenuItems above) — same actions, no functionality
-            dropped, just decluttered off this row. */}
         <PendingSignoffsWidget lang={lang} />
 
         {activeTab === 'overrides' ? (

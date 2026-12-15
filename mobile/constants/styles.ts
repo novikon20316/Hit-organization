@@ -4119,6 +4119,29 @@ export const TopBarStyles = StyleSheet.create({
 });
 
 // ─── HeaderMenu — the dropdown a TopBar's hamburger button opens ──────────────
+// components/GroupTabs.tsx
+export const GroupTabsStyles = StyleSheet.create({
+  // flexGrow 0: a horizontal ScrollView otherwise stretches to fill the screen.
+  bar:        { flexGrow: 0, flexShrink: 0, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E8EDF5' },
+  content:    { flexGrow: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
+  rowReverse: { flexDirection: 'row-reverse' },
+  tab: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
+    paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: 'transparent',
+  },
+  tabText:    { fontSize: 13, fontWeight: '500', color: '#4B5563' },
+  badge: {
+    backgroundColor: '#EF4444', borderRadius: 9, minWidth: 18, height: 18,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+  },
+  badgeText:  { color: '#fff', fontSize: 10, fontWeight: '700' },
+  action: {
+    flexDirection: 'row', alignItems: 'center', minHeight: 32, marginHorizontal: 6,
+    paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: '#D0DEFF', backgroundColor: '#F0F4FF',
+  },
+  actionText: { fontSize: 12, fontWeight: '600', color: '#1F2937' },
+});
+
 export const HeaderMenuStyles = StyleSheet.create({
   trigger: {
     width: 40, height: 40, borderRadius: 10,

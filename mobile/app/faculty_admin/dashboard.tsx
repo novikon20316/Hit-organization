@@ -17,8 +17,7 @@ import {
 import { apiClient } from '@/src/api/apiClient';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { auth } from '../../src/firebase/firebase';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import type { Lang } from '../../components/i18n';
+import { useRouter } from 'expo-router';
 
 import {
   TopBar,
@@ -48,16 +47,15 @@ import {
   STUDENTS_TAB_FIELD_GUIDE, STUDENTS_TAB_GUIDE_KEY,
 } from '@/constants/facultyAdminFieldGuide';
 import ChatbotFab from '@/components/ChatbotFab';
-import { TourTarget } from '@/components/onboarding/TourTarget';
-import { TabBadge } from '@/components/TabBadge';
-import { useNotifications } from '@/src/context/NotificationsContext';
+import { useDashboardModal, useDashboardTab } from '@/hooks/useDashboardParams';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 const { width } = Dimensions.get('window');
 
 export default function PanelScreen() {
   const router = useRouter();
 
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [loading, setLoading] = useState(true);
@@ -72,30 +70,7 @@ export default function PanelScreen() {
   // web dashboard already supports.
   type FacultyAdminTab = 'overview' | 'users' | 'projects' | 'milestones' | 'deadlines' | 'staff' | 'signoffs' | 'students';
   const FACULTY_ADMIN_TABS: FacultyAdminTab[] = ['overview', 'users', 'projects', 'milestones', 'deadlines', 'staff', 'signoffs', 'students'];
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const [activeTab, setActiveTab] = useState<FacultyAdminTab>(
-    FACULTY_ADMIN_TABS.includes(tabParam as FacultyAdminTab) ? (tabParam as FacultyAdminTab) : 'overview'
-  );
-  // "New since last opened" badges for the tabs with no live queue-count of
-  // their own — driven by unread notifications bucketed by targetScreen,
-  // same mechanism as web's SidebarShell.tsx and mobile's coordinator/home.tsx.
-  const { unreadByTargetScreen, markTabSeen } = useNotifications();
-  const TAB_BADGE_TARGET_SCREENS: Partial<Record<FacultyAdminTab, string>> = {
-    projects: 'faculty_admin_projects',
-    deadlines: 'faculty_admin_deadlines',
-    signoffs: 'faculty_admin_signoffs',
-  };
-  const newItemBadgeFor = (tab: FacultyAdminTab) => {
-    const targetScreen = TAB_BADGE_TARGET_SCREENS[tab];
-    return targetScreen ? (unreadByTargetScreen[targetScreen] ?? 0) : 0;
-  };
-  useEffect(() => {
-    const targetScreen = TAB_BADGE_TARGET_SCREENS[activeTab];
-    if (targetScreen && (unreadByTargetScreen[targetScreen] ?? 0) > 0) {
-      markTabSeen([targetScreen]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TAB_BADGE_TARGET_SCREENS is a stable literal, re-declared each render but never changing shape
-  }, [activeTab, unreadByTargetScreen, markTabSeen]);
+  const [activeTab] = useDashboardTab(FACULTY_ADMIN_TABS, 'overview');
 
   const [deadlines, setDeadlines] = useState<any[]>([]);
   const [loadingDeadlines, setLoadingDeadlines] = useState(false);
@@ -378,6 +353,13 @@ export default function PanelScreen() {
   // ───────────────────────────────
   // UI
   // ───────────────────────────────
+  useDashboardModal({
+    newProject: () => {
+      if (newProjectFacultyIds.length === 0 && adminFacultyId) setNewProjectFacultyIds([adminFacultyId]);
+      setShowNewProject(true);
+    },
+  }, !loading);
+
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center' }}>
@@ -397,47 +379,6 @@ export default function PanelScreen() {
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
         isHome
       />
-      {/* Manage Milestone Templates / Reports / Bulk Permissions by Role
-          moved into the TopBar's ☰ menu (extraMenuItems above) — same
-          routes, no functionality dropped, just decluttered off the header. */}
-
-      <TourTarget tourKey="overview">
-        <Pressable style={localStyles.tabBar} onPress={() => setActiveTab('overview')} accessibilityRole="button">
-          <Text style={localStyles.tabLabel}>Overview</Text>
-        </Pressable>
-      </TourTarget>
-      <TourTarget tourKey="deadlines">
-        <Pressable style={[localStyles.tabBar, { flexDirection: 'row', alignItems: 'center' }]} onPress={() => setActiveTab('deadlines')} accessibilityRole="button">
-          <Text style={localStyles.tabLabel}>{lang === 'he' ? 'מועדי הגשה' : 'DeadLines'}</Text>
-          <TabBadge count={newItemBadgeFor('deadlines')} />
-        </Pressable>
-      </TourTarget>
-      <TourTarget tourKey="staff">
-        <Pressable style={localStyles.tabBar} onPress={() => setActiveTab('staff')} accessibilityRole="button">
-          <Text style={localStyles.tabLabel}>{lang === 'he' ? 'סגל' : 'Staff'}</Text>
-        </Pressable>
-      </TourTarget>
-      <TourTarget tourKey="signoffs">
-        <Pressable style={[localStyles.tabBar, { flexDirection: 'row', alignItems: 'center' }]} onPress={() => setActiveTab('signoffs')} accessibilityRole="button">
-          <Text style={localStyles.tabLabel}>{lang === 'he' ? 'ממתין לאישור ציונים ובוחנים' : 'Awaiting Grade/Examiner Approval'}</Text>
-          <TabBadge count={newItemBadgeFor('signoffs')} />
-        </Pressable>
-      </TourTarget>
-      <TourTarget tourKey="students">
-        <Pressable style={localStyles.tabBar} onPress={() => setActiveTab('students')} accessibilityRole="button">
-          <Text style={localStyles.tabLabel}>🎓 {lang === 'he' ? 'רשימת סטודנטים' : 'Students List'}</Text>
-        </Pressable>
-      </TourTarget>
-      <Pressable
-        style={localStyles.tabBar}
-        onPress={() => {
-          if (newProjectFacultyIds.length === 0 && adminFacultyId) setNewProjectFacultyIds([adminFacultyId]);
-          setShowNewProject(true);
-        }}
-        accessibilityRole="button"
-      >
-        <Text style={localStyles.tabLabel}>📁 {lang === 'he' ? 'פרויקט חדש' : 'New Project'}</Text>
-      </Pressable>
 
       <ScrollView>
         {activeTab === 'staff' ? (

@@ -10,12 +10,12 @@ import {
   TextInput, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { auth } from '../../src/firebase/firebase';
 import { apiClient } from '@/src/api/apiClient';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { TopBar, getFacultyColor } from '../../components/shared';
-import { t, tx, type Lang } from '../../components/i18n';
+import { t, tx } from '../../components/i18n';
 import { ProgramHeadDashboardStyles } from '../../constants/styles';
 import { ap } from '../../constants/theme';
 import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
@@ -31,7 +31,8 @@ import {
   SUPERVISORS_TAB_FIELD_GUIDE, SUPERVISORS_TAB_GUIDE_KEY,
   STAFF_TAB_FIELD_GUIDE, STAFF_TAB_GUIDE_KEY,
 } from '@/constants/programHeadFieldGuide';
-import { TourTarget } from '@/components/onboarding/TourTarget';
+import { useDashboardTab } from '@/hooks/useDashboardParams';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -82,7 +83,7 @@ interface DashboardData {
 
 export default function ProgramHeadDashboard() {
   const router              = useRouter();
-  const [lang, setLang]     = useState<Lang>('he');
+  const [lang, setLang]     = useScreenLang();
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [data, setData]             = useState<DashboardData | null>(null);
@@ -93,10 +94,7 @@ export default function ProgramHeadDashboard() {
   // portal; a program_head who also supervises switches roles to reach it.
   type ProgramHeadTab = 'students' | 'approvals' | 'supervisors' | 'staff';
   const PROGRAM_HEAD_TABS: ProgramHeadTab[] = ['students', 'approvals', 'supervisors', 'staff'];
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const [activeTab, setActiveTab]   = useState<ProgramHeadTab>(
-    PROGRAM_HEAD_TABS.includes(tabParam as ProgramHeadTab) ? (tabParam as ProgramHeadTab) : 'students'
-  );
+  const [activeTab] = useDashboardTab(PROGRAM_HEAD_TABS, 'students');
   // Own-faculty staff this role can now manage directly (see
   // server/src/config/permissionScopes.ts's DELEGATE_ADMIN_ROLES) — a
   // separate endpoint from the read-only dashboard data above, since
@@ -246,13 +244,6 @@ export default function ProgramHeadDashboard() {
 
   const fc = getFacultyColor(data?.facultyId ?? 'default');
 
-  const tabs = [
-    { key: 'students'   as const, he: 'סטודנטים',      en: 'Students',    badge: data?.stats.totalStudents ?? 0 },
-    { key: 'approvals'  as const, he: 'ממתין לאישור',   en: 'Approvals',   badge: data?.pendingApprovals.length ?? 0 },
-    { key: 'supervisors'as const, he: 'מנחים',          en: 'Supervisors', badge: 0 },
-    { key: 'staff'       as const, he: 'סגל',            en: 'Staff',       badge: 0 },
-  ];
-
   return (
     <SafeAreaView style={s.root}>
       <TopBar
@@ -262,6 +253,7 @@ export default function ProgramHeadDashboard() {
         isRtl={lang === 'he'}
         onToggleLang={() => setLang(l => l === 'he' ? 'en' : 'he')}
         isHome
+        tabBadges={{ approvals: data?.pendingApprovals.length ?? 0 }}
       />
 
       {/* Stats strip */}
@@ -278,31 +270,6 @@ export default function ProgramHeadDashboard() {
           </View>
         ))}
       </View>
-
-      {/* Tab bar */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabBar}>
-        {tabs.map(tab => (
-          <TourTarget key={tab.key} tourKey={tab.key}>
-            <Pressable
-              style={[s.tab, activeTab === tab.key && { borderBottomColor: fc.primary, borderBottomWidth: 2 }]}
-              onPress={() => setActiveTab(tab.key)}
-              accessibilityRole="button"
-            >
-              <Text
-                style={[s.tabText, activeTab === tab.key && { color: fc.primary, fontWeight: '700' }]}
-                numberOfLines={1}
-              >
-                {lang === 'he' ? tab.he : tab.en}
-              </Text>
-              {tab.badge > 0 && (
-                <View style={[s.badge, { backgroundColor: tab.key === 'approvals' ? '#EF4444' : fc.primary }]}>
-                  <Text style={s.badgeText}>{tab.badge}</Text>
-                </View>
-              )}
-            </Pressable>
-          </TourTarget>
-        ))}
-      </ScrollView>
 
       <ScrollView
         contentContainerStyle={s.scroll}

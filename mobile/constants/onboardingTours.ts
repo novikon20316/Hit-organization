@@ -1,17 +1,28 @@
 // constants/onboardingTours.ts
 // Step content for the one-time, first-login onboarding tour
 // (contexts/OnboardingTourContext.tsx / components/onboarding/
-// OnboardingTourOverlay.tsx), per role. Each step's `key` must match the
-// `tourKey` a <TourTarget> wraps on that role's dashboard screen — see the
-// individual dashboard files for where each key's button actually lives.
+// OnboardingTourOverlay.tsx), per role. A step spotlights the <TourTarget>
+// registered under its `targetKey` (its own `key` if not given). Roles with
+// grouped menus (components/roleMenu.ts) get one step per menu entry, all
+// pointing at the ☰ button that opens it.
 // system_admin is intentionally absent (never shown the tour).
 import type { AppRole } from '../components/i18n';
 
 export interface OnboardingTourStep {
   key: string;
+  targetKey?: string;
   title: { he: string; en: string };
   body: { he: string; en: string };
 }
+
+const MENU_STEP: OnboardingTourStep = {
+  key: 'menu',
+  title: { he: 'תפריט', en: 'Menu' },
+  body: {
+    he: 'כל המסכים שלך נמצאים כאן. פריט שכולל כמה מסכים מציג אותם כלשוניות בראש המסך.',
+    en: 'All your screens are here. An item that covers several screens shows them as tabs at the top.',
+  },
+};
 
 export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = {
   // No in-page tab switcher exists on student/home.tsx today — these two
@@ -37,11 +48,21 @@ export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = 
     },
   ],
 
-  // mobile/app/supervisor/dashboard.tsx — tabs: applications, grading,
-  // recommend, signoffs, projects
+  // app/supervisor/dashboard.tsx
   supervisor: [
+    MENU_STEP,
+    {
+      key: 'group_projects',
+      targetKey: 'menu',
+      title: { he: 'הפרויקטים שלי', en: 'My Projects' },
+      body: {
+        he: 'הפרויקטים שאתה מנחה, אבני דרך שממתינות לציון שלך, המלצה על בוחנים ורישומים של כל פרויקט שהנחית.',
+        en: "The projects you supervise, milestones waiting for your grade, examiner recommendations, and records of every project you've supervised.",
+      },
+    },
     {
       key: 'applications',
+      targetKey: 'menu',
       title: { he: 'מועמדויות', en: 'Applications' },
       body: {
         he: 'מועמדויות של סטודנטים לפרויקטים הפתוחים שלך — סקור ואשר או דחה אותן.',
@@ -49,35 +70,12 @@ export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = 
       },
     },
     {
-      key: 'grading',
-      title: { he: 'מתן ציונים', en: 'Grading' },
+      key: 'group_approvals',
+      targetKey: 'menu',
+      title: { he: 'אישורים', en: 'Approvals' },
       body: {
-        he: 'אבני דרך הממתינות למתן ציון על ידך.',
-        en: 'Milestones waiting for you to grade.',
-      },
-    },
-    {
-      key: 'recommend',
-      title: { he: 'המלצת בוחנים', en: 'Recommend Examiners' },
-      body: {
-        he: 'המלץ על בוחנים להגנות הקרובות של הסטודנטים שלך.',
-        en: "Recommend examiners for your students' upcoming defenses.",
-      },
-    },
-    {
-      key: 'signoffs',
-      title: { he: 'ממתין לאישור ציונים ובוחנים', en: 'Awaiting Grade/Examiner Approval' },
-      body: {
-        he: 'ציונים ומינויי בוחנים שהגשת, שעדיין ממתינים לאישור הרכז או בית הספר ללימודי מוסמך.',
-        en: "Grades and examiner assignments you've submitted that are still waiting on coordinator or grad-school approval.",
-      },
-    },
-    {
-      key: 'projects',
-      title: { he: 'פרויקטים', en: 'Projects' },
-      body: {
-        he: 'כל הפרויקטים שאתה מנחה — הסטודנטים הרשומים, ההתקדמות באבני הדרך ומתן הציונים.',
-        en: 'Every project you supervise — enrolled students, milestone progress, and grading.',
+        he: 'ציונים ובוחנים שהגשת וממתינים לאישור, והחלטות להעברה.',
+        en: "Grades and examiners you've submitted that are awaiting approval, and decisions to relay.",
       },
     },
   ],
@@ -103,133 +101,121 @@ export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = 
     },
   ],
 
-  // mobile/app/coordinator/home.tsx — tabs: overview, inProgress, pending,
-  // defense, milestones, recommendations, signoffs, deadlines, archived
+  // app/coordinator/home.tsx
   coordinator: [
+    MENU_STEP,
     {
       key: 'overview',
-      title: { he: 'סקירה', en: 'Overview' },
+      targetKey: 'menu',
+      title: { he: 'בית', en: 'Home' },
       body: {
         he: 'לוח הבקרה של הפקולטה שלך — תמונת מצב של כל מה שדורש את תשומת ליבך כרגע.',
         en: "Your faculty's dashboard — a snapshot of everything that needs your attention right now.",
       },
     },
     {
-      key: 'inProgress',
-      title: { he: 'פרויקטים פעילים', en: 'In Progress' },
+      key: 'group_projects',
+      targetKey: 'menu',
+      title: { he: 'פרויקטים', en: 'Projects' },
       body: {
-        he: 'כל הפרויקטים הפעילים בפקולטה שלך, עם התקדמות אבני הדרך של כל סטודנט רשום.',
-        en: "Every active project in your faculty, with each enrolled student's milestone progress.",
+        he: 'הפרויקטים של הפקולטה: פעילים, אבני דרך, מועדי הגשה, ארכיון ורישומים.',
+        en: "Your faculty's projects: active ones, milestones, deadlines, the archive and past records.",
       },
     },
     {
-      key: 'pending',
-      title: { he: 'ממתין לאישור', en: 'Pending Approval' },
+      key: 'group_approvals',
+      targetKey: 'menu',
+      title: { he: 'אישורים', en: 'Approvals' },
       body: {
-        he: 'הגשות (הצעות, דוחות ועוד) הממתינות לבדיקה ואישור שלך.',
-        en: 'Submissions (proposals, reports, and more) waiting for your review and approval.',
+        he: 'כל מה שממתין להחלטה שלך: הגשות, ציונים ובוחנים, ועדות והחלטות להעברה.',
+        en: 'Everything waiting on you: submissions, grades and examiners, committees and decisions to relay.',
       },
     },
     {
-      key: 'defense',
+      key: 'group_defenses',
+      targetKey: 'menu',
       title: { he: 'הגנות', en: 'Defenses' },
       body: {
-        he: 'פרויקטים שהגיעו לשלב ההגנה — הקצה בוחנים ואשר את הרכב הוועדה.',
-        en: 'Projects that have reached their defense stage — assign examiners and confirm the panel.',
+        he: 'הקצאת בוחנים, המלצות בוחנים וקביעת מועדי הגנה.',
+        en: 'Assign examiners, review examiner recommendations and set defense dates.',
       },
     },
     {
-      key: 'milestones',
-      title: { he: 'אבני דרך', en: 'Milestones' },
+      key: 'studentsReport',
+      targetKey: 'menu',
+      title: { he: 'דוח סטודנטים', en: 'Students Report' },
       body: {
-        he: 'תצוגה מאוחדת של כל אבני הדרך בפרויקטים הפעילים בפקולטה שלך.',
-        en: "A combined view of every milestone across your faculty's active projects.",
+        he: 'כל הסטודנטים בפקולטה שלך, עם הסטטוס וההתקדמות שלהם.',
+        en: 'Every student in your faculty, with their status and progress.',
       },
     },
     {
-      key: 'recommendations',
-      title: { he: 'המלצות בוחנים', en: 'Examiner Recs' },
+      key: 'reports',
+      targetKey: 'menu',
+      title: { he: 'דוחות ותבניות', en: 'Reports & Templates' },
       body: {
-        he: 'המלצות בוחנים מהמנחים, הממתינות לאישור או להחלפה שלך.',
-        en: 'Examiner suggestions from supervisors, waiting for you to confirm or replace.',
-      },
-    },
-    {
-      key: 'signoffs',
-      title: { he: 'ממתין לאישור ציונים ובוחנים', en: 'Awaiting Grade/Examiner Approval' },
-      body: {
-        he: 'ציונים ומינויי בוחנים שכבר דורגו וממתינים לאישור סופי שלך.',
-        en: 'Grades and examiner assignments already graded that still need your final approval.',
-      },
-    },
-    {
-      key: 'deadlines',
-      title: { he: 'מועדי הגשה', en: 'DeadLines' },
-      body: {
-        he: 'מועדי הגשה קרובים ומועדים שחלפו, בכל הפקולטה.',
-        en: 'Upcoming and overdue milestone deadlines across your faculty.',
-      },
-    },
-    {
-      key: 'archived',
-      title: { he: 'ארכיון', en: 'Archived' },
-      body: {
-        he: 'פרויקטים שנמחקו או הועברו לארכיון — שחזר פרויקט אם הוסר בטעות.',
-        en: 'Projects that were erased or archived — restore one if it was removed by mistake.',
+        he: 'הפקת דוחות מפורטים, ותבניות התהליך של הפקולטה.',
+        en: "Detailed reports, and your faculty's process templates.",
       },
     },
   ],
 
-  // mobile/app/faculty_admin/dashboard.tsx — tabs: overview, deadlines,
-  // staff, signoffs, students
+  // app/faculty_admin/dashboard.tsx
   faculty_admin: [
+    MENU_STEP,
     {
       key: 'overview',
-      title: { he: 'סקירה', en: 'Overview' },
+      targetKey: 'menu',
+      title: { he: 'בית', en: 'Home' },
       body: {
         he: 'לוח הבקרה של הפקולטה שלך — תמונת מצב של כל מה שדורש את תשומת ליבך כרגע.',
         en: "Your faculty's dashboard — a snapshot of everything that needs your attention right now.",
       },
     },
     {
-      key: 'deadlines',
-      title: { he: 'מועדי הגשה', en: 'DeadLines' },
+      key: 'group_people',
+      targetKey: 'menu',
+      title: { he: 'משתמשים וסטודנטים', en: 'Users & Students' },
       body: {
-        he: 'מועדי הגשה קרובים ומועדים שחלפו, בכל הפקולטה.',
-        en: 'Upcoming and overdue milestone deadlines across your faculty.',
+        he: 'חשבונות הסגל, רשימת הסטודנטים והרשאות.',
+        en: 'Staff accounts, the students list and permissions.',
       },
     },
     {
-      key: 'staff',
-      title: { he: 'סגל', en: 'Staff' },
+      key: 'group_projects',
+      targetKey: 'menu',
+      title: { he: 'פרויקטים', en: 'Projects' },
       body: {
-        he: 'כל חשבונות הסגל בפקולטה שלך — צור, ערוך או השבת מנחים, רכזים ובוחנים.',
-        en: 'Every staff account in your faculty — create, edit, or deactivate supervisors, coordinators, and examiners.',
+        he: 'מועדי הגשה, רישומי פרויקטים ופתיחת פרויקט חדש.',
+        en: 'Deadlines, project records and creating a new project.',
       },
     },
     {
-      key: 'signoffs',
-      title: { he: 'ממתין לאישור ציונים ובוחנים', en: 'Awaiting Grade/Examiner Approval' },
+      key: 'group_approvals',
+      targetKey: 'menu',
+      title: { he: 'אישורים', en: 'Approvals' },
       body: {
-        he: 'ציונים ומינויי בוחנים הממתינים לאישור סופי שלך.',
-        en: 'Grades and examiner assignments waiting for your final approval.',
+        he: 'ציונים ובוחנים הממתינים לאישור שלך, וועדות.',
+        en: 'Grades and examiners waiting for your approval, and committees.',
       },
     },
     {
-      key: 'students',
-      title: { he: 'רשימת סטודנטים', en: 'Students List' },
+      key: 'group_templates',
+      targetKey: 'menu',
+      title: { he: 'תבניות ודוחות', en: 'Templates & Reports' },
       body: {
-        he: 'רשימה מלאה של הסטודנטים הרשומים לתוכניות של הפקולטה שלך.',
-        en: "The full list of students enrolled in your faculty's programs.",
+        he: 'תבניות הפרויקט והתהליך של הפקולטה, והפקת דוחות.',
+        en: "Your faculty's project and process templates, and reports.",
       },
     },
   ],
 
-  // mobile/app/program_head/program_head_dashboard.tsx — tabs: students,
-  // approvals, supervisors, staff
+  // app/program_head/program_head_dashboard.tsx
   program_head: [
+    MENU_STEP,
     {
       key: 'students',
+      targetKey: 'menu',
       title: { he: 'סטודנטים', en: 'Students' },
       body: {
         he: 'כל הסטודנטים בתוכנית שלך, כולל המסלול וההתקדמות שלהם.',
@@ -237,44 +223,49 @@ export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = 
       },
     },
     {
-      key: 'approvals',
-      title: { he: 'ממתין לאישור', en: 'Approvals' },
+      key: 'group_approvals',
+      targetKey: 'menu',
+      title: { he: 'אישורים', en: 'Approvals' },
       body: {
-        he: 'החלטות הממתינות לך — אישורי פרויקט, מנחה או ציון.',
-        en: 'Decisions waiting on you — project, supervisor, or grade approvals.',
+        he: 'החלטות, ועדות והחלטות להעברה הממתינות לך.',
+        en: 'Decisions, committees and relays waiting on you.',
       },
     },
     {
-      key: 'supervisors',
-      title: { he: 'מנחים', en: 'Supervisors' },
-      body: {
-        he: 'כל מנחה בתוכנית שלך והפרויקטים שהוא מנהל.',
-        en: 'Every supervisor in your program and the projects they run.',
-      },
-    },
-    {
-      key: 'staff',
+      key: 'group_staff',
+      targetKey: 'menu',
       title: { he: 'סגל', en: 'Staff' },
       body: {
-        he: 'חשבונות הסגל בתוכנית שלך.',
-        en: 'Staff accounts within your program.',
+        he: 'המנחים וחשבונות הסגל בתוכנית שלך.',
+        en: 'The supervisors and staff accounts in your program.',
+      },
+    },
+    {
+      key: 'group_followUp',
+      targetKey: 'menu',
+      title: { he: 'מעקב פרויקטים', en: 'Project Follow-up' },
+      body: {
+        he: 'אבני דרך שנתקעו, וארכיון הפרויקטים.',
+        en: 'Milestones that got stuck, and the project archive.',
       },
     },
   ],
 
-  // mobile/app/administrative_coordinator/administrative_coordinator_dashboard.tsx
-  // — tabs: groups, students, overrides
+  // app/administrative_coordinator/administrative_coordinator_dashboard.tsx
   administrative_secretary: [
+    MENU_STEP,
     {
-      key: 'groups',
-      title: { he: 'קבוצות פרויקט', en: 'Project Groups' },
+      key: 'group_home',
+      targetKey: 'menu',
+      title: { he: 'בית', en: 'Home' },
       body: {
-        he: 'קבוצות פרויקט בתחום האחריות שלך — סטודנטים מקובצים לפי מנחה או תוכנית.',
-        en: 'Project groups within your scope — students grouped by supervisor or program.',
+        he: 'קבוצות הפרויקט שבתחום האחריות שלך, פרסום פרויקט חדש ועדכון תאריכי יעד מרוכז.',
+        en: 'The project groups in your scope, posting a new project and updating due dates in bulk.',
       },
     },
     {
       key: 'students',
+      targetKey: 'menu',
       title: { he: 'דוח סטודנטים', en: 'Students Report' },
       body: {
         he: 'דוח על כל סטודנט והסטטוס וההתקדמות הנוכחיים שלו.',
@@ -282,72 +273,98 @@ export const ONBOARDING_TOURS: Partial<Record<AppRole, OnboardingTourStep[]>> = 
       },
     },
     {
-      key: 'overrides',
-      title: { he: 'אישור ציונים סופיים', en: 'Final Grade Approvals' },
+      key: 'group_approvals',
+      targetKey: 'menu',
+      title: { he: 'אישורים', en: 'Approvals' },
       body: {
-        he: 'ציונים סופיים הממתינים לאישורך לפני העברתם למכלול.',
-        en: 'Final grades waiting for your approval before they get transferred to Maklol.',
+        he: 'כל מה שממתין להחלטה או לטיפול שלך: ציונים סופיים והחלטות להעברה.',
+        en: 'Everything waiting on you: final grades and decisions to relay.',
+      },
+    },
+    {
+      key: 'group_followUp',
+      targetKey: 'menu',
+      title: { he: 'מעקב פרויקטים', en: 'Project Follow-up' },
+      body: {
+        he: 'אבני דרך שנתקעו, וארכיון קבוע של כל הפרויקטים.',
+        en: 'Milestones that got stuck, and the permanent archive of every project.',
+      },
+    },
+    {
+      key: 'group_supervisors',
+      targetKey: 'menu',
+      title: { he: 'מנחים', en: 'Supervisors' },
+      body: {
+        he: 'כשירות ונקודות זכות של מנחים.',
+        en: 'Supervisor qualification and credit points.',
+      },
+    },
+    {
+      key: 'reports',
+      targetKey: 'menu',
+      title: { he: 'דוחות והגדרות', en: 'Reports & Settings' },
+      body: {
+        he: 'הפקת דוחות, תבניות התהליך ושנת הלימודים.',
+        en: 'Reports, process templates and the academic year.',
       },
     },
   ],
 
-  // mobile/app/grad_school_head/grad_school_head_dashboard.tsx — tabs:
-  // overview, approvals, stuck, examiners, grades, staff, students
+  // app/grad_school_head/grad_school_head_dashboard.tsx
   grad_school_head: [
+    MENU_STEP,
     {
-      key: 'overview',
-      title: { he: 'סקירה כללית', en: 'Overview' },
+      key: 'group_home',
+      targetKey: 'menu',
+      title: { he: 'בית', en: 'Home' },
       body: {
-        he: 'תמונת מצב חוצת-פקולטות של כל מה שדורש את תשומת ליבך כרגע.',
-        en: 'A cross-faculty snapshot of everything that needs your attention right now.',
+        he: 'תמונת מצב חוצת-פקולטות של כל מה שדורש את תשומת ליבך, ופרסום פרויקט חדש.',
+        en: 'A cross-faculty snapshot of everything that needs your attention, plus posting a new project.',
       },
     },
     {
-      key: 'approvals',
-      title: { he: 'ממתין לאישורי', en: 'Pending' },
+      key: 'group_approvals',
+      targetKey: 'menu',
+      title: { he: 'אישורים', en: 'Approvals' },
       body: {
-        he: 'החלטות הממתינות לך ברמת בית הספר ללימודי מוסמך — מנחים, בוחנים, הצעות וציונים.',
-        en: 'Decisions waiting on you at the grad-school level — supervisors, examiners, proposals, and grades.',
+        he: 'החלטות וועדות הממתינות לך.',
+        en: 'Decisions and committees waiting on you.',
       },
     },
     {
-      key: 'stuck',
-      title: { he: 'תקועים', en: 'Stuck' },
+      key: 'group_students',
+      targetKey: 'menu',
+      title: { he: 'סטודנטים', en: 'Students' },
       body: {
-        he: 'פרויקטים שנתקעו ללא התקדמות לאחרונה, בכל הפקולטות.',
-        en: 'Projects that have stalled with no recent progress, across every faculty.',
+        he: 'רשימת הסטודנטים והציונים שאושרו.',
+        en: 'The students list and their approved grades.',
       },
     },
     {
-      key: 'examiners',
-      title: { he: 'עומס בוחנים', en: 'Examiners' },
+      key: 'group_followUp',
+      targetKey: 'menu',
+      title: { he: 'מעקב', en: 'Follow-up' },
       body: {
-        he: 'עומס העבודה הנוכחי של כל בוחן, כדי לעזור לאזן הקצאות חדשות.',
-        en: "Each examiner's current workload, to help balance new assignments.",
+        he: 'סטודנטים ואבני דרך שנתקעו, וארכיון הפרויקטים.',
+        en: 'Stuck students and milestones, and the project archive.',
       },
     },
     {
-      key: 'grades',
-      title: { he: 'ציונים מאושרים', en: 'Approved Grades' },
+      key: 'group_staff',
+      targetKey: 'menu',
+      title: { he: 'סגל ובוחנים', en: 'Staff & Examiners' },
       body: {
-        he: 'ציונים סופיים שהשלימו את תהליך האישור ברמת בית הספר ללימודי מוסמך.',
-        en: 'Final grades that have completed grad-school approval.',
+        he: 'חשבונות הסגל, עומס הבוחנים והרשאות.',
+        en: 'Staff accounts, examiner workload and permissions.',
       },
     },
     {
-      key: 'staff',
-      title: { he: 'סגל', en: 'Staff' },
+      key: 'reports',
+      targetKey: 'menu',
+      title: { he: 'דוחות ותבניות', en: 'Reports & Templates' },
       body: {
-        he: 'חשבונות סגל בכל הפקולטות.',
-        en: 'Staff accounts across every faculty.',
-      },
-    },
-    {
-      key: 'students',
-      title: { he: 'רשימת סטודנטים', en: 'Students List' },
-      body: {
-        he: 'רשימה מלאה של הסטודנטים בכל הפקולטות.',
-        en: 'The full list of students across every faculty.',
+        he: 'הפקת דוחות מפורטים, ותבניות התהליך.',
+        en: 'Detailed reports, and process templates.',
       },
     },
   ],

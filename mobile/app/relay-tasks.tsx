@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiClient } from '@/src/api/apiClient';
 import type { Lang } from '@/components/i18n';
 import { ScreenTopBar } from '@/components/ScreenTopBar';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 interface RelayTask {
   id: string;
@@ -35,7 +36,7 @@ interface RelayTask {
 type RelayAction = 'student' | 'committee' | 'supervisor';
 
 export default function RelayTasksScreen() {
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
   const L = (he: string, en: string) => (lang === 'he' ? he : en);
 

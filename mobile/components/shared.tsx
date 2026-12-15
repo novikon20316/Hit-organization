@@ -9,17 +9,17 @@ import {
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../src/firebase/firebase';
 import { doc, getDoc, Timestamp } from 'firebase/firestore';
-import { useRouter, usePathname, useGlobalSearchParams } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRoute, useRouter } from 'expo-router';
 import type { Lang } from './i18n';
 import { apiClient } from '../src/api/apiClient';
 import HeaderMenu, { type HeaderMenuItem } from './HeaderMenu';
-import { roleMenuItems } from './roleMenu';
+import { findActive, isOnRoute, parseHref, roleNav, type NavLeaf } from './roleMenu';
+import { GroupTabs } from './GroupTabs';
+import { TourTarget } from './onboarding/TourTarget';
 import { ThesisExamAlert } from './ThesisExamAlert';
 import { MyDetailsModal, MissingDetailsBanner, useMyProfileFields, fillableMissing, SHOW_MISSING_DETAILS_NOTICE } from './MyDetailsModal';
 import { useNotifications } from '../src/context/NotificationsContext';
 import { useActiveRole } from '../contexts/ActiveRoleContext';
-import { COMMITTEE_TAB_ROLES, isSupervisorWithoutHigherRole } from '../firebase/roles';
-import type { AppRole } from './i18n';
 import {
   TopBarStyles, HeaderMenuStyles, StatCardStyles, SectionHeaderStyles, FacultyBadgeStyles,
   StatusBadgeStyles, SecurityModalStyles,
@@ -566,21 +566,23 @@ function SecurityModal({ visible, onClose, lang }: {
 // — on screens with the most items (system_admin) that row was the tightest
 // part of the header. Notifications and the language toggle are frequent,
 // single-tap actions, so they stay as their own always-visible buttons; every
-// other action (security, maintenance, delete-account, sign-out, and any
-// page-specific extras) is consolidated into the "☰" HeaderMenu so the header
-// stays a fixed, predictable width regardless of role. `extraMenuItems` lets a
-// specific screen (e.g. admin/panel.tsx's Manage Files / Academic Year /
-// Bulk Permissions buttons) fold its own page-level actions into the same
-// menu instead of leaving them as a separate row of buttons on the page.
+// other action (security, my details, sign-out) and the role's navigation are
+// in the "☰" HeaderMenu, so the header stays a fixed, predictable width
+// regardless of role. The navigation comes from components/roleMenu.ts; when
+// the open screen belongs to an entry that covers several screens, the others
+// show as a row of tabs under the bar (GroupTabs).
 interface TopBarProps {
   name:      string;
   role:      keyof typeof ROLE_ACCENT;
   lang:      Lang;
   isRtl:     boolean;
   onToggleLang: () => void;
-  onMaintenance?: () => void;
   onBeforeSignOut?: () => void | Promise<void>;
-  extraMenuItems?: HeaderMenuItem[];
+  /** Work waiting on a tab, by its key in roleMenu.ts — for screens that
+   *  know the live number. Others fall back to unread notifications. */
+  tabBadges?: Record<string, number>;
+  /** Plain sizes by tab key (e.g. how many projects), shown in brackets. */
+  tabCounts?: Record<string, number>;
   /** Hides the "← back" button — for a role's own home/dashboard screen,
    *  which is the bottom of its navigation stack right after login, so the
    *  button has nothing to go back to. Defaults to true (shown) everywhere
@@ -599,26 +601,22 @@ interface TopBarProps {
 }
 
 export function TopBar({
-  name, role, lang, isRtl, onToggleLang, onMaintenance, onBeforeSignOut, extraMenuItems,
+  name, role, lang, isRtl, onToggleLang, onBeforeSignOut, tabBadges, tabCounts,
   showBack = true, fullScreenMenu = false, isHome = false,
 }: TopBarProps) {
   const router = useRouter();
-  const pathname = usePathname();
-  const { tab: currentTab } = useGlobalSearchParams<{ tab?: string }>();
+  // This bar's own screen, not the globally open one: a screen further down
+  // the stack must keep its tab row while another slides over it.
+  const route = useRoute();
+  const isFocused = useIsFocused();
+  const { tab: currentTab } = useLocalSearchParams<{ tab?: string }>();
   const accent = ROLE_ACCENT[role];
   const [securityModal, setSecurityModal] = useState(false);
   const [myDetailsModal, setMyDetailsModal] = useState(false);
   const myMissingFillable = fillableMissing(useMyProfileFields()).length;
   const myMissingCount = SHOW_MISSING_DETAILS_NOTICE ? myMissingFillable : 0;
   const { unreadCount, unreadByTargetScreen, isCommitteeSubstitute, hasThesisExams, markTabSeen } = useNotifications();
-  const { roles } = useActiveRole();
-  // Committees (app/committees.tsx): every coordinator-and-above role, plus
-  // a supervisor with no higher role only while substituted onto a
-  // committee — same rule as web's sidebar (navSections.ts).
-  const isSupervisorView = role === 'supervisor' || role === 'secondary_supervisor';
-  const showCommittees = COMMITTEE_TAB_ROLES.includes(role as AppRole)
-    || (isSupervisorView && isCommitteeSubstitute && isSupervisorWithoutHigherRole(roles));
-
+  const { roles, activeRole, coordinatorScopes } = useActiveRole();
   // SECURITY FIX: only student screens ever passed onBeforeSignOut wired up
   // to call POST /api/users/logout (which clears expoPushToken server-side)
   // — every other role's dashboard called signOut(auth) directly, so on a
@@ -634,17 +632,43 @@ export function TopBar({
     } catch {}
   };
 
-  // The role's navigation entries come from one registry (roleMenu.ts) so
-  // the menu is identical on every screen, not only on the home dashboard.
-  // system_admin's list is long, so it always opens as the full-screen sheet.
-  const navItems = roleMenuItems(role, {
-    lang,
-    push: (href) => router.push(href),
-    unreadByTargetScreen,
-    markTabSeen,
-  });
-  const navKeys = new Set(navItems.map((i) => i.key));
-  const screenItems = (extraMenuItems ?? []).filter((i) => !navKeys.has(i.key));
+  const nav = roleNav(role, { roles, activeRole, isCommitteeSubstitute, hasThesisExams, coordinatorScopes });
+  const current = findActive(nav, route.name, currentTab);
+  const unreadFor = (leaf: NavLeaf) =>
+    (leaf.badgeTargetScreens ?? []).reduce((sum, ts) => sum + (unreadByTargetScreen[ts] ?? 0), 0);
+  const badgeFor = (leaf: NavLeaf) => tabBadges?.[leaf.key] ?? unreadFor(leaf);
+  const navBadges = nav.map((entry) => entry.tabs.reduce((sum, leaf) => sum + unreadFor(leaf), 0));
+
+  // Opening a screen clears only that screen's notifications, so new items
+  // in its sibling tabs stay visible. A task still waiting keeps its badge.
+  const currentScreens = current?.leaf.badgeTargetScreens;
+  const currentUnread = current ? unreadFor(current.leaf) : 0;
+  useEffect(() => {
+    if (isFocused && currentUnread > 0 && currentScreens) markTabSeen(currentScreens);
+  }, [isFocused, currentUnread, currentScreens, markTabSeen]);
+
+  const homePath = nav.flatMap((entry) => entry.tabs).find((leaf) => leaf.isHome)?.href.split('?')[0];
+  const openLeaf = (leaf: NavLeaf) => {
+    const { path, params } = parseHref(leaf.href);
+    if (isOnRoute(leaf.href, route.name)) {
+      // Another section (or a pop-up) of the screen already open.
+      if (Object.keys(params).length) router.setParams(params);
+      return;
+    }
+    const href = { pathname: path, params: { ...params, lang } } as any;
+    // Home is at the bottom of the stack — go back to it rather than opening
+    // a second copy. Moving between two menu screens swaps them, so Back
+    // always leads home instead of through every tab visited. From anywhere
+    // else (an editor, a detail page) the current screen is kept.
+    // The admin screens are a stack of their own with home inside it, so
+    // swapping one for a screen outside would throw home away as well: that
+    // one is opened on top, and coming back in returns to the same stack.
+    const inAdmin = (p?: string) => !!p?.startsWith('/admin/');
+    const from = current ? parseHref(current.leaf.href).path : undefined;
+    if (from && (path === homePath || (inAdmin(path) && !inAdmin(from)))) router.dismissTo(href);
+    else if (from && from !== homePath && inAdmin(path) === inAdmin(from)) router.replace(href);
+    else router.push(href);
+  };
   const useFullScreenMenu = fullScreenMenu || role === 'system_admin';
 
   const handleSignOut = async () => {
@@ -667,49 +691,22 @@ export function TopBar({
       label: lang === 'he' ? 'אבטחה ואימות דו-שלבי' : 'Security & 2FA',
       onPress: () => setSecurityModal(true),
     },
-    // Only where the screen wires a handler — elsewhere it was a dead row.
-    ...(role === 'system_admin' && onMaintenance ? [{
-      key: 'maintenance', icon: '🛠️',
-      label: lang === 'he' ? 'מצב תחזוקה' : 'Maintenance mode',
-      onPress: () => onMaintenance?.(),
-    }] : []),
-    ...[
-      ...(showCommittees ? [{
-        key: 'committees', icon: '🧑‍⚖️', href: '/committees',
-        label: lang === 'he' ? 'ועדות' : 'Committees',
-        badge: unreadByTargetScreen.committees ?? 0,
-        onPress: () => { markTabSeen(['committees']); router.push('/committees' as any); },
-      }] : []),
-      // CS thesis exam (app/thesis-exam.tsx) — any role, only while taking part.
-      ...(hasThesisExams ? [{
-        key: 'thesis-exam', icon: '🎓', href: '/thesis-exam',
-        label: lang === 'he' ? 'בחינת תזה' : 'Thesis Exam',
-        badge: unreadByTargetScreen.thesis_exam ?? 0,
-        onPress: () => { markTabSeen(['thesis_exam']); router.push('/thesis-exam' as any); },
-      }] : []),
-      ...navItems,
-      ...screenItems,
-    ].map((item, i) => ({ ...item, dividerBefore: i === 0 })),
+    ...nav.map((entry, i): HeaderMenuItem => ({
+      key: entry.key,
+      icon: entry.icon,
+      label: entry.label[lang],
+      badge: navBadges[i],
+      active: current?.entry.key === entry.key,
+      dividerBefore: i === 0,
+      sectionTitle: i === 0 && useFullScreenMenu ? (lang === 'he' ? 'ניווט' : 'Navigation') : undefined,
+      onPress: () => openLeaf(entry.tabs.find((t) => !t.isAction)!),
+    })),
     {
       key: 'sign-out', icon: '🚪', danger: true, dividerBefore: true,
       label: lang === 'he' ? 'יציאה' : 'Sign Out',
       onPress: handleSignOut,
     },
   ];
-
-  // The item for the screen the user is on is highlighted and not tappable.
-  // An href's ?tab= must match too (admin/panel shows one section per tab);
-  // panel opened with no ?tab= (its Overview) matches no panel item.
-  const isCurrentScreen = (href?: string) => {
-    if (!href) return false;
-    const [path, query] = href.split('?');
-    if (path.toLowerCase() !== pathname.toLowerCase()) return false;
-    const wantTab = new URLSearchParams(query ?? '').get('tab');
-    return !wantTab || wantTab === (currentTab ?? '');
-  };
-  const menuItemsWithActive = menuItems.map((item) => (
-    isCurrentScreen(item.href) ? { ...item, active: true } : item
-  ));
 
   return (
     <>
@@ -767,15 +764,30 @@ export function TopBar({
           >
             <Text style={tb.langText}>{lang === 'he' ? 'EN' : 'עב'}</Text>
           </Pressable>
-          <HeaderMenu
-            items={menuItemsWithActive}
-            isRtl={isRtl}
-            triggerBadge={myMissingCount}
-            fullScreen={useFullScreenMenu}
-            title={lang === 'he' ? 'תפריט' : 'Menu'}
-          />
+          <TourTarget tourKey="menu">
+            <HeaderMenu
+              items={menuItems}
+              isRtl={isRtl}
+              triggerBadge={myMissingCount + navBadges.reduce((a, b) => a + b, 0)}
+              fullScreen={useFullScreenMenu}
+              title={lang === 'he' ? 'תפריט' : 'Menu'}
+            />
+          </TourTarget>
         </View>
       </View>
+
+      {current && current.entry.tabs.length > 1 && (
+        <GroupTabs
+          entry={current.entry}
+          activeKey={current.leaf.key}
+          lang={lang}
+          isRtl={isRtl}
+          accent={accent.text}
+          badgeFor={badgeFor}
+          counts={tabCounts}
+          onOpen={openLeaf}
+        />
+      )}
 
       {/* Thesis exam step waiting on this user — every screen with a TopBar. */}
       <ThesisExamAlert lang={lang} isRtl={isRtl} />

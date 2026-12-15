@@ -11,7 +11,8 @@ import {SafeAreaView} from 'react-native-safe-area-context'
 import { apiClient } from '@/src/api/apiClient';
 import { openApplicationDocument } from '@/src/api/applicationDocuments';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { tx, type Lang } from '../../components/i18n';
+import { useScreenLang } from '@/hooks/useScreenLang';
+import { tx } from '../../components/i18n';
 import { TopBar, StatCard, FacultyBadge, StatusBadge, getFacultyColor, FACULTY_COLORS } from '../../components/shared';
 import { sharedStyles, ap } from '@/constants';
 import { SupervisorExtraStyles } from '../../constants/styles';
@@ -30,8 +31,7 @@ import { examinerSignatureStyle } from '@/utils/examinerSignature';
 import { milestoneDisplayName } from '@/utils/milestoneLabel';
 import { underADayLeftLabel } from '@/utils/timeLeft';
 import ChatbotFab from '@/components/ChatbotFab';
-import { TourTarget } from '@/components/onboarding/TourTarget';
-import { useNotifications } from '@/src/context/NotificationsContext';
+import { useDashboardTab } from '@/hooks/useDashboardParams';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useMilestoneChangeRefresh } from '@/hooks/useMilestoneChangeRefresh';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
@@ -182,7 +182,7 @@ function clampScoreInput(raw: string, max: number): string {
 
 export default function SupervisorHome() {
   const router = useRouter();
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
   // projectFile holds the hosted Cloudinary URL once pickFile's upload
   // resolves — never the raw local device URI (see pickFile's own comment
@@ -203,35 +203,13 @@ export default function SupervisorHome() {
   const [supervisorId,   setSupervisorId]   = useState('');  
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [loading,        setLoading]        = useState(true);
-  // 'projects' listed last — this tab bar's ScrollView doesn't mirror for
-  // RTL (no isRtl row-reverse, unlike the rest of this file's rows), so the
-  // last array item is what ends up rightmost/last-scrolled-to.
-  //
   // Lets a notification's "Go to dashboard" deep-link land on a specific tab
   // (?tab=...) instead of always opening on Projects — same convention the
   // web dashboard already supports.
   type SupervisorTab = 'applications' | 'grading' | 'recommend' | 'signoffs' | 'projects';
   const SUPERVISOR_TABS: SupervisorTab[] = ['applications', 'grading', 'recommend', 'signoffs', 'projects'];
-  const { tab: tabParam, calendar: calendarParam } = useLocalSearchParams<{ tab?: string; calendar?: string }>();
-  const [activeTab,      setActiveTab]      = useState<SupervisorTab>(
-    SUPERVISOR_TABS.includes(tabParam as SupervisorTab) ? (tabParam as SupervisorTab) : 'projects'
-  );
-  // "New since last opened" badges — driven by unread notifications bucketed
-  // by targetScreen, same mechanism as web's SidebarShell.tsx and mobile's
-  // coordinator/home.tsx. Visiting a tab clears its notification badge,
-  // independent of any live queue-count the tab may also show.
-  const { unreadByTargetScreen, markTabSeen } = useNotifications();
-  const TAB_BADGE_TARGET_SCREENS: Partial<Record<SupervisorTab, string>> = {
-    signoffs: 'supervisor_signoffs',
-    projects: 'supervisor_projects',
-  };
-  useEffect(() => {
-    const targetScreen = TAB_BADGE_TARGET_SCREENS[activeTab];
-    if (targetScreen && (unreadByTargetScreen[targetScreen] ?? 0) > 0) {
-      markTabSeen([targetScreen]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TAB_BADGE_TARGET_SCREENS is a stable literal, re-declared each render but never changing shape
-  }, [activeTab, unreadByTargetScreen, markTabSeen]);
+  const { calendar: calendarParam } = useLocalSearchParams<{ calendar?: string }>();
+  const [activeTab, setActiveTab] = useDashboardTab(SUPERVISOR_TABS, 'projects');
   const [compareOpen, setCompareOpen] = useState(false);
   const [applicationFilter, setApplicationFilter] = useState<'all' | 'applied' | 'approved' | 'meeting_requested' | 'meeting_proposed' | 'meeting_confirmed' | 'rejected'>('all');
   const [projectFilter, setProjectFilter] = useState<'all' | 'active' | 'offered'>('all');
@@ -1142,6 +1120,8 @@ export default function SupervisorHome() {
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
         isHome
+        tabCounts={{ projects: myProjects.length }}
+        tabBadges={{ grading: pendingGrades.length }}
       />
 
       {/* Stats row — each card is a quick jump to the tab that actually
@@ -1201,64 +1181,6 @@ export default function SupervisorHome() {
         }}
         onOpenCommitteeReview={(milestoneId) => router.push(`/committees?milestoneId=${encodeURIComponent(milestoneId)}` as any)}
       />
-
-      {/* Tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBar}>
-        {([
-          { key: 'applications', heLabel: 'מועמדויות',  enLabel: 'Applications', badge: pendingApplicationsCount  },
-          { key: 'grading',      heLabel: 'מתן ציונים', enLabel: 'Grading',      badge: pendingGrades.length },
-          { key: 'recommend', heLabel: 'המלצת בוחנים', enLabel: 'Recommend Examiners', badge: 0 },
-        ] as const).map((tab) => (
-          <TourTarget key={tab.key} tourKey={tab.key}>
-            <Pressable
-              style={[styles.tab, activeTab === tab.key && styles.tabActive]}
-              onPress={() => setActiveTab(tab.key)}
-              accessibilityRole="button"
-            >
-              <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]} numberOfLines={1}>
-                {lang === 'he' ? tab.heLabel : tab.enLabel}
-              </Text>
-              {tab.badge > 0 && (
-                <View style={[styles.tabBadge, activeTab === tab.key && styles.tabBadgeActive]}>
-                  <Text style={styles.tabBadgeText}>{tab.badge}</Text>
-                </View>
-              )}
-            </Pressable>
-          </TourTarget>
-        ))}
-        <TourTarget tourKey="signoffs">
-          <Pressable
-            style={[styles.tab, activeTab === 'signoffs' && styles.tabActive]}
-            onPress={() => setActiveTab('signoffs')}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.tabText, activeTab === 'signoffs' && styles.tabTextActive]} numberOfLines={1}>
-              {lang === 'he' ? 'ממתין לאישור ציונים ובוחנים' : 'Awaiting Grade/Examiner Approval'}
-            </Text>
-            {(unreadByTargetScreen['supervisor_signoffs'] ?? 0) > 0 && (
-              <View style={[styles.tabBadge, activeTab === 'signoffs' && styles.tabBadgeActive]}>
-                <Text style={styles.tabBadgeText}>{unreadByTargetScreen['supervisor_signoffs']}</Text>
-              </View>
-            )}
-          </Pressable>
-        </TourTarget>
-        <TourTarget tourKey="projects">
-          <Pressable
-            style={[styles.tab, activeTab === 'projects' && styles.tabActive]}
-            onPress={() => setActiveTab('projects')}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.tabText, activeTab === 'projects' && styles.tabTextActive]} numberOfLines={1}>
-              {lang === 'he' ? 'פרויקטים' : 'Projects'}
-            </Text>
-            {myProjects.length > 0 && (
-              <View style={[styles.tabBadge, activeTab === 'projects' && styles.tabBadgeActive]}>
-                <Text style={styles.tabBadgeText}>{myProjects.length}</Text>
-              </View>
-            )}
-          </Pressable>
-        </TourTarget>
-      </ScrollView>
 
       <ScrollView ref={contentScrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 

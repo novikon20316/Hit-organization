@@ -20,7 +20,7 @@ export function TourTarget({ tourKey, children }: TourTargetProps) {
 
   useEffect(() => {
     registerTarget(tourKey, ref);
-    return () => unregisterTarget(tourKey);
+    return () => unregisterTarget(tourKey, ref);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- registerTarget/unregisterTarget are stable useCallbacks; re-running only on tourKey changes is intentional
   }, [tourKey]);
 

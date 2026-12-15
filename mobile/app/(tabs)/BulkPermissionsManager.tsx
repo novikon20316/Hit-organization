@@ -8,13 +8,13 @@
 // sends. grad_school_head: cross-faculty by design, same as elsewhere in
 // this app.
 
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, ActivityIndicator, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth } from '../../src/firebase/firebase';
-import type { Lang } from '../../components/i18n';
 import { roleLabel } from '../../components/i18n';
 import { TopBar, FACULTY_COLORS } from '../../components/shared';
 import { ResponsiveScreen } from '../../components/ResponsiveScreen';
@@ -24,6 +24,7 @@ import {
   VIEW_TYPES, ACTION_TYPES, DEGREE_LEVELS, PROCESS_TYPES, PERMISSION_FACULTY_IDS,
   majorsForFaculty, degreeLevelsForFaculty, type ViewType, type ActionType, type DegreeLevel, type ProcessType,
 } from '../../constants/permissions';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 const TARGETABLE_ROLES = VALID_ROLES.filter((r) => r !== 'student');
 const SELECTABLE_FACULTY_IDS = PERMISSION_FACULTY_IDS.filter((id) => id !== 'all');
@@ -46,7 +47,8 @@ function Pill({ label, active, onPress }: { label: string; active: boolean; onPr
 }
 
 export default function BulkPermissionsManager() {
-  const [lang, setLang] = useState<Lang>('he');
+  const { activeRole } = useActiveRole();
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -147,7 +149,7 @@ export default function BulkPermissionsManager() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F3FF' }}>
-      <TopBar name="" role={(userRole as any) ?? 'system_admin'} lang={lang} isRtl={isRtl} onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')} />
+      <TopBar name="" role={activeRole ?? (userRole as any) ?? 'system_admin'} lang={lang} isRtl={isRtl} onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')} />
 
       <ResponsiveScreen>
       <ScrollView contentContainerStyle={{ padding: 16 }}>

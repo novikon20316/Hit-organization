@@ -5,15 +5,9 @@
 // for the web admin screens (app/globals.css's --admin-* tokens) — the hex
 // values below are the same ones, so the two platforms visually match.
 //
-// The full CRUD console (users/projects/milestones management) that used to
-// be the system_admin home is reachable via TopBar's "☰" — opened full-screen
-// (TopBar's fullScreenMenu prop) with every nav/directory destination from
-// constants/adminMenu.ts, mirroring web's sidebar (web/app/admin/
-// navConfig.ts). That used to be a separate "Open Admin Panel" button below
-// pushing a dedicated app/admin/menu.tsx screen; folded into the hamburger
-// so there's a single, consistent way to reach the rest of the admin console
-// from every admin screen (see app/admin/panel.tsx, which sets up the same
-// menu items) instead of two different-looking "more options" entry points.
+// The full CRUD console (users/projects/milestones management) is reached from
+// TopBar's "☰" menu and the tab row under it, like every role's screens — see
+// components/roleMenu.ts.
 // Individual sections still live at app/admin/panel.tsx?tab=....
 //
 // Every tile here is backed by real data already used elsewhere in the app,
@@ -29,6 +23,7 @@
 //    + POST/DELETE /api/admin/system/maintenance endpoints and the same
 //    MaintenanceModal component app/admin/panel.tsx already uses.
 
+import { useDashboardModal } from '@/hooks/useDashboardParams';
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Switch, ActivityIndicator, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -40,8 +35,8 @@ import { TopBar, StatCard } from '@/components/shared';
 import { MaintenanceModal } from '@/components/modals';
 import { BackgroundHealthCard } from '@/components/BackgroundHealthCard';
 import { RecoveryStatusCard } from '@/components/RecoveryStatusCard';
-import type { Lang } from '@/components/i18n';
 import { ap } from '@/constants/theme';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 // Same "online" definition as web/app/admin/live-transportation/page.tsx —
 // comfortably exceeds usePresenceHeartbeat's send interval so a session
@@ -72,7 +67,7 @@ const ERROR_KIND_ICON: Record<ErrorReportRow['kind'], string> = {
 
 export default function AdminOverviewScreen() {
   const router = useRouter();
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
   const [adminName, setAdminName] = useState('');
   const [loading, setLoading] = useState(true);
@@ -117,7 +112,7 @@ export default function AdminOverviewScreen() {
     } catch {} finally {
       setLoading(false);
     }
-  }, []);
+  }, [setLang]);
 
   useEffect(() => {
     fetchProfileAndSummary();
@@ -246,6 +241,10 @@ export default function AdminOverviewScreen() {
     }
   };
 
+  useDashboardModal({
+    maintenance: () => { setMaintenanceModal(true); fetchMaintenanceStatus(); },
+  }, !loading);
+
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingRoot}>
@@ -265,7 +264,6 @@ export default function AdminOverviewScreen() {
         fullScreenMenu
         isHome
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
-        onMaintenance={() => { setMaintenanceModal(true); fetchMaintenanceStatus(); }}
       />
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.wideTile}>

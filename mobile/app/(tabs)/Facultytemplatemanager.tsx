@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import {
   View, Text, ScrollView, Pressable,
   ActivityIndicator, Modal, TextInput, Alert,
@@ -17,6 +18,7 @@ import {
   TEMPLATE_EDITOR_FIELD_GUIDE, TEMPLATE_EDITOR_GUIDE_KEY,
   REJECT_PROPOSAL_FIELD_GUIDE, REJECT_PROPOSAL_GUIDE_KEY,
 } from '@/constants/facultyAdminFieldGuide';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 function templateGuideEntry(key: string) {
   return TEMPLATE_EDITOR_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -71,8 +73,9 @@ function typeLabel(type: TemplateType, lang: Lang): string {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function FacultyTemplateManager() {
+  const { activeRole } = useActiveRole();
   const router = useRouter();
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [adminName,    setAdminName]    = useState('');
@@ -306,7 +309,7 @@ export default function FacultyTemplateManager() {
     <SafeAreaView style={s.root}>
       <TopBar
         name={adminName}
-        role="faculty_admin"
+        role={activeRole ?? 'faculty_admin'}
         lang={lang}
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}

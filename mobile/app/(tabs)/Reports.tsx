@@ -16,7 +16,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth } from '../../src/firebase/firebase';
-import type { Lang } from '../../components/i18n';
 import { TopBar } from '../../components/shared';
 import { apiClient } from '../../src/api/apiClient';
 import {
@@ -27,6 +26,7 @@ import ReportView, { type OpenReport } from '../../components/reports/ReportView
 import { useSavedPreferences } from '../../components/reports/useSavedPreferences';
 import { SavedChoicesBar, rememberChoice } from '../../components/reports/SavedChoicesBar';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 // ─── Report type catalog ───────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ const REPORTS: ReportDef[] = [
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function Reports() {
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [userName, setUserName] = useState('');

@@ -542,9 +542,8 @@ class ApiClient {
 
   /** Mirrors web's apiClient.getCoordinatorStatistics's supervisorPaymentRates
    *  + supervisorCreditPoints fields — used only by the standalone Supervisor
-   *  Credit Points screen (mobile has no Statistics screen at all, see
-   *  constants/adminMenu.ts's comment), so the other statistics fields
-   *  aren't typed here. */
+   *  Credit Points screen (mobile has no Statistics screen at all), so
+   *  the other statistics fields aren't typed here. */
   async getSupervisorCreditPointsData() {
     const response = await this.api.get('/api/project-coordinator/statistics');
     return response.data as {

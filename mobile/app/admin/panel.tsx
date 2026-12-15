@@ -1,4 +1,5 @@
 // app/admin/panel.tsx
+import { useDashboardTab } from '@/hooks/useDashboardParams';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
@@ -48,7 +49,7 @@ import { ap, palette } from '../../constants/theme';
 import {ROLE_LABELS} from '../../constants';
 import { AdminProfileDetailsModal } from '@/components/modals/AdminProfileDetailsModal';
 import { profileFieldLabel, type ProfileField } from '@/constants/profileFields';
-import {NewUserModal, AddStudentToProjectModal, MaintenanceModal, EditUserModal, NewProjectModal, ScheduleDefenseModal, BulkDueDateModal, StudentStatusesModal, Enforce2FAModal} from '@/components/modals';
+import {NewUserModal, AddStudentToProjectModal, EditUserModal, NewProjectModal, ScheduleDefenseModal, BulkDueDateModal, StudentStatusesModal, Enforce2FAModal} from '@/components/modals';
 import AddRosterEntryModal from '@/components/modals/AddRosterEntryModal';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import type { PrerequisiteSpec } from '@/components/Prerequisites';
@@ -56,6 +57,7 @@ import FloatingActionMenu from '@/components/FloatingActionMenu';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { ArchivedProjectsSection } from '@/components/ArchivedProjectsSection';
 import { isCompletedStatus } from '@/components/MilestoneRoadmap';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 // Mirrors server/src/services/studentRoster.ts's importApprovedStudentsFromBuffer
 // column parsing exactly — keep in sync if that function's expected columns change.
@@ -117,9 +119,9 @@ export default function PanelScreen() {
   const router = useRouter();
   const [projectFile, setProjectFile] = useState<string | null>(null);
   const [projectName, setProjectName] = useState<string | null>(null);
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
-  const { projectId, tab: tabParam } = useLocalSearchParams<{ projectId: string; tab?: string }>();
+  const { projectId } = useLocalSearchParams<{ projectId: string }>();
   const [loading, setLoading] = useState(true);
   const [adminName, setAdminName] = useState('');
   const [showNewUser, setShowNewUser] = useState(false);
@@ -141,14 +143,9 @@ export default function PanelScreen() {
   // web dashboard already supports.
   type AdminPanelTab = 'overview' | 'users' | 'projects' | 'milestones' | 'defenseAccess' | 'feedback' | 'studentRoster' | 'signoffs' | 'archived';
   const ADMIN_PANEL_TABS: AdminPanelTab[] = ['overview', 'users', 'projects', 'milestones', 'defenseAccess', 'feedback', 'studentRoster', 'signoffs', 'archived'];
-  const [activeTab] = useState<AdminPanelTab>(
-    ADMIN_PANEL_TABS.includes(tabParam as AdminPanelTab) ? (tabParam as AdminPanelTab) : 'overview'
-  );
-  // Section switching happens via TopBar's ☰ full-screen menu (each row
-  // pushes this screen with a different `tab` param — see components/roleMenu.ts,
-  // built from constants/adminMenu.ts) — this screen just displays
-  // whichever tab it was opened with, so the header reflects that tab
-  // instead of the old in-page pill strip.
+  const [activeTab] = useDashboardTab(ADMIN_PANEL_TABS, 'overview');
+  // Sections are switched from the ☰ menu and the tab row under TopBar (see
+  // components/roleMenu.ts); the header below names the open one.
   const ADMIN_TAB_META: Record<AdminPanelTab, { icon: string; label: Record<Lang, string> }> = {
     overview: { icon: '📊', label: { he: 'סקירה', en: 'Overview' } },
     users: { icon: '👥', label: { he: 'ניהול משתמשים', en: 'User Management' } },
@@ -275,7 +272,6 @@ export default function PanelScreen() {
   // constants/permissions.ts's majorsForFaculty.
   const [newUserAssignedMajors, setNewUserAssignedMajors] = useState<string[]>([]);
 // -----------------------------------------------------------------------------
-  const [maintenanceModal, setMaintenanceModal] = useState(false);
   const [enforce2FAModal, setEnforce2FAModal] = useState(false);
   const [studentStatusesModal, setStudentStatusesModal] = useState(false);
   // Resolved once per screen load (not per user row) — used to render each
@@ -288,21 +284,6 @@ export default function PanelScreen() {
   const [fallDay, setFallDay]         = useState('1');
   const [springMonth, setSpringMonth] = useState('3');
   const [springDay, setSpringDay]     = useState('1');
-  const [maintenanceTitle, setMaintenanceTitle] = useState('');
-  const [warnDays, setWarnDays]       = useState(0);
-  const [warnHours, setWarnHours]     = useState(2);
-  const [warnMinutes, setWarnMinutes] = useState(0);
-
-  const [durDays, setDurDays]         = useState(0);
-  const [durHours, setDurHours]       = useState(4);
-  const [durMinutes, setDurMinutes]   = useState(0);
-  const [blockedRoles, setBlockedRoles] = useState<string[]>([]);
-  const [broadcastEnabled, setBroadcastEnabled] = useState(true);
-  // Mobile's own live maintenance status — fetched whenever the modal opens
-  // so the "End now" button there can end it early without switching to
-  // the web admin panel.
-  const [maintenanceStatus, setMaintenanceStatus] = useState<{ isActive: boolean; title: string; endsAt: string | null } | null>(null);
-  const [deactivatingMaintenance, setDeactivatingMaintenance] = useState(false);
   // ── New project modal state ───────────────────────────────────────────────
   const fetchSupervisorsSeqRef = useRef(0);
   const [newProjectFacultyIds, setNewProjectFacultyIds] = useState<string[]>([]);
@@ -1232,51 +1213,6 @@ export default function PanelScreen() {
     );
   };
 
-  const saveMaintenance = async () => {
-    try {
-      const warnMs =
-        warnDays * 86_400_000 + warnHours * 3_600_000 + warnMinutes * 60_000;
-      const durMs =
-        durDays  * 86_400_000 + durHours  * 3_600_000 + durMinutes  * 60_000;
-
-    await apiClient.post('/api/admin/system/maintenance', {
-      // Mobile only ever manages its own maintenance flag from here — web
-      // and mobile are independent now (see server/src/services/maintenanceStatus.ts),
-      // and the dual-platform control panel lives in the web admin panel.
-      platform:          'mobile',
-      title: maintenanceTitle.trim() || 'Scheduled Maintenance',
-      shutdownAt:        Date.now() + warnMs,   // when the app shuts down
-      maintenanceDurMs:  durMs,                 // how long it stays down
-      broadcastEnabled,
-    });
-
-      Alert.alert('Success', lang === 'he' ? 'מצב תחזוקה הופעל' : 'Maintenance mode activated');
-      setMaintenanceModal(false);
-    } catch {}
-  };
-
-  const fetchMaintenanceStatus = async () => {
-    try {
-      const res = await apiClient.get('/api/system/maintenance-status', { params: { platform: 'mobile' } });
-      setMaintenanceStatus(res.data);
-    } catch (e) {
-      setMaintenanceStatus(null);
-    }
-  };
-
-  const deactivateMaintenance = async () => {
-    setDeactivatingMaintenance(true);
-    try {
-      await apiClient.delete('/api/admin/system/maintenance', { data: { platform: 'mobile' } });
-      await fetchMaintenanceStatus();
-      Alert.alert('✅', lang === 'he' ? 'מצב התחזוקה בוטל' : 'Maintenance mode ended');
-    } catch (e) {
-      Alert.alert('Error', lang === 'he' ? 'ביטול מצב התחזוקה נכשל' : 'Failed to end maintenance mode');
-    } finally {
-      setDeactivatingMaintenance(false);
-    }
-  };
-
   const openAcademicCalendar = async () => {
     setAcademicCalendarModal(true);
     setAcademicCalendarLoading(true);
@@ -1341,7 +1277,6 @@ export default function PanelScreen() {
         isRtl={isRtl}
         fullScreenMenu
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
-        onMaintenance={() => { setMaintenanceModal(true); fetchMaintenanceStatus(); }}
         onBeforeSignOut={() => {
           unsubUsersRef.current?.();
           unsubProjectsRef.current?.();
@@ -1583,10 +1518,6 @@ export default function PanelScreen() {
                   );
                 })}
             </View>
-            {/* Manage Student Info Files / Academic Year Management / Bulk
-                Permissions by Role moved into the TopBar's ☰ menu
-                (extraMenuItems above) — same routes, no functionality
-                dropped, just decluttered off this tab. */}
           </>
         )}
 
@@ -2853,35 +2784,6 @@ export default function PanelScreen() {
         lang={lang}
       />
 
-      <MaintenanceModal
-        visible={maintenanceModal}
-        setVisible={setMaintenanceModal}
-        lang={lang}
-
-        currentStatus={maintenanceStatus}
-        onDeactivate={deactivateMaintenance}
-        deactivating={deactivatingMaintenance}
-
-        title={maintenanceTitle}
-        setTitle={setMaintenanceTitle}
-        warnDays={warnDays}
-        setWarnDays={setWarnDays}
-        warnHours={warnHours}
-        setWarnHours={setWarnHours}
-        warnMinutes={warnMinutes}
-        setWarnMinutes={setWarnMinutes}
-        durDays={durDays}
-        setDurDays={setDurDays}
-        durHours={durHours}
-        setDurHours={setDurHours}
-        durMinutes={durMinutes}
-        setDurMinutes={setDurMinutes}
-        broadcastEnabled={broadcastEnabled}
-        setBroadcastEnabled={setBroadcastEnabled}
-        blockedRoles={blockedRoles}
-        setBlockedRoles={setBlockedRoles}
-        onSave={saveMaintenance}
-      />
       {/* ── Add Student to Project Modal ── */}
       <AddStudentToProjectModal
         visible={addStudentModal}

@@ -11,7 +11,7 @@ import type { View } from 'react-native';
 
 interface OnboardingTourContextValue {
   registerTarget: (key: string, ref: RefObject<View | null>) => void;
-  unregisterTarget: (key: string) => void;
+  unregisterTarget: (key: string, ref: RefObject<View | null>) => void;
   getTarget: (key: string) => RefObject<View | null> | undefined;
   /** Bumped on every register/unregister — the ref map itself isn't state,
    *  so OnboardingTourOverlay depends on this to know when to re-measure. */
@@ -29,7 +29,10 @@ export function OnboardingTourProvider({ children }: { children: ReactNode }) {
     setTargetVersion((v) => v + 1);
   }, []);
 
-  const unregisterTarget = useCallback((key: string) => {
+  // Only the ref that is still registered: several stacked screens can hold
+  // the same key (the ☰ button), and closing one must not drop another's.
+  const unregisterTarget = useCallback((key: string, ref: RefObject<View | null>) => {
+    if (targets.current.get(key) !== ref) return;
     targets.current.delete(key);
     setTargetVersion((v) => v + 1);
   }, []);

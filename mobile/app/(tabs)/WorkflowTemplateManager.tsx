@@ -11,6 +11,7 @@
 // is approved by the faculty itself (faculty_admin/coordinator) — see
 // server/src/controllers/workflowTemplateController.ts's canApprove().
 
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, Pressable,
@@ -27,6 +28,7 @@ import { getFilteredPrograms } from '../../constants/faculties';
 import { apiClient } from '../../src/api/apiClient';
 import TemplateReviewModal from '../../components/modals/TemplateReviewModal';
 import { semesterEndLabel, type SemesterEndSpec } from '../../constants/semesterEnd';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -392,7 +394,8 @@ function chainSummary(chain: MilestoneRoutingSpec, lang: Lang): string {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function WorkflowTemplateManager() {
-  const [lang, setLang] = useState<Lang>('he');
+  const { activeRole } = useActiveRole();
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [loading, setLoading]     = useState(true);
@@ -698,7 +701,7 @@ export default function WorkflowTemplateManager() {
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F3FF' }}>
       <TopBar
         name={userName}
-        role={(userRole as any) ?? 'faculty_admin'}
+        role={activeRole ?? (userRole as any) ?? 'faculty_admin'}
         lang={lang}
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}

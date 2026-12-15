@@ -9,11 +9,11 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
 import { apiClient } from '@/src/api/apiClient';
-import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
+import { facultyLabel, type FacultyId } from '@/components/i18n';
 import { ap } from '@/constants/theme';
 import { ScreenTopBar } from '@/components/ScreenTopBar';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 type PaymentCategory = 'msc_thesis' | 'msc_project' | 'bsc_project';
 type RateRow = Record<PaymentCategory, number | null>;
@@ -28,8 +28,7 @@ const CATEGORY_LABELS: Record<PaymentCategory, { he: string; en: string }> = {
 const EMPTY_ROW: RateRow = { msc_thesis: null, msc_project: null, bsc_project: null };
 
 export default function SupervisorCreditPointsScreen() {
-  const { lang: langParam } = useLocalSearchParams<{ lang?: string }>();
-  const [lang, setLang] = useState<Lang>(langParam === 'en' ? 'en' : 'he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [allowedFacultyIds, setAllowedFacultyIds] = useState<string[]>([]);

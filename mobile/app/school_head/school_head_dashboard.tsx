@@ -17,7 +17,8 @@ import {
   ActivityIndicator, Alert, RefreshControl, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useScreenLang } from '@/hooks/useScreenLang';
 import { auth } from '../../src/firebase/firebase';
 import { apiClient } from '@/src/api/apiClient';
 import { TopBar } from '../../components/shared';
@@ -40,7 +41,7 @@ function labelForMajor(major: string, lang: Lang): string {
   }
   return major;
 }
-import { useNotifications } from '@/src/context/NotificationsContext';
+import { useDashboardTab } from '@/hooks/useDashboardParams';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -150,24 +151,14 @@ const URGENCY_COLOR: Record<PendingApproval['urgency'], string> = {
 
 export default function SchoolHeadDashboard() {
   const router = useRouter();
-  const [lang, setLang]      = useState<Lang>('he');
+  const [lang, setLang]      = useScreenLang();
   const [loading, setLoading]      = useState(true);
   const [refreshing, setRefreshing]= useState(false);
   const [data, setData]            = useState<DashboardData | null>(null);
 
   type SchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'students';
   const SCHOOL_HEAD_TABS: SchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'students'];
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const [activeTab, setActiveTab]  = useState<SchoolHeadTab>(
-    SCHOOL_HEAD_TABS.includes(tabParam as SchoolHeadTab) ? (tabParam as SchoolHeadTab) : 'overview'
-  );
-
-  const { unreadByTargetScreen, markTabSeen } = useNotifications();
-  useEffect(() => {
-    if (activeTab === 'approvals' && (unreadByTargetScreen['school_head_approvals'] ?? 0) > 0) {
-      markTabSeen(['school_head_approvals']);
-    }
-  }, [activeTab, unreadByTargetScreen, markTabSeen]);
+  const [activeTab] = useDashboardTab(SCHOOL_HEAD_TABS, 'overview');
 
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [drill, setDrill] = useState<{ major: string; category: MajorCategory } | null>(null);
@@ -277,15 +268,6 @@ export default function SchoolHeadDashboard() {
     );
   }
 
-  const tabs = [
-    { key: 'overview'  as const, he: 'סקירה כללית',    en: 'Overview',        badge: 0 },
-    { key: 'approvals' as const, he: 'ממתין לאישורי',  en: 'Pending',         badge: data?.pendingApprovals.length ?? 0 },
-    { key: 'stuck'     as const, he: 'תקועים',         en: 'Stuck',           badge: data?.stuckStudents.length ?? 0 },
-    { key: 'examiners' as const, he: 'עומס בוחנים',    en: 'Examiners',       badge: 0 },
-    { key: 'grades'    as const, he: 'ציונים מאושרים', en: 'Approved Grades', badge: 0 },
-    { key: 'students'  as const, he: 'רשימת סטודנטים', en: 'Students List',   badge: 0 },
-  ];
-
   return (
     <SafeAreaView style={s.root}>
       <TopBar
@@ -295,6 +277,10 @@ export default function SchoolHeadDashboard() {
         isRtl={lang === 'he'}
         onToggleLang={() => setLang(l => l === 'he' ? 'en' : 'he')}
         isHome
+        tabBadges={{
+          approvals: data?.pendingApprovals.length ?? 0,
+          stuck: data?.stuckStudents.length ?? 0,
+        }}
       />
 
       {data?.noScopeAssigned && (
@@ -321,25 +307,6 @@ export default function SchoolHeadDashboard() {
           </View>
         ))}
       </View>
-
-      {/* Tab bar */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabBar}>
-        {tabs.map(tab => (
-          <Pressable
-            key={tab.key}
-            style={[s.tab, activeTab === tab.key && s.tabActive]}
-            onPress={() => setActiveTab(tab.key)}
-            accessibilityRole="button"
-          >
-            <Text style={[s.tabText, activeTab === tab.key && s.tabTextActive]} numberOfLines={1}>
-              {lang === 'he' ? tab.he : tab.en}
-            </Text>
-            {tab.badge > 0 && (
-              <View style={s.badge}><Text style={s.badgeText}>{tab.badge}</Text></View>
-            )}
-          </Pressable>
-        ))}
-      </ScrollView>
 
       <ScrollView
         contentContainerStyle={s.scroll}

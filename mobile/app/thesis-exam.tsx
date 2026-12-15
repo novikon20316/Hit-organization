@@ -22,6 +22,7 @@ import { C, THESIS_EXAM_STEPS, THESIS_EXAM_STATUS_LABEL, formatExamDay, formatEx
 import { AvailabilityPicker, Stepper, daysBetween, todayIso, isShabbat, EXAM_DAY_START, EXAM_MIN_MINUTES, fridayLatestEnd, latestEndFor, shiftTime } from '@/components/thesisExam/AvailabilityPicker';
 import { ThesisExamForm, type ThesisExamFormSource } from '@/components/thesisExam/ThesisExamForm';
 import DataTable, { Cell } from '@/components/ui/DataTable';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 type DoneFilter = 'all' | 'open' | 'done';
 const isExamDone = (e: ThesisExamCard) => e.status === 'exam_completed';
@@ -37,7 +38,7 @@ const errText = (err: any, fallback: string) => err?.response?.data?.message ?? 
 
 export default function ThesisExamScreen() {
   const params = useLocalSearchParams<{ lang?: string; milestoneId?: string }>();
-  const [lang, setLang] = useState<Lang>(params.lang === 'en' ? 'en' : 'he');
+  const [lang, setLang] = useScreenLang();
   const he = lang === 'he';
   const isRtl = he;
   const [exams, setExams] = useState<ThesisExamCard[]>([]);

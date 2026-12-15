@@ -7,6 +7,7 @@
 // path out even after actually reaching their final year (see
 // server/src/controllers/userController.ts's computeIsEligible fix).
 
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, TextInput,
@@ -14,10 +15,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth } from '../../src/firebase/firebase';
-import type { Lang } from '../../components/i18n';
 import { TopBar } from '../../components/shared';
 import { ResponsiveScreen } from '../../components/ResponsiveScreen';
 import { apiClient } from '../../src/api/apiClient';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 interface StudentResult {
   id: string;
@@ -35,7 +36,8 @@ interface StudentResult {
 }
 
 export default function AcademicYearManager() {
-  const [lang, setLang] = useState<Lang>('he');
+  const { activeRole } = useActiveRole();
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [query, setQuery] = useState('');
@@ -166,7 +168,7 @@ export default function AcademicYearManager() {
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F3FF' }}>
       <TopBar
         name=""
-        role="system_admin"
+        role={activeRole ?? 'system_admin'}
         lang={lang}
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}

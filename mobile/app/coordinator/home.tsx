@@ -12,7 +12,7 @@ import { auth, db } from '../../src/firebase/firebase';
 import { doc, getDoc, collection, query, where, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import type { CoordinatorScope } from '@/constants/permissions';
 import ProposalRecommendationModal from '@/components/modals/ProposalRecommendationModal';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import type { Lang } from '../../components/i18n';
 import { TopBar, FacultyBadge, getFacultyColor } from '../../components/shared';
 import {type GradeWeights } from '../../components/Milestoneservice';
@@ -38,7 +38,7 @@ import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { ArchivedProjectsSection } from '@/components/ArchivedProjectsSection';
 import { useNotifications } from '@/src/context/NotificationsContext';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
-import { TourTarget } from '@/components/onboarding/TourTarget';
+import { useDashboardTab } from '@/hooks/useDashboardParams';
 import { ap } from '@/constants/theme';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
@@ -69,6 +69,7 @@ import {
 import {
   STUDENTS_REPORT_TAB_FIELD_GUIDE, STUDENTS_REPORT_TAB_GUIDE_KEY,
 } from '@/constants/administrativeCoordinatorFieldGuide';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 function assignGuideEntry(key: string) {
   return ASSIGN_EXAMINERS_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -276,7 +277,7 @@ const apStyles = StyleSheet.create({
 
 export default function CoordinatorHome() {
   const router = useRouter();
-  const [lang, setLang] = useState<Lang>('he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
 
   const [coordinatorName, setCoordinatorName] = useState('');
@@ -291,34 +292,8 @@ export default function CoordinatorHome() {
   // ?tab= convention the web dashboard already supports.
   type CoordinatorTab = 'overview' | 'pending' | 'defense' | 'inProgress' | 'milestones' | 'deadlines' | 'recommendations' | 'signoffs' | 'archived' | 'studentsReport';
   const COORDINATOR_TABS: CoordinatorTab[] = ['overview', 'pending', 'defense', 'inProgress', 'milestones', 'deadlines', 'recommendations', 'signoffs', 'archived', 'studentsReport'];
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const [activeTab, setActiveTab] = useState<CoordinatorTab>(
-    COORDINATOR_TABS.includes(tabParam as CoordinatorTab) ? (tabParam as CoordinatorTab) : 'overview'
-  );
-  // "New since last opened" badges — driven by unread notifications bucketed
-  // by targetScreen, same mechanism as web's SidebarShell.tsx. Visiting a tab
-  // clears its notification badge, independent of any live queue-size count
-  // (e.g. Pending Approval's count of everything currently pending) the tab
-  // may also show.
-  const { unreadByTargetScreen, markTabSeen, thesisExamTasks } = useNotifications();
-  const TAB_BADGE_TARGET_SCREENS: Partial<Record<CoordinatorTab, string>> = {
-    pending: 'coordinator_pending',
-    defense: 'coordinator_defense',
-    signoffs: 'coordinator_signoffs',
-    deadlines: 'coordinator_deadlines',
-    archived: 'coordinator_archived',
-  };
-  const newItemBadgeFor = (tab: CoordinatorTab) => {
-    const targetScreen = TAB_BADGE_TARGET_SCREENS[tab];
-    return targetScreen ? (unreadByTargetScreen[targetScreen] ?? 0) : 0;
-  };
-  useEffect(() => {
-    const targetScreen = TAB_BADGE_TARGET_SCREENS[activeTab];
-    if (targetScreen && (unreadByTargetScreen[targetScreen] ?? 0) > 0) {
-      markTabSeen([targetScreen]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TAB_BADGE_TARGET_SCREENS is a stable literal, re-declared each render but never changing shape
-  }, [activeTab, unreadByTargetScreen, markTabSeen]);
+  const [activeTab, setActiveTab] = useDashboardTab(COORDINATOR_TABS, 'overview');
+  const { thesisExamTasks } = useNotifications();
   const [defenseSort, setDefenseSort] = useState<'daysLeft' | 'needsExaminers' | 'name'>('daysLeft');
   const [deadlines, setDeadlines] = useState<any[]>([]);
   // Committee reviews/chair decisions waiting on the signed-in user — the
@@ -1413,78 +1388,13 @@ export default function CoordinatorHome() {
         isRtl={isRtl}
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
         isHome
+        tabCounts={{ inProgress: inProgressProjects.length }}
+        tabBadges={{
+          pending: pendingMilestones.length,
+          defense: listedDefenseCards.length,
+          recommendations: examinerRecs.length,
+        }}
       />
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBar}>
-        {([
-          // Overview is the default landing tab (see the useState above) —
-          // a read-only summary, matching the same change on web's
-          // coordinator dashboard.
-          { key: 'overview', heLabel: 'סקירה', enLabel: 'Overview', badge: 0 },
-          { key: 'inProgress', heLabel: 'פרויקטים פעילים', enLabel: 'In Progress',       badge: inProgressProjects.length },
-          { key: 'pending', heLabel: 'ממתין לאישור', enLabel: 'Pending Approval', badge: pendingMilestones.length },
-          { key: 'defense', heLabel: 'הגנות',         enLabel: 'Defenses',         badge: listedDefenseCards.length },
-          { key: 'milestones', heLabel: 'אבני דרך', enLabel: 'Milestones', badge: 0 },
-          { key: 'recommendations', heLabel: 'המלצות בוחנים', enLabel: 'Examiner Recs', badge: examinerRecs.length },
-          { key: 'signoffs', heLabel: 'ממתין לאישור ציונים ובוחנים', enLabel: 'Awaiting Grade/Examiner Approval', badge: newItemBadgeFor('signoffs') },
-        ] as const).map((tab) => (
-          <TourTarget key={tab.key} tourKey={tab.key}>
-            <Pressable
-              style={[styles.tab, activeTab === tab.key && styles.tabActive]}
-              onPress={() => setActiveTab(tab.key)}
-              accessibilityRole="button"
-            >
-              <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]} numberOfLines={1}>
-                {lang === 'he' ? tab.heLabel : tab.enLabel}
-              </Text>
-              {tab.badge > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{tab.badge}</Text>
-                </View>
-              )}
-            </Pressable>
-          </TourTarget>
-        ))}
-        <TourTarget tourKey="deadlines">
-          <Pressable
-            style={[styles.tab, activeTab === 'deadlines' && styles.tabActive]}
-            onPress={() => setActiveTab('deadlines')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.tabText} numberOfLines={1}>{lang === 'he' ? 'מועדי הגשה' : 'DeadLines'}</Text>
-            {newItemBadgeFor('deadlines') > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{newItemBadgeFor('deadlines')}</Text>
-              </View>
-            )}
-          </Pressable>
-        </TourTarget>
-        {activeRole !== 'administrative_secretary' && (
-          <TourTarget tourKey="archived">
-            <Pressable
-              style={[styles.tab, activeTab === 'archived' && styles.tabActive]}
-              onPress={() => setActiveTab('archived')}
-              accessibilityRole="button"
-            >
-              <Text style={styles.tabText} numberOfLines={1}>{lang === 'he' ? 'ארכיון' : 'Archived'}</Text>
-              {newItemBadgeFor('archived') > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{newItemBadgeFor('archived')}</Text>
-                </View>
-              )}
-            </Pressable>
-          </TourTarget>
-        )}
-        <TourTarget tourKey="studentsReport">
-          <Pressable
-            style={[styles.tab, activeTab === 'studentsReport' && styles.tabActive]}
-            onPress={() => setActiveTab('studentsReport')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.tabText} numberOfLines={1}>{lang === 'he' ? 'דוח סטודנטים' : 'Students Report'}</Text>
-          </Pressable>
-        </TourTarget>
-      </ScrollView>
 
       <ScrollView ref={contentScrollRef} contentContainerStyle={styles.content}>
 
@@ -2608,13 +2518,10 @@ export default function CoordinatorHome() {
         corner="bottom-right"
         color="#8B5CF6"
         actions={[
-          { key: 'templates', icon: '🧬', label: lang === 'he' ? 'ניהול תבניות אבני דרך' : 'Manage Milestone Templates', onPress: () => router.push('/WorkflowTemplateManager' as any) },
-          { key: 'reports', icon: '📊', label: lang === 'he' ? 'דוחות' : 'Reports', onPress: () => router.push('/Reports' as any) },
           { key: 'import', icon: '📥', label: lang === 'he' ? 'ייבוא סגל' : 'Import Staff', onPress: handleImportStaff, loading: importingStaff },
           { key: 'rosterTemplate', icon: '⬇️', label: lang === 'he' ? 'תבנית לרשימת סטודנטים' : 'Student Roster Template', onPress: handleDownloadRosterTemplate, loading: downloadingRosterTemplate },
           { key: 'importRoster', icon: '🎓', label: lang === 'he' ? 'ייבוא רשימת סטודנטים' : 'Import Student Roster', onPress: handleImportStudentRoster, loading: importingRoster },
           { key: 'export', icon: '📤', label: lang === 'he' ? 'ייצוא לאקסל' : 'Export Roster', onPress: handleExportUsers, loading: exportingUsers },
-          { key: 'projectRecords', icon: '📜', label: lang === 'he' ? 'רישומי פרויקטים' : 'Project Records', onPress: () => router.push({ pathname: '/coordinator/records', params: { lang } } as any) },
         ]}
       />
 

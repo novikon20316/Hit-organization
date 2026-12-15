@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import * as SecureStore from 'expo-secure-store';
 import type { AppRole } from '@/components/i18n';
 import { highestRankedRole, isValidRole } from '@/firebase/roles';
+import type { CoordinatorScopeLike } from '@/components/roleMenu';
 import { setCurrentLang } from '@/src/api/currentLang';
 
 function activeRoleStorageKey(uid: string): string {
@@ -37,6 +38,9 @@ interface ActiveRoleContextValue {
    *  who's also a supervisor) can post their own project from whichever
    *  dashboard they land on, without a second fetch. */
   facultyId: string;
+  /** The faculties/majors this user is responsible for — decides which
+   *  scope-limited screens the menu lists (components/roleMenu.ts). */
+  coordinatorScopes: CoordinatorScopeLike[];
   /** This user's saved language preference — carried through so
    *  OnboardingTourOverlay (mounted once at the app root) doesn't need its
    *  own profile fetch just to know which language to render in. */
@@ -68,6 +72,7 @@ interface ActiveRoleContextValue {
     language?: 'he' | 'en',
     hasSeenOnboardingTour?: boolean,
     seenFieldGuides?: string[],
+    coordinatorScopes?: CoordinatorScopeLike[],
   ) => void;
 }
 
@@ -77,6 +82,7 @@ export function ActiveRoleProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState('');
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [facultyId, setFacultyId] = useState('');
+  const [coordinatorScopes, setCoordinatorScopes] = useState<CoordinatorScopeLike[]>([]);
   const [language, setLanguage] = useState<'he' | 'en'>('he');
   const [hasSeenOnboardingTour, setHasSeenOnboardingTour] = useState(false);
   const [seenFieldGuides, setSeenFieldGuides] = useState<string[]>([]);
@@ -89,6 +95,7 @@ export function ActiveRoleProvider({ children }: { children: ReactNode }) {
     newLanguage?: 'he' | 'en',
     newHasSeenOnboardingTour?: boolean,
     newSeenFieldGuides?: string[],
+    newCoordinatorScopes?: CoordinatorScopeLike[],
   ) => {
     setUid(newUid);
     setRoles(newRoles);
@@ -96,6 +103,7 @@ export function ActiveRoleProvider({ children }: { children: ReactNode }) {
     if (newLanguage) { setLanguage(newLanguage); setCurrentLang(newLanguage); }
     setHasSeenOnboardingTour(!!newHasSeenOnboardingTour);
     setSeenFieldGuides(newSeenFieldGuides ?? []);
+    setCoordinatorScopes(newCoordinatorScopes ?? []);
   }, []);
 
   const markOnboardingTourSeen = useCallback(() => setHasSeenOnboardingTour(true), []);
@@ -139,12 +147,12 @@ export function ActiveRoleProvider({ children }: { children: ReactNode }) {
   // the whole app, so an unmemoized object literal here forces every
   // consumer to re-render on every change to any of these fields.
   const value = useMemo<ActiveRoleContextValue>(() => ({
-    roles, activeRole, mainRole, setActiveRole, facultyId, language,
+    roles, activeRole, mainRole, setActiveRole, facultyId, coordinatorScopes, language,
     hasSeenOnboardingTour, markOnboardingTourSeen,
     seenFieldGuides, markFieldGuideSeen,
     sync,
   }), [
-    roles, activeRole, mainRole, setActiveRole, facultyId, language,
+    roles, activeRole, mainRole, setActiveRole, facultyId, coordinatorScopes, language,
     hasSeenOnboardingTour, markOnboardingTourSeen,
     seenFieldGuides, markFieldGuideSeen,
     sync,

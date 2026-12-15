@@ -336,6 +336,10 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      // The default ('firstRoute') sends Back to the first tab (Alerts or
+      // Roles) instead of the screen the user came from, e.g. from Reports
+      // back home or from the template editor back to the template list.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarButton: HapticTab,          // ← your existing haptic press kept

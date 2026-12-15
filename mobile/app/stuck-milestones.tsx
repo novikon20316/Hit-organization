@@ -9,11 +9,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, Pressable, FlatList, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
 import { apiClient } from '@/src/api/apiClient';
 import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
 import { underADayLeftLabel } from '@/utils/timeLeft';
 import { ScreenTopBar } from '@/components/ScreenTopBar';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 type WaitingRole =
   | 'student' | 'supervisor' | 'examiner' | 'coordinator' | 'faculty_admin' | 'administrative_secretary'
@@ -80,8 +80,7 @@ function dueLeftLabel(dueIso: string, lang: Lang, now: number): string {
 }
 
 export default function StuckMilestonesScreen() {
-  const { lang: langParam } = useLocalSearchParams<{ lang?: string }>();
-  const [lang, setLang] = useState<Lang>(langParam === 'en' ? 'en' : 'he');
+  const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
   const L = (he: string, en: string) => (lang === 'he' ? he : en);
 

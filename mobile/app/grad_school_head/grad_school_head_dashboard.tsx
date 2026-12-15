@@ -8,7 +8,7 @@ import {
   ActivityIndicator, Alert, RefreshControl, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { auth } from '../../src/firebase/firebase';
 import { apiClient } from '@/src/api/apiClient';
@@ -36,8 +36,8 @@ import {
   STAFF_TAB_FIELD_GUIDE, STAFF_TAB_GUIDE_KEY,
   STUDENTS_TAB_FIELD_GUIDE, STUDENTS_TAB_GUIDE_KEY,
 } from '@/constants/gradSchoolHeadFieldGuide';
-import { TourTarget } from '@/components/onboarding/TourTarget';
-import { useNotifications } from '@/src/context/NotificationsContext';
+import { useDashboardModal, useDashboardTab } from '@/hooks/useDashboardParams';
+import { useScreenLang } from '@/hooks/useScreenLang';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -170,7 +170,7 @@ const URGENCY_COLOR: Record<PendingApproval['urgency'], string> = {
 
 export default function GradSchoolHeadDashboard() {
   const router               = useRouter();
-  const [lang, setLang]      = useState<Lang>('he');
+  const [lang, setLang]      = useScreenLang();
   const [loading, setLoading]      = useState(true);
   const [refreshing, setRefreshing]= useState(false);
   const [data, setData]            = useState<DashboardData | null>(null);
@@ -179,27 +179,10 @@ export default function GradSchoolHeadDashboard() {
   // web dashboard already supports.
   type GradSchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'staff' | 'students';
   const GRAD_SCHOOL_HEAD_TABS: GradSchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'staff', 'students'];
-  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const [activeTab] = useDashboardTab(GRAD_SCHOOL_HEAD_TABS, 'overview');
+  // A faculty opened from the overview closes when the user leaves that tab.
   const [facultyDrill, setFacultyDrill] = useState<{ facultyId: string; category: FacultyCategory } | null>(null);
-  const [activeTab, setActiveTab]  = useState<GradSchoolHeadTab>(
-    GRAD_SCHOOL_HEAD_TABS.includes(tabParam as GradSchoolHeadTab) ? (tabParam as GradSchoolHeadTab) : 'overview'
-  );
-  // "New since last opened" badges — driven by unread notifications bucketed
-  // by targetScreen, same mechanism as web's SidebarShell.tsx. Visiting a tab
-  // clears its notification badge, independent of any live queue-count the
-  // tab may also show.
-  const { unreadByTargetScreen, markTabSeen } = useNotifications();
-  const TAB_BADGE_TARGET_SCREENS: Partial<Record<GradSchoolHeadTab, string>> = {
-    examiners: 'grad_school_head_examiners',
-    approvals: 'grad_school_head_approvals',
-  };
-  useEffect(() => {
-    const targetScreen = TAB_BADGE_TARGET_SCREENS[activeTab];
-    if (targetScreen && (unreadByTargetScreen[targetScreen] ?? 0) > 0) {
-      markTabSeen([targetScreen]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TAB_BADGE_TARGET_SCREENS is a stable literal, re-declared each render but never changing shape
-  }, [activeTab, unreadByTargetScreen, markTabSeen]);
+  useEffect(() => () => setFacultyDrill(null), [activeTab]);
   // Cross-faculty staff this role can now manage directly (see
   // server/src/config/permissionScopes.ts's DELEGATE_ADMIN_ROLES) — this
   // role had zero user-management endpoints of any kind before this.
@@ -489,6 +472,8 @@ export default function GradSchoolHeadDashboard() {
     }
   };
 
+  useDashboardModal({ newProject: () => setShowNewProject(true) }, !loading);
+
   // ── Loading ────────────────────────────────────────────────────────────────
   if (loading) {
     return (
@@ -501,16 +486,6 @@ export default function GradSchoolHeadDashboard() {
   const showsPeople = activeTab === 'staff' || activeTab === 'students';
   const isRtl = lang === 'he';
 
-  const tabs = [
-    { key: 'overview'  as const, he: 'סקירה כללית',     en: 'Overview',  badge: 0 },
-    { key: 'approvals' as const, he: 'ממתין לאישורי',   en: 'Pending',   badge: data?.pendingApprovals.length ?? 0 },
-    { key: 'stuck'     as const, he: 'תקועים',          en: 'Stuck',     badge: data?.stuckStudents.length ?? 0 },
-    { key: 'examiners' as const, he: 'עומס בוחנים',     en: 'Examiners', badge: unreadByTargetScreen['grad_school_head_examiners'] ?? 0 },
-    { key: 'grades'    as const, he: 'ציונים מאושרים',  en: 'Approved Grades', badge: 0 },
-    { key: 'staff'     as const, he: 'סגל',             en: 'Staff', badge: 0 },
-    { key: 'students'  as const, he: 'רשימת סטודנטים',  en: 'Students List', badge: 0 },
-  ];
-
   return (
     <SafeAreaView style={s.root}>
       <TopBar
@@ -520,18 +495,11 @@ export default function GradSchoolHeadDashboard() {
         isRtl={lang === 'he'}
         onToggleLang={() => setLang(l => l === 'he' ? 'en' : 'he')}
         isHome
-        extraMenuItems={[
-          {
-            key: 'new-project', icon: '📁',
-            label: lang === 'he' ? 'פרסום פרויקט חדש' : 'Post New Project',
-            onPress: () => setShowNewProject(true),
-          },
-        ]}
+        tabBadges={{
+          approvals: data?.pendingApprovals.length ?? 0,
+          stuck: data?.stuckStudents.length ?? 0,
+        }}
       />
-      {/* Manage Milestone Templates / Reports / Bulk Permissions by Role
-          moved into the TopBar's ☰ menu (extraMenuItems above) — same
-          routes, no functionality dropped, just decluttered off the header. */}
-
 
       {/* Stats strip */}
       {!showsPeople && (
@@ -549,26 +517,6 @@ export default function GradSchoolHeadDashboard() {
         ))}
       </View>
       )}
-
-      {/* Tab bar */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabBar}>
-        {tabs.map(tab => (
-          <TourTarget key={tab.key} tourKey={tab.key}>
-            <Pressable
-              style={[s.tab, activeTab === tab.key && s.tabActive]}
-              onPress={() => { setActiveTab(tab.key); setFacultyDrill(null); }}
-              accessibilityRole="button"
-            >
-              <Text style={[s.tabText, activeTab === tab.key && s.tabTextActive]} numberOfLines={1}>
-                {lang === 'he' ? tab.he : tab.en}
-              </Text>
-              {tab.badge > 0 && (
-                <View style={s.badge}><Text style={s.badgeText}>{tab.badge}</Text></View>
-              )}
-            </Pressable>
-          </TourTarget>
-        ))}
-      </ScrollView>
 
       <ScrollView
         contentContainerStyle={s.scroll}

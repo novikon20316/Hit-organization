@@ -30,11 +30,8 @@ export interface HeaderMenuItem {
    *  item list into named sections instead of one flat list. Ignored in the
    *  default dropdown mode, which stays short enough not to need it. */
   sectionTitle?: string;
-  /** The screen this item opens (e.g. '/committees', '/admin/panel?tab=users').
-   *  TopBar compares it with the current route to set `active`. */
-  href?: string;
-  /** The user is already on this item's screen: the row is highlighted and
-   *  can't be tapped. */
+  /** The user is on this item's screen, or on one of the screens it groups:
+   *  the row is highlighted. */
   active?: boolean;
 }
 
@@ -64,9 +61,8 @@ export default function HeaderMenu({ items, isRtl, triggerBadge, fullScreen, tit
       <Pressable
         style={[s.row, isRtl && s.rowReverse, item.active && activeRow]}
         onPress={() => { setOpen(false); item.onPress(); }}
-        disabled={item.active}
         accessibilityRole="button"
-        accessibilityState={{ selected: !!item.active, disabled: !!item.active }}
+        accessibilityState={{ selected: !!item.active }}
       >
         <Text style={s.rowIcon}>{item.icon}</Text>
         <Text
