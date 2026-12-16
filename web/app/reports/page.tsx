@@ -6,6 +6,7 @@
 // role's own permissions allow (enforced server-side, see
 // reportsController.ts's resolveFacultyScope).
 
+import { Suspense } from 'react';
 import { useRequireRole } from '@/hooks/useRequireRole';
 import { useAuth } from '@/contexts/AuthContext';
 import type { AppRole } from '@/lib/roles';
@@ -27,5 +28,10 @@ export default function ReportsPage() {
 
   // Keyed by role: each of a multi-role user's roles has its own saved
   // choices, so switching roles starts the screen over with that role's.
-  return <ProjectFirstReportsFlow key={activeRole} activeRole={activeRole} />;
+  // Suspense: the flow reads ?student= (useSearchParams).
+  return (
+    <Suspense fallback={null}>
+      <ProjectFirstReportsFlow key={activeRole} activeRole={activeRole} />
+    </Suspense>
+  );
 }

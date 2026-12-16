@@ -2341,8 +2341,10 @@ export const apiClient = {
   async setMyGender(gender: 'male' | 'female') {
     return request<{ success: boolean }>('/api/users/me/gender', { method: 'POST', body: { gender } });
   },
-  async setStudentGender(studentId: string, gender: 'male' | 'female' | null) {
-    return request<{ success: boolean }>(`/api/project-coordinator/students/${encodeURIComponent(studentId)}/gender`, { method: 'POST', body: { gender } });
+  /** Staff: correct a student's personal details — only the changed fields;
+   *  all are saved or none (profileFieldsController.ts's updateStudentDetailsByStaff). */
+  async updateStudentPersonalDetails(studentId: string, changes: Record<string, string | null>) {
+    return request<{ success: boolean; changed: string[] }>(`/api/project-coordinator/students/${encodeURIComponent(studentId)}/personal-details`, { method: 'PUT', body: changes });
   },
 
   /** Missing profile details (server/src/controllers/profileFieldsController.ts).
@@ -2931,6 +2933,9 @@ export const apiClient = {
       student: {
         id: string;
         name: string;
+        displayNameHe: string;
+        displayNameEn: string;
+        studentIdNumber: string;
         facultyId: string | null;
         major: string | null;
         degreeType: 'bachelors' | 'masters' | null;
@@ -3014,8 +3019,6 @@ export const apiClient = {
    *  server/src/services/studentTrack.ts's setThesisEligibilityFromAverage.
    *  A subsequent setStudentThesisEligibility call can still override the
    *  result. */
-  /** Coordinator / admin coordinator / system_admin, scoped — see
-   *  studentTrackController.ts's setStudentSpecialization. null clears it. */
   /** The students on one milestone with their contact details — phones are
    *  server-only (server/src/services/privateContact.ts), so the student
    *  forms get teammates' details here instead of reading users/{uid}. */
@@ -3033,13 +3036,6 @@ export const apiClient = {
       `/api/project-coordinator/students/${studentId}/final-report/revoke`,
       { method: 'POST', body: {} },
     );
-  },
-
-  async setStudentSpecialization(studentId: string, specialization: string | null) {
-    return request<{ success: boolean }>(`/api/project-coordinator/students/${studentId}/specialization`, {
-      method: 'POST',
-      body: { specialization },
-    });
   },
 
   /** Coordinator/administrative coordinator/system_admin — replaces the

@@ -21,6 +21,7 @@ import { ap } from '../../constants/theme';
 import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { TrackChangeControl } from '@/components/TrackChangeControl';
+import DataTable, { Cell } from '@/components/ui/DataTable';
 import ManagedStaffSection, { type ManagedStaffRecord } from '@/components/ManagedStaffSection';
 import { DELEGATE_MANAGEABLE_ROLES } from '@/firebase/roles';
 import ChatbotFab from '@/components/ChatbotFab';
@@ -43,6 +44,7 @@ interface StudentRow {
   trackType:        'thesis' | 'masters_project';
   supervisorName:   string;
   currentMilestone: string;
+  currentMilestoneHe?: string;
   primaryStatus:    string;
   subStatus:        string;
   daysInStage:      number;
@@ -228,7 +230,8 @@ export default function ProgramHeadDashboard() {
       !q ||
       s.studentName.toLowerCase().includes(q) ||
       s.supervisorName.toLowerCase().includes(q) ||
-      s.currentMilestone.toLowerCase().includes(q);
+      s.currentMilestone.toLowerCase().includes(q) ||
+      (s.currentMilestoneHe ?? '').toLowerCase().includes(q);
     const matchesOverdue = !filterOverdue || s.isOverdue;
     const matchesTrack   = filterTrack === 'all' || s.trackType === filterTrack;
     return matchesSearch && matchesOverdue && matchesTrack;
@@ -322,44 +325,29 @@ export default function ProgramHeadDashboard() {
             {filteredStudents.length === 0 ? (
               <EmptyState emoji="🎓" text={lang === 'he' ? 'אין סטודנטים להצגה' : 'No students to show'} />
             ) : (
-              filteredStudents.map(st => (
-                <Pressable
-                  key={st.uid}
-                  style={[s.card, { borderLeftColor: st.isOverdue ? '#EF4444' : fc.primary }]}
-                  onPress={() =>
-                    router.push({ pathname: '/records/[projectId]', params: { projectId: st.projectId, lang } } as any)
-                  }
-                  accessibilityRole="link"
-                >
-                  <View style={s.row}>
-                    <Text style={s.cardTitle}>👤 {st.studentName}</Text>
-                    {st.isOverdue && (
-                      <View style={s.overduePill}>
-                        <Text style={s.overduePillText}>⚠️ {tx('overdue', lang)}</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={s.cardSub}>👨‍🏫 {st.supervisorName}</Text>
-                  <Text style={s.cardSub}>
-                    📍 {lang === 'he' ? 'שלב:' : 'Stage:'} {st.currentMilestone}
-                    {'  ·  '}
-                    {st.daysInStage} {lang === 'he' ? 'ימים' : 'days'}
-                  </Text>
-                  <View style={s.row}>
-                    <View style={s.trackPill}>
-                      <Text style={s.trackPillText}>
-                        {st.trackType === 'thesis' ? tx('trackThesis', lang) : tx('trackMastersProject', lang)}
-                      </Text>
-                    </View>
-                    {st.deadline && (
-                      <Text style={s.deadlineText}>
-                        📅 {tx('deadline', lang)}: {st.deadline}
-                      </Text>
-                    )}
-                  </View>
-                  <TrackChangeControl projectId={st.projectId} lang={lang} />
-                </Pressable>
-              ))
+              <DataTable<StudentRow>
+                isRtl={lang === 'he'}
+                rows={filteredStudents}
+                keyOf={st => `${st.projectId}-${st.uid}`}
+                // Anywhere on the row opens the student's personal page.
+                onRowPress={st =>
+                  router.push({ pathname: '/administrative_coordinator/students/[studentId]', params: { studentId: st.uid, lang } } as any)
+                }
+                columns={[
+                  { key: 'name', title: lang === 'he' ? 'שם הסטודנט' : 'Student name', width: 130, render: st => <Cell isRtl={lang === 'he'} bold>{st.studentName}</Cell> },
+                  { key: 'status', title: lang === 'he' ? 'מצב' : 'Status', width: 90, render: st => (
+                    st.isOverdue
+                      ? <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626', textAlign: lang === 'he' ? 'right' : 'left' }}>⚠️ {tx('overdue', lang)}</Text>
+                      : <Cell isRtl={lang === 'he'} muted>{lang === 'he' ? 'בזמן' : 'On time'}</Cell>
+                  ) },
+                  { key: 'stage', title: lang === 'he' ? 'שלב נוכחי' : 'Current stage', width: 140, render: st => <Cell isRtl={lang === 'he'}>{(lang === 'he' && st.currentMilestoneHe) || st.currentMilestone || '—'}</Cell> },
+                  { key: 'days', title: lang === 'he' ? 'ימים בשלב' : 'Days in stage', width: 80, render: st => <Cell isRtl={lang === 'he'}>{st.daysInStage}</Cell> },
+                  { key: 'deadline', title: tx('deadline', lang), width: 100, render: st => <Cell isRtl={lang === 'he'}>{st.deadline ? new Date(st.deadline).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB') : '—'}</Cell> },
+                  { key: 'supervisor', title: lang === 'he' ? 'מנחה' : 'Supervisor', width: 130, render: st => <Cell isRtl={lang === 'he'}>{st.supervisorName}</Cell> },
+                  { key: 'track', title: lang === 'he' ? 'מסלול' : 'Track', width: 100, render: st => <Cell isRtl={lang === 'he'}>{st.trackType === 'thesis' ? tx('trackThesis', lang) : tx('trackMastersProject', lang)}</Cell> },
+                  { key: 'actions', title: lang === 'he' ? 'פעולות' : 'Actions', width: 130, render: st => <TrackChangeControl projectId={st.projectId} lang={lang} /> },
+                ]}
+              />
             )}
           </>
         )}

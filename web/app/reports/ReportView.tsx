@@ -4,9 +4,11 @@
 // An open report: every project/thesis the role may see, under the chosen
 // columns, with search, a filter on every column, sorting, adding/removing
 // columns, and taking rows (a whole project/thesis at a time) out of the
-// report. "Export to Excel" here downloads exactly what's on screen.
+// report. A student's name opens their personal page. "Export to Excel" here
+// downloads exactly what's on screen.
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { ColumnFilterDialog } from './ColumnFilterDialog';
 import { downloadReportView } from './downloadExport';
 import { ReportColumnPicker } from './ReportColumnPicker';
@@ -317,7 +319,14 @@ export function ReportView({ lang, report, allColumns, columnKeys, defaultColumn
                         />
                       </td>
                       {columns.map((c) => (
-                        <td key={c.key} className="border-b border-line px-3 py-2 text-ink">{cellText(c, row, lang)}</td>
+                        <td key={c.key} className="border-b border-line px-3 py-2 text-ink">
+                          {c.key === 'studentName' && typeof row.studentId === 'string' && row.studentId ? (
+                            // Same page, so the report stays as it is behind it.
+                            <Link href={`/reports?student=${encodeURIComponent(row.studentId)}`} className="font-semibold text-primary hover:underline">
+                              {cellText(c, row, lang)}
+                            </Link>
+                          ) : cellText(c, row, lang)}
+                        </td>
                       ))}
                     </tr>
                   ))

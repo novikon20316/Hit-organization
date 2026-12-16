@@ -8,6 +8,8 @@
 //   GET  /api/admin/users/missing-fields       system_admin: { uid: missing[] } for everyone
 //   GET  /api/admin/users/:id/profile-fields   system_admin: one user's details (phone included)
 //   PUT  /api/admin/users/:id/profile-fields   system_admin: set them (audit-logged)
+//   PUT  /api/project-coordinator/students/:studentId/personal-details
+//                                              staff: edit a student in their scope (audit-logged)
 //   POST /api/users/me/phone/request-code      send a 5-digit SMS code to a new phone
 //   POST /api/users/me/phone/verify            check it; the phone is saved only then
 //
@@ -19,9 +21,11 @@
 // services/privateContact.ts (server-only users/{uid}/private/contact).
 
 import { Response } from 'express';
-import { AuthenticatedRequest } from '../middleware/auth.js';
+import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import { db } from '../config/firebase.js';
 import { L } from '../utils/localize.js';
+import { canAccessStudentRecord } from '../services/scopeAuthorization.js';
+import { specializationsForStudent } from '../config/specialization.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { logAuditEvent } from '../services/auditLog.js';
 import { getPrivateContact, getPrivateContacts, writePrivateContact, type PrivateContact } from '../services/privateContact.js';
@@ -107,10 +111,14 @@ async function buildUpdates(
   }
   // displayName is the generic name most screens show — keep it on the
   // Hebrew name when it was a placeholder or simply mirrored the old one.
+  // The old name may exist only as displayName (the sign-up name): correcting
+  // it in the same language must correct displayName too (effectiveName).
+  const shown = typeof before.displayName === 'string' ? before.displayName.replace(/\s+/g, ' ').trim() : '';
   if (typeof updates.profile.displayNameHe === 'string' &&
-      (isPlaceholderName(before.displayName) || before.displayName === before.displayNameHe)) {
+      (isPlaceholderName(shown) || shown === effectiveName(before, 'he'))) {
     updates.profile.displayName = updates.profile.displayNameHe;
-  } else if (typeof updates.profile.displayNameEn === 'string' && isPlaceholderName(before.displayName) && isPlaceholderName(before.displayNameHe)) {
+  } else if (typeof updates.profile.displayNameEn === 'string' &&
+      ((isPlaceholderName(shown) && isPlaceholderName(before.displayNameHe)) || (shown && shown === effectiveName(before, 'en')))) {
     updates.profile.displayName = updates.profile.displayNameEn;
   }
 
@@ -273,6 +281,88 @@ export const verifyMyPhoneCode = async (req: AuthenticatedRequest, res: Response
   } catch (e) { return phoneFail(req, res, e, 'verifyMyPhoneCode'); }
 };
 
+// ─── Another user's details: audit ─────────────────────────────────────────
+
+async function logStaffEdit(
+  req: AuthenticatedRequest, id: string, before: FirebaseFirestore.DocumentData, updates: Updates,
+  beforeContact: PrivateContact | null, by: string,
+): Promise<void> {
+  if (updates.changed.length === 0) return;
+  const oldValue: Record<string, unknown> = {};
+  const newValue: Record<string, unknown> = {};
+  for (const f of updates.changed) {
+    if (f === 'phoneNumber') {
+      oldValue.phoneNumber = maskPhone(beforeContact?.phoneNumber ?? null);
+      newValue.phoneNumber = maskPhone(updates.phone ?? null);
+    } else {
+      oldValue[f] = before[f] ?? null;
+      newValue[f] = updates.profile[f] ?? null;
+    }
+  }
+  await logAuditEvent({
+    userId: req.user!.uid,
+    userRole: req.user!.role,
+    action: 'profile_details_updated',
+    entityType: 'user',
+    entityId: id,
+    oldValue,
+    newValue,
+    explanation: `${by} updated profile details: ${updates.changed.join(', ')}`,
+    userDisplayName: req.user?.displayName,
+  });
+}
+
+// ─── Staff: a student's personal page ───────────────────────────────────────
+
+// Same roles as projectCoordinatorController.ts's STUDENT_DETAIL_ROLES:
+// whoever can open the student's page can correct the details on it. Email
+// (the sign-in identity) and faculty/degree/major/year (which decide scope
+// and workflow) stay with system_admin.
+const STUDENT_EDIT_ROLES = ['administrative_secretary', 'coordinator', 'program_head', 'grad_school_head', 'faculty_admin', 'system_admin'];
+
+/** PUT { displayNameHe?, displayNameEn?, studentId?, phoneNumber?, gender?, specialization? }
+ *  — only the fields that changed; all are saved together or none. */
+export const updateStudentDetailsByStaff = async (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ message: L(req, 'Unauthorized.', 'אין הרשאה.') });
+  if (!hasAnyRole(req.user, STUDENT_EDIT_ROLES)) {
+    return res.status(403).json({ message: L(req, 'You do not have permission to edit this student.', 'אין לך הרשאה לערוך את פרטי הסטודנט/ית.') });
+  }
+  const { studentId } = req.params;
+  if (!isValidDocId(studentId)) return res.status(400).json({ message: L(req, 'Invalid studentId.', 'מזהה סטודנט לא תקין.') });
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ message: L(req, 'Invalid request.', 'בקשה לא תקינה.') });
+  }
+  const { specialization, ...body } = req.body as Record<string, unknown>;
+  try {
+    const before = (await db.collection('users').doc(studentId).get()).data();
+    if (!before || before.role !== 'student') return res.status(404).json({ message: L(req, 'Student not found.', 'הסטודנט לא נמצא.') });
+    if (!(await canAccessStudentRecord(req.user, before))) {
+      return res.status(403).json({ message: L(req, 'This student is outside your assigned scope.', 'סטודנט זה אינו בתחום האחריות שהוקצה לך.') });
+    }
+
+    const allowed = new Set<ProfileField>(['displayNameHe', 'displayNameEn', 'phoneNumber', 'gender', 'studentId']);
+    const result = await buildUpdates(body, before, allowed, studentId, { allowClearPhone: true });
+    if (!result.ok) return res.status(result.status).json({ message: L(req, result.en, result.he) });
+    const { updates } = result;
+
+    if (specialization !== undefined && specialization !== (before.specialization ?? null)) {
+      if (specialization !== null && (typeof specialization !== 'string' || !specializationsForStudent(before).includes(specialization))) {
+        return res.status(400).json({ message: L(req, "This specialization is not available for the student's program/track.", 'תחום ההתמחות אינו זמין לתוכנית/למסלול של הסטודנט.') });
+      }
+      updates.profile.specialization = specialization;
+      updates.changed.push('specialization');
+    }
+
+    const beforeContact = updates.phone !== undefined ? await getPrivateContact(studentId, before) : null;
+    await applyUpdates(studentId, updates);
+    await logStaffEdit(req, studentId, before, updates, beforeContact, req.user.role);
+    return res.status(200).json({ success: true, changed: updates.changed });
+  } catch (error) {
+    console.error('updateStudentDetailsByStaff error:', error);
+    return res.status(500).json({ message: L(req, 'Failed to save the student details.', 'שמירת פרטי הסטודנט/ית נכשלה.') });
+  }
+};
+
 // ─── system_admin ───────────────────────────────────────────────────────────
 
 export const getAllMissingProfileFieldsAdmin = async (req: AuthenticatedRequest, res: Response) => {
@@ -333,30 +423,7 @@ export const updateUserProfileFieldsAdmin = async (req: AuthenticatedRequest, re
     const beforeContact = result.updates.phone !== undefined ? await getPrivateContact(id, before) : null;
     await applyUpdates(id, result.updates);
 
-    if (result.updates.changed.length > 0) {
-      const pickOld: Record<string, unknown> = {};
-      const pickNew: Record<string, unknown> = {};
-      for (const f of result.updates.changed) {
-        if (f === 'phoneNumber') {
-          pickOld.phoneNumber = maskPhone(beforeContact?.phoneNumber ?? null);
-          pickNew.phoneNumber = maskPhone(result.updates.phone ?? null);
-        } else {
-          pickOld[f] = before[f] ?? null;
-          pickNew[f] = result.updates.profile[f] ?? null;
-        }
-      }
-      await logAuditEvent({
-        userId: req.user!.uid,
-        userRole: req.user!.role,
-        action: 'profile_details_updated',
-        entityType: 'user',
-        entityId: id,
-        oldValue: pickOld,
-        newValue: pickNew,
-        explanation: `system_admin updated profile details: ${result.updates.changed.join(', ')}`,
-        userDisplayName: req.user?.displayName,
-      });
-    }
+    await logStaffEdit(req, id, before, result.updates, beforeContact, 'system_admin');
 
     const afterSnap = await db.collection('users').doc(id).get();
     const contact = await getPrivateContact(id, afterSnap.data());

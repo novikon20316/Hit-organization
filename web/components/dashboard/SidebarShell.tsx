@@ -32,6 +32,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useNotifications } from '@/contexts/NotificationsContext';
 import { getRoleAccent } from '@/lib/facultyColors';
 import { deriveSidebarTones } from '@/lib/colorTones';
+import { confirmLeave } from '@/lib/unsavedChanges';
 import { rememberScreen } from '@/lib/lastScreen';
 import { findActiveLeaf, resolveSections } from '@/lib/navGroups';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -377,7 +378,7 @@ export function SidebarShell({ brand, sections, quickActions, theme, children }:
           </button>
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => confirmLeave(handleLogout)}
             className={`flex w-full items-center gap-3 rounded-admin px-3 py-2 text-sm transition-colors ${cls.itemInactive} hover:!text-danger`}
           >
             <span className="text-base leading-none">🚪</span>

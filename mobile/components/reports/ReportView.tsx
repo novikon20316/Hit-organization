@@ -6,7 +6,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { exportReportView, type ReportType } from '../../src/api/reports';
 import ColumnFilterModal from './ColumnFilterModal';
 import ReportColumnPicker from './ReportColumnPicker';
@@ -60,6 +60,7 @@ function Chip({ label, active, onPress, accessibilityLabel }: {
 }
 
 export default function ReportView({ lang, report, allColumns, columnKeys, defaultColumnKeys, onColumnsChange, onBack }: Props) {
+  const router = useRouter();
   const isRtl = lang === 'he';
   const textAlign = isRtl ? 'right' : 'left';
   const row = isRtl ? 'row-reverse' : 'row';
@@ -305,7 +306,22 @@ export default function ReportView({ lang, report, allColumns, columnKeys, defau
               key: c.key,
               title: c[lang],
               width: c.type === 'boolean' || c.type === 'number' ? 90 : c.type === 'date' ? 100 : 150,
-              render: (r) => <Cell isRtl={isRtl}>{cellText(c, r.item, lang)}</Cell>,
+              render: (r) => {
+                const studentId = c.key === 'studentName' && typeof r.item.studentId === 'string' ? r.item.studentId : '';
+                if (!studentId) return <Cell isRtl={isRtl}>{cellText(c, r.item, lang)}</Cell>;
+                // The student's personal page, on top of the report (which stays as it is).
+                return (
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/administrative_coordinator/students/[studentId]', params: { studentId, lang } } as any)}
+                    accessibilityRole="link"
+                    hitSlop={6}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF', textDecorationLine: 'underline', textAlign }}>
+                      {cellText(c, r.item, lang)}
+                    </Text>
+                  </Pressable>
+                );
+              },
             }))}
           />
         )}

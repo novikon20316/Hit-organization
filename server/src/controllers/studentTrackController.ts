@@ -7,7 +7,7 @@
 import { Response } from 'express';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import { db } from '../config/firebase.js';
-import { withinCoordinatorScope } from '../services/scopeAuthorization.js';
+import { canAccessStudentRecord } from '../services/scopeAuthorization.js';
 import {
   chooseStudentTrack,
   setThesisEligibility,
@@ -29,7 +29,7 @@ import { normalizeCompletedCourses } from '../services/prerequisites.js';
 // endpoints — see that file's COORDINATOR_STATISTICS_ROLES for the same
 // "add a scoped extra constant rather than widen the shared one" precedent).
 // grad_school_head added so a CS grad-school head can enter their own
-// faculty's students' averages too — withinCoordinatorScope below already
+// faculty's students' averages too — canAccessStudentRecord below already
 // confines them to their own facultyId, same as program_head.
 const THESIS_ELIGIBILITY_ROLES = ['coordinator', 'administrative_secretary', 'faculty_admin', 'program_head', 'grad_school_head', 'system_admin'];
 
@@ -72,7 +72,7 @@ export const setStudentThesisEligibility = async (req: AuthenticatedRequest, res
       return res.status(404).json({ message: L(req, 'Student not found.', 'הסטודנט לא נמצא.') });
     }
     const studentData = studentSnap.data()!;
-    if (!withinCoordinatorScope(req.user, { facultyId: studentData.facultyId ?? '', major: studentData.major || undefined })) {
+    if (!(await canAccessStudentRecord(req.user, studentData))) {
       return res.status(403).json({ message: L(req, 'This student is outside your assigned scope.', 'סטודנט זה אינו בתחום האחריות שהוקצה לך.') });
     }
 
@@ -110,7 +110,7 @@ export const setStudentThesisAverage = async (req: AuthenticatedRequest, res: Re
       return res.status(404).json({ message: L(req, 'Student not found.', 'הסטודנט לא נמצא.') });
     }
     const studentData = studentSnap.data()!;
-    if (!withinCoordinatorScope(req.user, { facultyId: studentData.facultyId ?? '', major: studentData.major || undefined })) {
+    if (!(await canAccessStudentRecord(req.user, studentData))) {
       return res.status(403).json({ message: L(req, 'This student is outside your assigned scope.', 'סטודנט זה אינו בתחום האחריות שהוקצה לך.') });
     }
 
@@ -157,7 +157,7 @@ export const overrideStudentTrack = async (req: AuthenticatedRequest, res: Respo
 
 // Who may set/correct a student's specialization (תחום) after signup — e.g.
 // for students who registered before the field existed. Scoped the same way
-// as the thesis-eligibility endpoints (withinCoordinatorScope).
+// as the thesis-eligibility endpoints (canAccessStudentRecord).
 const SPECIALIZATION_ROLES = ['coordinator', 'administrative_secretary', 'system_admin'];
 
 export const setStudentSpecialization = async (req: AuthenticatedRequest, res: Response) => {
@@ -181,7 +181,7 @@ export const setStudentSpecialization = async (req: AuthenticatedRequest, res: R
       return res.status(404).json({ message: L(req, 'Student not found.', 'הסטודנט לא נמצא.') });
     }
     const studentData = studentSnap.data()!;
-    if (!withinCoordinatorScope(req.user, { facultyId: studentData.facultyId ?? '', major: studentData.major || undefined })) {
+    if (!(await canAccessStudentRecord(req.user, studentData))) {
       return res.status(403).json({ message: L(req, 'This student is outside your assigned scope.', 'סטודנט זה אינו בתחום האחריות שהוקצה לך.') });
     }
 
@@ -254,7 +254,7 @@ export const setStudentCompletedCourses = async (req: AuthenticatedRequest, res:
       return res.status(404).json({ message: L(req, 'Student not found.', 'הסטודנט לא נמצא.') });
     }
     const studentData = studentSnap.data()!;
-    if (!withinCoordinatorScope(req.user, { facultyId: studentData.facultyId ?? '', major: studentData.major || undefined })) {
+    if (!(await canAccessStudentRecord(req.user, studentData))) {
       return res.status(403).json({ message: L(req, 'This student is outside your assigned scope.', 'סטודנט זה אינו בתחום האחריות שהוקצה לך.') });
     }
 
@@ -297,7 +297,7 @@ export const setStudentGender = async (req: AuthenticatedRequest, res: Response)
       return res.status(404).json({ message: L(req, 'Student not found.', 'הסטודנט לא נמצא.') });
     }
     const studentData = studentSnap.data()!;
-    if (!withinCoordinatorScope(req.user, { facultyId: studentData.facultyId ?? '', major: studentData.major || undefined })) {
+    if (!(await canAccessStudentRecord(req.user, studentData))) {
       return res.status(403).json({ message: L(req, 'This student is outside your assigned scope.', 'סטודנט זה אינו בתחום האחריות שהוקצה לך.') });
     }
     await studentRef.update({ gender, updatedAt: new Date().toISOString() });

@@ -12,7 +12,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useRequireRole } from '@/hooks/useRequireRole';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
@@ -51,6 +51,7 @@ interface StudentRow {
   trackType: 'thesis' | 'masters_project';
   supervisorName: string;
   currentMilestone: string;
+  currentMilestoneHe?: string;
   daysInStage: number;
   deadline: string | null;
   isOverdue: boolean;
@@ -85,6 +86,7 @@ function ProgramHeadDashboardContent() {
   const { firebaseUser, activeRole } = useAuth();
   const { lang, t } = useLanguage();
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   // The URL's `?tab=` is the single source of truth for which tab is open —
   // no separate mirrored state — so the sidebar's links actually switch
@@ -245,7 +247,7 @@ function ProgramHeadDashboardContent() {
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
     return students.filter((st) => {
-      const matchesSearch = !q || st.studentName.toLowerCase().includes(q) || st.supervisorName.toLowerCase().includes(q) || st.currentMilestone.toLowerCase().includes(q);
+      const matchesSearch = !q || st.studentName.toLowerCase().includes(q) || st.supervisorName.toLowerCase().includes(q) || st.currentMilestone.toLowerCase().includes(q) || (st.currentMilestoneHe ?? '').toLowerCase().includes(q);
       const matchesOverdue = !filterOverdue || st.isOverdue;
       const matchesTrack = filterTrack === 'all' || st.trackType === filterTrack;
       return matchesSearch && matchesOverdue && matchesTrack;
@@ -369,39 +371,59 @@ function ProgramHeadDashboardContent() {
             </button>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            {filteredStudents.map((st) => (
-              <div
-                key={st.uid}
-                className="role-rail rounded-program-head border border-program-head-outline-variant bg-program-head-surface-container-lowest p-4"
-                style={{ '--rail-color': st.isOverdue ? 'var(--danger)' : facultyColor } as React.CSSProperties}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-program-head-on-surface">👤 {st.studentName}</p>
-                  {st.isOverdue && (
-                    <span className="rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">⚠️ {t('overdue')}</span>
-                  )}
-                </div>
-                <p className="mt-1 text-xs text-program-head-on-surface-variant">👨‍🏫 {st.supervisorName}</p>
-                <p className="mt-0.5 text-xs text-program-head-on-surface-variant">
-                  📍 {lang === 'he' ? 'שלב:' : 'Stage:'} {st.currentMilestone} · {st.daysInStage} {lang === 'he' ? 'ימים' : 'days'}
-                </p>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="rounded-full bg-program-head-surface-container-low px-2 py-0.5 text-xs text-program-head-on-surface">
-                    {st.trackType === 'thesis' ? t('trackThesis') : t('trackMastersProject')}
-                  </span>
-                  {st.deadline && (
-                    <span className="text-xs text-program-head-on-surface-variant">
-                      📅 {t('deadline')}: {new Date(st.deadline).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-US')}
-                    </span>
-                  )}
-                </div>
-                <ClockPauseControl projectId={st.projectId} />
-                <TrackChangeControl projectId={st.projectId} />
-              </div>
-            ))}
-            {filteredStudents.length === 0 && <p className="text-sm text-program-head-on-surface-variant">🎓 {lang === 'he' ? 'אין סטודנטים להצגה' : 'No students to show'}</p>}
-          </div>
+          {filteredStudents.length === 0 ? (
+            <p className="text-sm text-program-head-on-surface-variant">🎓 {lang === 'he' ? 'אין סטודנטים להצגה' : 'No students to show'}</p>
+          ) : (
+            <div className="overflow-x-auto rounded-program-head border border-program-head-outline-variant">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-program-head-surface-container-low">
+                    {(lang === 'he'
+                      ? ['שם הסטודנט', 'מסלול', 'מנחה', 'שלב נוכחי', 'ימים בשלב', 'תאריך יעד', 'מצב', 'פעולות']
+                      : ['Student name', 'Track', 'Supervisor', 'Current stage', 'Days in stage', 'Due date', 'Status', 'Actions']
+                    ).map((title) => (
+                      <th key={title} scope="col" className="whitespace-nowrap border-b border-program-head-outline-variant px-3 py-2 text-start font-semibold text-program-head-on-surface">{title}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStudents.map((st) => {
+                    const href = `/administrative_coordinator/dashboard/students/${st.uid}`;
+                    const cell = 'border-b border-program-head-outline-variant px-3 py-2 align-top text-program-head-on-surface-variant';
+                    return (
+                      // The whole row opens the student; the name is a real
+                      // link, for the keyboard and for opening in a new tab.
+                      <tr
+                        key={`${st.projectId}-${st.uid}`}
+                        onClick={() => router.push(href)}
+                        className="cursor-pointer bg-program-head-surface-container-lowest hover:bg-program-head-surface-container-low"
+                      >
+                        <td className={cell}>
+                          <Link href={href} onClick={(e) => e.stopPropagation()} className="font-semibold text-program-head-on-surface hover:text-program-head-primary hover:underline">
+                            {st.studentName}
+                          </Link>
+                        </td>
+                        <td className={cell}>{st.trackType === 'thesis' ? t('trackThesis') : t('trackMastersProject')}</td>
+                        <td className={cell}>{st.supervisorName}</td>
+                        <td className={cell}>{(lang === 'he' && st.currentMilestoneHe) || st.currentMilestone || '—'}</td>
+                        <td className={cell}>{st.daysInStage}</td>
+                        <td className={cell}>{st.deadline ? new Date(st.deadline).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-US') : '—'}</td>
+                        <td className={cell}>
+                          {st.isOverdue
+                            ? <span className="whitespace-nowrap rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">⚠️ {t('overdue')}</span>
+                            : lang === 'he' ? 'בזמן' : 'On time'}
+                        </td>
+                        <td className={`${cell} cursor-default`} onClick={(e) => e.stopPropagation()}>
+                          <ClockPauseControl projectId={st.projectId} />
+                          <TrackChangeControl projectId={st.projectId} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
           </div>
         </div>
       ) : tab === 'approvals' ? (

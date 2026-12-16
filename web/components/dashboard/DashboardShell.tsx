@@ -21,6 +21,7 @@ import { ThesisExamAlert } from '@/components/dashboard/ThesisExamAlert';
 import { GroupTabs } from '@/components/dashboard/GroupTabs';
 import { getRoleAccent } from '@/lib/facultyColors';
 import { roleLabel, type AppRole } from '@/lib/i18n';
+import { confirmLeave } from '@/lib/unsavedChanges';
 import { getHomeRoute } from '@/lib/roles';
 
 interface DashboardShellProps {
@@ -123,7 +124,7 @@ export function DashboardShell({ title, subtitle, showBackButton = true, childre
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => router.push('/setup-2fa')}
+                onClick={() => confirmLeave(() => router.push('/setup-2fa'))}
                 className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-ink hover:bg-primary-hover"
               >
                 {lang === 'he' ? 'הפעל עכשיו' : 'Enable Now'}

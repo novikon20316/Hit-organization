@@ -9,6 +9,7 @@
 // rest of the app uses, so each destination still runs its own checks.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { confirmLeave } from '@/lib/unsavedChanges';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -137,7 +138,7 @@ export function CommandPalette() {
 
   const go = (r: Result) => {
     close();
-    router.push(r.href);
+    confirmLeave(() => router.push(r.href));
   };
 
   const onInputKey = (e: React.KeyboardEvent<HTMLInputElement>) => {

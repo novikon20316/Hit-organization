@@ -12,6 +12,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useNotifications } from '@/contexts/NotificationsContext';
+import { confirmLeave } from '@/lib/unsavedChanges';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
@@ -45,8 +46,10 @@ export function LiveEventToast() {
     const event = liveEvent;
     dismissLiveEvent();
     apiClient.markNotificationRead(event.id).catch(() => {});
-    if (targetRole && targetRole !== activeRole) setActiveRole(targetRole);
-    router.push(route || '/notifications');
+    confirmLeave(() => {
+      if (targetRole && targetRole !== activeRole) setActiveRole(targetRole);
+      router.push(route || '/notifications');
+    });
   };
 
   return (

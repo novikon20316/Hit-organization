@@ -228,6 +228,33 @@ export function isStudentWithinStaffScope(
   return false;
 }
 
+/** True if a student with this faculty/major/degree is in the range `user`'s
+ *  reports cover (reportsController.ts's resolveFacultyScope): their
+ *  coordinatorScopes/own faculty, or a faculty granted to them as
+ *  faculty_admin, program_head or grad_school_head (masters only) — still
+ *  narrowed by major when their scopes name one. */
+function coversStudent(user: AuthUser, student: { facultyId: string; major?: string | null; degreeType?: string | null }): boolean {
+  if (withinCoordinatorScope(user, { facultyId: student.facultyId, ...(student.major ? { major: student.major } : {}) })) return true;
+  if (!student.facultyId || !studentMajorAllowed(user, student)) return false;
+  if (hasRole(user, 'faculty_admin') && facultyIdMatches(user, student.facultyId, 'facultyAdminFacultyIds')) return true;
+  if (hasRole(user, 'program_head') && facultyIdMatches(user, student.facultyId, 'programHeadFacultyIds')) return true;
+  return hasRole(user, 'grad_school_head') && student.degreeType === 'masters'
+    && facultyIdMatches(user, student.facultyId, 'gradSchoolHeadFacultyIds');
+}
+
+/** May `user` open (and, within their role, edit) this student's personal
+ *  page? By the student's own program, or by the active project they're on —
+ *  a report lists students by their project, and a student may be on a
+ *  project of another faculty. Callers check the role first. */
+export async function canAccessStudentRecord(user: AuthUser | undefined, student: FirebaseFirestore.DocumentData): Promise<boolean> {
+  if (!user) return false;
+  if (coversStudent(user, { facultyId: student.facultyId ?? '', major: student.major, degreeType: student.degreeType })) return true;
+  if (!student.hasActiveProject || !student.activeProjectId) return false;
+  const project = (await db.collection('projects').doc(student.activeProjectId).get()).data();
+  if (!project?.facultyId || project.facultyId === student.facultyId) return false;
+  return coversStudent(user, { facultyId: project.facultyId, major: project.major, degreeType: project.degreeType });
+}
+
 /** Resolves a project doc's scope-relevant fields for scope-matching against
  *  a ScopeRule/CoordinatorScope. Returns null if the project doesn't exist. */
 export async function resolveProjectScope(projectId: string | undefined | null): Promise<ResourceScope | null> {

@@ -4,6 +4,7 @@ import {
   getCoordinatorStatistics, exportCoordinatorStatistics, updateSupervisorPaymentRates,
 } from '../controllers/projectCoordinatorController.js';
 import { setStudentThesisEligibility, setStudentThesisAverage, setStudentSpecialization, setStudentCompletedCourses, setStudentGender } from '../controllers/studentTrackController.js';
+import { updateStudentDetailsByStaff } from '../controllers/profileFieldsController.js';
 import { assignDefense, getDefenseZoomStartUrl, getDefenseConfig } from '../controllers/coordinatorController.js';
 import { studentsMessageLimiter } from '../middleware/rateLimit.js';
 import { revokeStudentFinalReportLinks } from '../controllers/finalReportController.js';
@@ -17,6 +18,8 @@ router.get('/students-report', verifyToken, getStudentsReport);
 // POST /api/project-coordinator/students/message   { studentIds, title, message }
 router.post('/students/message', verifyToken, studentsMessageLimiter, sendStudentsMessage);
 router.get('/students/:studentId/detail', verifyToken, getStudentDetail);
+// PUT /api/project-coordinator/students/:studentId/personal-details   { only the changed fields }
+router.put('/students/:studentId/personal-details', verifyToken, updateStudentDetailsByStaff);
 // POST /api/project-coordinator/students/:studentId/final-report/revoke
 router.post('/students/:studentId/final-report/revoke', verifyToken, revokeStudentFinalReportLinks);
 // POST /api/project-coordinator/students/:studentId/thesis-eligibility   { eligible, reason? }

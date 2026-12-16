@@ -22,7 +22,9 @@
 // system_admin unrestricted); with no projectIds it returns all of them.
 // This component adds no client-side scoping of its own.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { StudentDetailView } from '@/app/administrative_coordinator/dashboard/StudentDetailView';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
@@ -37,7 +39,43 @@ interface ProjectFirstReportsFlowProps {
   activeRole: AppRole;
 }
 
+/** A student's personal page (?student=<id>, from a name in the report) shows
+ *  over the report, which stays mounted: going back finds its search,
+ *  filters, sorting and removed rows as they were left. */
 export function ProjectFirstReportsFlow({ activeRole }: ProjectFirstReportsFlowProps) {
+  const studentId = useSearchParams().get('student');
+  const scrollY = useRef(0);
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (studentId) return;
+    const onScroll = () => { if (!wasOpen.current) scrollY.current = window.scrollY; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [studentId]);
+  useLayoutEffect(() => {
+    if (studentId) window.scrollTo({ top: 0 });
+    else if (wasOpen.current) window.scrollTo({ top: scrollY.current });
+    wasOpen.current = !!studentId;
+  }, [studentId]);
+
+  return (
+    <>
+      <div hidden={!!studentId}>
+        <ReportsFlow activeRole={activeRole} />
+      </div>
+      {studentId && (
+        <StudentDetailView
+          key={studentId}
+          studentId={studentId}
+          back={{ href: '/reports', he: '← חזרה לדוח', en: '← Back to the report' }}
+        />
+      )}
+    </>
+  );
+}
+
+function ReportsFlow({ activeRole }: ProjectFirstReportsFlowProps) {
   const { lang, t } = useLanguage();
   const isSystemAdmin = activeRole === 'system_admin';
 

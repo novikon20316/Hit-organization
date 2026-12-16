@@ -84,6 +84,7 @@ export const getProgramHeadDashboard = async (req: AuthenticatedRequest, res: Re
       trackType: 'thesis' | 'masters_project';
       supervisorName: string;
       currentMilestone: string;
+      currentMilestoneHe: string;
       primaryStatus: string;
       subStatus: string;
       daysInStage: number;
@@ -123,6 +124,7 @@ export const getProgramHeadDashboard = async (req: AuthenticatedRequest, res: Re
           trackType: trackTypeOf(data.projectType),
           supervisorName,
           currentMilestone: progress.current?.nameEn ?? progress.current?.type ?? '',
+          currentMilestoneHe: progress.current?.nameHe ?? progress.current?.nameEn ?? progress.current?.type ?? '',
           primaryStatus: data.status ?? '',
           subStatus: progress.current?.status ?? '',
           daysInStage: progress.daysInStage,

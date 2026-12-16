@@ -2,7 +2,7 @@ import { Response } from 'express';
 import * as XLSX from 'xlsx';
 import { db } from '../config/firebase.js';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
-import { withinCoordinatorScope } from '../services/scopeAuthorization.js';
+import { canAccessStudentRecord, withinCoordinatorScope } from '../services/scopeAuthorization.js';
 import {
   gatherScopedEngagements,
   milestoneDistributionStats,
@@ -24,6 +24,7 @@ import { resolveTrackPolicy, resolveEffectiveTrack, type StudentTrack } from '..
 import { resolveEnrolledTrack } from '../services/studentTrack.js';
 import { specializationsForStudent } from '../config/specialization.js';
 import { normalizeCompletedCourses, normalizePrerequisites } from '../services/prerequisites.js';
+import { effectiveName } from '../services/profileFields.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { L } from '../utils/localize.js';
 import { notifyUser } from '../services/notify.js';
@@ -776,7 +777,7 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
     }
     const studentData = studentSnap.data()!;
 
-    if (!withinCoordinatorScope(req.user, { facultyId: studentData.facultyId ?? '', major: studentData.major || undefined })) {
+    if (!(await canAccessStudentRecord(req.user, studentData))) {
       return res.status(403).json({ message: L(req, 'Forbidden.', 'הגישה נדחתה.') });
     }
 
@@ -852,6 +853,11 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
       student: {
         id: studentSnap.id,
         name: studentData.displayName ?? '',
+        // The editable personal details (profileFieldsController.ts's
+        // updateStudentDetailsByStaff — open to everyone who can open this page).
+        displayNameHe: effectiveName(studentData, 'he'),
+        displayNameEn: effectiveName(studentData, 'en'),
+        studentIdNumber: typeof studentData.studentId === 'string' ? studentData.studentId : '',
         facultyId: studentData.facultyId ?? null,
         major: studentData.major ?? null,
         degreeType: studentData.degreeType ?? null,
