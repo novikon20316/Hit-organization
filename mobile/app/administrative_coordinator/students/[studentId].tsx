@@ -1,9 +1,11 @@
 // app/administrative_coordinator/students/[studentId].tsx
-// A student's personal page — reached by tapping a student in the Students
+// A student's page — reached by tapping a student in the Students
 // Report, the students lists, the program head's table or an open report.
-// Mirrors web's StudentDetailView.tsx: everyone who can open it can edit the
-// personal details; every save asks first, and leaving with unsaved edits
-// asks too. No grading/approval actions live here. Data comes from a single
+// Mirrors web's StudentDetailView.tsx: average grade so far, current
+// milestone and the courses behind the project come first. Personal details are
+// shown and edited in the students list (components/StudentPersonalDetails.tsx);
+// only staff without that list get them here. Every save asks first, and
+// leaving with unsaved edits asks too. No grading/approval actions live here. Data comes from a single
 // call, GET /api/project-coordinator/students/:id/detail (see
 // server/src/controllers/projectCoordinatorController.ts's getStudentDetail).
 
@@ -14,39 +16,28 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { apiClient } from '@/src/api/apiClient';
 import { facultyLabel, type FacultyId } from '@/components/i18n';
-import { HIT_FACULTIES } from '@/constants/faculties';
-import { majorsForFaculty } from '@/constants/permissions';
-import { specializationLabel, SPECIALIZATION_LABELS } from '@/constants/specialization';
 import { MilestoneRoadmap, type RoadmapMilestone } from '@/components/MilestoneRoadmap';
-import { profileFieldLabel } from '@/constants/profileFields';
+import { majorLabel, PersonalDetailsCard, useReportDirty, type StudentPerson } from '@/components/StudentPersonalDetails';
 import { confirmDiscard, confirmSave } from '@/utils/confirmChanges';
 import { ap } from '@/constants/theme';
 import { auth } from '@/src/firebase/firebase';
 
 interface StudentDetail {
-  student: {
-    id: string;
-    name: string;
-    displayNameHe?: string;
-    displayNameEn?: string;
-    studentIdNumber?: string;
-    facultyId: string | null;
-    major: string | null;
-    degreeType: 'bachelors' | 'masters' | null;
-    specialization?: string | null;
-    specializationOptions?: string[];
-    gender?: 'male' | 'female' | null;
+  /** The viewer sees and edits personal details in the students list, so this
+   *  page leaves them out. */
+  personalDetailsInList?: boolean;
+  /** Average of the project's milestones graded so far. */
+  averageGrade?: number | null;
+  gradedCount?: number;
+  student: StudentPerson & {
     completedCourses?: { subject: string; grade?: number }[];
     prerequisiteSubjects?: string[];
-    email: string;
-    phoneNumber: string | null;
-    yearOfStudy: number | null;
     trackPolicy: 'coordinator_gated' | 'signup_choice' | 'project_only';
     track: 'thesis' | 'project' | null;
     trackLocked: boolean;
     thesisEligibility: { eligible: boolean; reason?: string | null; decidedAt?: string | null } | null;
   };
-  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null } | null;
+  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; prerequisites?: { subject: string; minGrade?: number }[] } | null;
   currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
   milestones: Array<{
     id: string;
@@ -69,9 +60,9 @@ interface StudentDetail {
 
 // More tabs are expected here later — add a key + label and a branch below.
 // Mirrors web's students/[studentId]/page.tsx DETAIL_TABS.
-type DetailTab = 'personal' | 'messages';
+type DetailTab = 'overview' | 'messages';
 const DETAIL_TABS: Array<{ key: DetailTab; icon: string; he: string; en: string }> = [
-  { key: 'personal', icon: '👤', he: 'פרטים אישיים', en: 'Personal Data' },
+  { key: 'overview', icon: '📊', he: 'סקירה', en: 'Overview' },
   { key: 'messages', icon: '💬', he: 'הודעות', en: 'Messages' },
 ];
 
@@ -106,23 +97,6 @@ function formatDate(iso: string | null, lang: 'he' | 'en'): string {
   return d.toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-// Mirrors web's StudentsReportTab.tsx majorCellText — only worth showing for
-// a faculty that actually splits into more than one major.
-function majorLabel(facultyId: string | null, major: string | null, degreeType: string | null, lang: 'he' | 'en', specialization?: string | null): string {
-  const spec = specializationLabel(specialization, lang);
-  if (spec) return spec;
-  if (!facultyId) return '—';
-  const majors = majorsForFaculty(facultyId);
-  if (majors.length <= 1) return '—';
-  const faculty = HIT_FACULTIES.find((f) => f.key === facultyId);
-  const program =
-    faculty?.programs.find((p: any) => p.slug === major && p.level === degreeType) ??
-    faculty?.programs.find((p: any) => p.slug === major);
-  if (program) return program.label[lang];
-  const match = majors.find((m) => m.slug === major);
-  return match ? match.label[lang] : '—';
-}
-
 export default function StudentDetailScreen() {
   const router = useRouter();
   const navigation = useNavigation();
@@ -135,7 +109,7 @@ export default function StudentDetailScreen() {
   const [error, setError] = useState('');
   const [eligibilityReason, setEligibilityReason] = useState('');
   const [savingEligibility, setSavingEligibility] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab>('personal');
+  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
 
   // Which cards hold unsaved edits. While any does, going back (button,
   // gesture or Android back) asks whether to delete them.
@@ -186,6 +160,8 @@ export default function StudentDetailScreen() {
   };
 
   const student = data?.student ?? null;
+  const showPersonal = !data?.personalDetailsInList;
+  const major = student ? majorLabel(student.facultyId, student.major, student.degreeType, lang, student.specialization) : '—';
   const project = data?.project ?? null;
   const currentMilestone = data?.currentMilestone ?? null;
   const submittedMilestones = data?.milestones ?? [];
@@ -242,11 +218,116 @@ export default function StudentDetailScreen() {
           <StudentMessagesSection studentId={student.id} studentName={student.name} lang={lang} />
         )}
 
-        {!loading && !error && student && activeTab === 'personal' && (
+        {!loading && !error && student && activeTab === 'overview' && (
           <View style={{ gap: 12 }}>
-            <PersonalDetailsCard student={student} lang={lang} isRtl={isRtl} onSaved={loadDetail} onDirtyChange={reportDirty} />
+            {/* What matters about the student first: the average so far, where
+                they are now, and the courses behind their project. Personal
+                details are in the students list (showPersonal covers staff who
+                don't have it). */}
+            <View style={styles.card}>
+              <Text style={[styles.cardTitle, { textAlign: isRtl ? 'right' : 'left', marginBottom: 2 }]}>👤 {student.name}</Text>
+              <Text style={[styles.cardSub, { textAlign: isRtl ? 'right' : 'left' }]}>
+                {[
+                  student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : null,
+                  student.degreeType ? (student.degreeType === 'masters' ? (lang === 'he' ? 'תואר שני' : "Master's") : (lang === 'he' ? 'תואר ראשון' : "Bachelor's")) : null,
+                  major === '—' ? null : major,
+                  student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}` : null,
+                ].filter(Boolean).join(' · ')}
+              </Text>
+              <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 10, marginTop: 12 }}>
+                <View style={styles.summaryBox}>
+                  <Text style={styles.summaryText}>📊 {lang === 'he' ? 'ממוצע ציונים עד כה' : 'Average grade so far'}</Text>
+                  <Text style={{ fontSize: 24, fontWeight: '800', color: ap.onSurface, textAlign: 'center', marginVertical: 4 }}>{data?.averageGrade ?? '—'}</Text>
+                  <Text style={styles.summaryText}>
+                    {data?.gradedCount
+                      ? (lang === 'he' ? `לפי ${data.gradedCount === 1 ? 'אבן דרך אחת' : `${data.gradedCount} אבני דרך`} עם ציון` : `From ${data.gradedCount} graded milestone${data.gradedCount === 1 ? '' : 's'}`)
+                      : (lang === 'he' ? 'עדיין אין ציונים' : 'Nothing graded yet')}
+                  </Text>
+                </View>
+                <View style={styles.summaryBox}>
+                  <Text style={styles.summaryText}>📍 {lang === 'he' ? 'אבן דרך נוכחית' : 'Current Milestone'}</Text>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: ap.onSurface, textAlign: 'center', marginVertical: 4 }}>
+                    {currentMilestone ? (lang === 'he' ? currentMilestone.nameHe : currentMilestone.nameEn) : '—'}
+                  </Text>
+                  <Text style={styles.summaryText}>
+                    {currentMilestone
+                      ? `${statusLabel(currentMilestone.status, lang)} · ${lang === 'he' ? 'תאריך יעד:' : 'Due:'} ${formatDate(currentMilestone.dueDate, lang)}`
+                      : project ? (lang === 'he' ? 'אין אבן דרך פעילה' : 'No active milestone') : (lang === 'he' ? 'עדיין לא בפרויקט/תזה' : 'Not in a project/thesis yet')}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Completed courses — what project prerequisites are checked
+                against when the student browses/applies. */}
+            <CompletedCoursesCard
+              key={`${student.id}-${JSON.stringify(student.completedCourses ?? [])}`}
+              studentId={student.id}
+              initial={student.completedCourses ?? []}
+              suggestions={student.prerequisiteSubjects ?? []}
+              required={project?.prerequisites ?? []}
+              hasProject={!!project}
+              lang={lang}
+              isRtl={isRtl}
+              onSaved={loadDetail}
+              onDirtyChange={reportDirty}
+            />
+
+            {/* Project */}
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>📁 {lang === 'he' ? 'הפרויקט/התזה' : 'Project/Thesis'}</Text>
+              {project ? (
+                <>
+                  <Text style={styles.cardSub}>{lang === 'he' ? project.titleHe : project.titleEn}</Text>
+                  <Text style={styles.cardSub}>👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')}</Text>
+                  <Text style={styles.cardSub}>📆 {lang === 'he' ? 'שנת לימודים (תחילת הפרויקט):' : 'Study year (project start):'} {project.academicYear || '—'}</Text>
+                  {!!project.projectStartDate && (
+                    <Text style={styles.cardSub}>📅 {lang === 'he' ? 'תאריך תחילת הפרויקט:' : 'Project start date:'} {formatDate(project.projectStartDate, lang)}</Text>
+                  )}
+                </>
+              ) : (
+                <Text style={styles.cardSub}>{lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</Text>
+              )}
+            </View>
+
+            {/* Visual roadmap — the whole track at a glance: what's done, what's
+                current, and what's still ahead, including submitted files.
+                Read-only, same as web's equivalent MilestoneTimeline embed —
+                no grading/approval actions live on this drill-down. */}
+            {project && milestoneRoadmap.length > 0 && (
+              <View>
+                <Text style={[styles.sectionTitle, { marginBottom: 8 }]}>
+                  🗺️ {lang === 'he' ? 'מסלול אבני הדרך' : 'Milestone Roadmap'}
+                </Text>
+                <MilestoneRoadmap milestones={milestoneRoadmap} lang={lang} isRtl={isRtl} />
+              </View>
+            )}
+
+            {/* Submitted milestones + grades */}
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>📤 {lang === 'he' ? 'אבני דרך שהוגשו' : 'Submitted Milestones'}</Text>
+              {submittedMilestones.length === 0 ? (
+                <Text style={styles.cardSub}>{lang === 'he' ? 'הסטודנט טרם הגיש אבני דרך' : 'The student has not submitted any milestones yet'}</Text>
+              ) : (
+                submittedMilestones.map((m, i) => (
+                  <View
+                    key={m.id}
+                    style={{ paddingVertical: 8, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: ap.outlineVariant }}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: ap.onSurface }}>{lang === 'he' ? m.nameHe : m.nameEn}</Text>
+                    <Text style={styles.cardSub}>
+                      {lang === 'he' ? 'הוגש:' : 'Submitted:'} {formatDate(m.submittedAt, lang)} · {statusLabel(m.status, lang)}
+                    </Text>
+                    <Text style={[styles.cardSub, { fontWeight: '700' }]}>
+                      {lang === 'he' ? 'ציון:' : 'Grade:'} {m.finalGrade !== null ? `${m.finalGrade}${m.gradeApproved || m.status === 'coordinator_approved' || m.status === 'completed' ? ' ✅' : ''}` : '—'}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
 
             {/* Thesis/project track — see server/src/config/studentTrack.ts */}
+            {(student.trackPolicy === 'coordinator_gated' || showPersonal) && (
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>🧭 {lang === 'he' ? 'מסלול (תזה/פרויקט)' : 'Track (Thesis/Project)'}</Text>
               {student.trackPolicy === 'coordinator_gated' ? (
@@ -305,21 +386,14 @@ export default function StudentDetailScreen() {
                 </Text>
               )}
             </View>
+            )}
 
-            {/* Completed courses — what project prerequisites are checked
-                against when the student browses/applies. */}
-            <CompletedCoursesCard
-              key={`${student.id}-${JSON.stringify(student.completedCourses ?? [])}`}
-              studentId={student.id}
-              initial={student.completedCourses ?? []}
-              suggestions={student.prerequisiteSubjects ?? []}
-              lang={lang}
-              isRtl={isRtl}
-              onSaved={loadDetail}
-              onDirtyChange={reportDirty}
-            />
+            {showPersonal && (
+              <PersonalDetailsCard student={student} lang={lang} isRtl={isRtl} onSaved={loadDetail} onDirtyChange={reportDirty} />
+            )}
 
             {/* Communication */}
+            {showPersonal && (
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>☎️ {lang === 'he' ? 'פרטי התקשרות' : 'Communication'}</Text>
               {student.email ? (
@@ -337,76 +411,7 @@ export default function StudentDetailScreen() {
                 <Text style={[styles.cardSub, { fontStyle: 'italic' }]}>{lang === 'he' ? 'לא הוגדר טלפון' : 'No phone number on file'}</Text>
               )}
             </View>
-
-            {/* Project */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>📁 {lang === 'he' ? 'הפרויקט/התזה' : 'Project/Thesis'}</Text>
-              {project ? (
-                <>
-                  <Text style={styles.cardSub}>{lang === 'he' ? project.titleHe : project.titleEn}</Text>
-                  <Text style={styles.cardSub}>👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')}</Text>
-                  <Text style={styles.cardSub}>📆 {lang === 'he' ? 'שנת לימודים (תחילת הפרויקט):' : 'Study year (project start):'} {project.academicYear || '—'}</Text>
-                  {!!project.projectStartDate && (
-                    <Text style={styles.cardSub}>📅 {lang === 'he' ? 'תאריך תחילת הפרויקט:' : 'Project start date:'} {formatDate(project.projectStartDate, lang)}</Text>
-                  )}
-                </>
-              ) : (
-                <Text style={styles.cardSub}>{lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</Text>
-              )}
-            </View>
-
-            {/* Current milestone */}
-            {project && (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>📍 {lang === 'he' ? 'אבן דרך נוכחית' : 'Current Milestone'}</Text>
-                {currentMilestone ? (
-                  <>
-                    <Text style={styles.cardSub}>{lang === 'he' ? currentMilestone.nameHe : currentMilestone.nameEn}</Text>
-                    <Text style={styles.cardSub}>
-                      {statusLabel(currentMilestone.status, lang)} · 📅 {lang === 'he' ? 'תאריך יעד:' : 'Due:'} {formatDate(currentMilestone.dueDate, lang)}
-                    </Text>
-                  </>
-                ) : (
-                  <Text style={styles.cardSub}>{lang === 'he' ? 'אין אבן דרך פעילה' : 'No active milestone'}</Text>
-                )}
-              </View>
             )}
-
-            {/* Visual roadmap — the whole track at a glance: what's done, what's
-                current, and what's still ahead, including submitted files.
-                Read-only, same as web's equivalent MilestoneTimeline embed —
-                no grading/approval actions live on this drill-down. */}
-            {project && milestoneRoadmap.length > 0 && (
-              <View>
-                <Text style={[styles.sectionTitle, { marginBottom: 8 }]}>
-                  🗺️ {lang === 'he' ? 'מסלול אבני הדרך' : 'Milestone Roadmap'}
-                </Text>
-                <MilestoneRoadmap milestones={milestoneRoadmap} lang={lang} isRtl={isRtl} />
-              </View>
-            )}
-
-            {/* Submitted milestones + grades */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>📤 {lang === 'he' ? 'אבני דרך שהוגשו' : 'Submitted Milestones'}</Text>
-              {submittedMilestones.length === 0 ? (
-                <Text style={styles.cardSub}>{lang === 'he' ? 'הסטודנט טרם הגיש אבני דרך' : 'The student has not submitted any milestones yet'}</Text>
-              ) : (
-                submittedMilestones.map((m, i) => (
-                  <View
-                    key={m.id}
-                    style={{ paddingVertical: 8, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: ap.outlineVariant }}
-                  >
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: ap.onSurface }}>{lang === 'he' ? m.nameHe : m.nameEn}</Text>
-                    <Text style={styles.cardSub}>
-                      {lang === 'he' ? 'הוגש:' : 'Submitted:'} {formatDate(m.submittedAt, lang)} · {statusLabel(m.status, lang)}
-                    </Text>
-                    <Text style={[styles.cardSub, { fontWeight: '700' }]}>
-                      {lang === 'he' ? 'ציון:' : 'Grade:'} {m.finalGrade !== null ? `${m.finalGrade}${m.gradeApproved || m.status === 'coordinator_approved' || m.status === 'completed' ? ' ✅' : ''}` : '—'}
-                    </Text>
-                  </View>
-                ))
-              )}
-            </View>
           </View>
         )}
 
@@ -418,191 +423,19 @@ export default function StudentDetailScreen() {
   );
 }
 
-/** Tells the screen whether this card holds unsaved edits (and that it
- *  doesn't, once it unmounts). */
-function useReportDirty(card: string, dirty: boolean, onDirtyChange: (card: string, dirty: boolean) => void) {
-  useEffect(() => {
-    onDirtyChange(card, dirty);
-    return () => onDirtyChange(card, false);
-  }, [card, dirty, onDirtyChange]);
-}
-
-const EDIT_FIELDS = ['displayNameHe', 'displayNameEn', 'studentId', 'phoneNumber', 'gender', 'specialization'] as const;
-type EditField = (typeof EDIT_FIELDS)[number];
-
-/** The student's personal details, with an edit mode — mirrors web's
- *  PersonalDetailsCard. Only what changed is sent, all in one save
- *  (profileFieldsController.ts's updateStudentDetailsByStaff). Email, faculty,
- *  degree, major and year are set by the system administrator only. */
-function PersonalDetailsCard({ student, lang, isRtl, onSaved, onDirtyChange }: {
-  student: StudentDetail['student'];
-  lang: 'he' | 'en';
-  isRtl: boolean;
-  onSaved: () => Promise<void> | undefined;
-  onDirtyChange: (card: string, dirty: boolean) => void;
-}) {
-  const he = lang === 'he';
-  const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
-  const [editing, setEditing] = useState(false);
-  const [edits, setEdits] = useState<Partial<Record<EditField, string>>>({});
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [savedMsg, setSavedMsg] = useState('');
-
-  const saved: Record<EditField, string> = {
-    displayNameHe: student.displayNameHe ?? '',
-    displayNameEn: student.displayNameEn ?? '',
-    studentId: student.studentIdNumber ?? '',
-    phoneNumber: student.phoneNumber ?? '',
-    gender: student.gender ?? '',
-    specialization: student.specialization ?? '',
-  };
-  const value = (f: EditField) => edits[f] ?? saved[f];
-  const changed = EDIT_FIELDS.filter((f) => value(f).trim() !== saved[f].trim());
-  const dirty = changed.length > 0;
-  useReportDirty('personal', dirty, onDirtyChange);
-
-  const options: Partial<Record<EditField, Array<[string, string]>>> = {
-    gender: [['male', he ? 'זכר' : 'Male'], ['female', he ? 'נקבה' : 'Female']],
-    specialization: (student.specializationOptions ?? []).map((key) => [key, SPECIALIZATION_LABELS[key]?.[lang] ?? key]),
-  };
-  const label = (f: EditField) => (f === 'specialization' ? (he ? 'תחום התמחות' : 'Specialization') : profileFieldLabel(f, lang));
-  const shown = (f: EditField) => options[f]?.find(([key]) => key === saved[f])?.[1] ?? (saved[f] || '—');
-  const fields = EDIT_FIELDS.filter((f) => f !== 'specialization' || (student.specializationOptions?.length ?? 0) > 0);
-  const setField = (f: EditField, v: string) => setEdits((prev) => ({ ...prev, [f]: v }));
-
-  const close = () => {
-    setEdits({});
-    setError('');
-    setEditing(false);
-  };
-
-  const save = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      const body: Record<string, string | null> = {};
-      for (const f of changed) body[f] = f === 'specialization' ? value(f) || null : value(f).trim();
-      await apiClient.put(`/api/project-coordinator/students/${student.id}/personal-details`, body);
-      await onSaved();
-      close();
-      setSavedMsg(he ? 'הפרטים נשמרו' : 'Details saved');
-    } catch (err: any) {
-      setError(err?.response?.data?.message || (he ? 'השמירה נכשלה' : 'Failed to save'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <View style={styles.card}>
-      <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Text style={[styles.cardTitle, align, { flex: 1 }]}>👤 {student.name}</Text>
-        {!editing && (
-          <Pressable
-            onPress={() => { setSavedMsg(''); setEditing(true); }}
-            style={{ borderWidth: 1, borderColor: ap.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 }}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: ap.primary, fontWeight: '700', fontSize: 13 }}>✏️ {he ? 'עריכת פרטים' : 'Edit details'}</Text>
-          </Pressable>
-        )}
-      </View>
-
-      {fields.map((f) => {
-        if (!editing) return <Text key={f} style={[styles.cardSub, align]}>{label(f)}: {shown(f)}</Text>;
-        return (
-          <View key={f} style={{ marginTop: 10 }}>
-            <Text style={[styles.cardSub, align, { fontSize: 12, fontWeight: '600', marginBottom: 4 }]}>{label(f)}</Text>
-            {options[f] ? (
-              <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 6 }}>
-                {options[f]!.map(([key, text]) => {
-                  const selected = value(f) === key;
-                  return (
-                    <Pressable
-                      key={key}
-                      disabled={saving}
-                      // Tapping the chosen specialization again clears it; a gender can only be corrected.
-                      onPress={() => setField(f, selected && f === 'specialization' ? '' : key)}
-                      style={{ borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10, borderColor: selected ? ap.primary : ap.outlineVariant, backgroundColor: selected ? 'rgba(0,35,111,0.08)' : 'transparent' }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected, disabled: saving }}
-                    >
-                      <Text style={{ fontSize: 13, fontWeight: selected ? '700' : '500', color: ap.onSurface }}>{selected ? '✓ ' : ''}{text}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : (
-              <TextInput
-                value={value(f)}
-                onChangeText={(v) => setField(f, v)}
-                editable={!saving}
-                accessibilityLabel={label(f)}
-                keyboardType={f === 'phoneNumber' ? 'phone-pad' : f === 'studentId' ? 'number-pad' : 'default'}
-                autoCorrect={false}
-                style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, padding: 10, fontSize: 14, color: ap.onSurface, textAlign: f === 'displayNameHe' ? 'right' : 'left' }}
-              />
-            )}
-          </View>
-        );
-      })}
-
-      <View style={{ borderTopWidth: 1, borderTopColor: ap.outlineVariant, marginTop: 12, paddingTop: 8 }}>
-        <Text style={[styles.cardSub, align]}>
-          🏛️ {he ? 'פקולטה:' : 'Faculty:'} {student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : '—'}
-        </Text>
-        <Text style={[styles.cardSub, align]}>
-          🎓 {he ? 'תואר:' : 'Degree:'} {student.degreeType ? (student.degreeType === 'masters' ? (he ? 'תואר שני' : "Master's") : (he ? 'תואר ראשון' : "Bachelor's")) : '—'}
-        </Text>
-        <Text style={[styles.cardSub, align]}>
-          📚 {he ? 'מגמה:' : 'Major:'} {majorLabel(student.facultyId, student.major, student.degreeType, lang, student.specialization)}
-        </Text>
-        <Text style={[styles.cardSub, align]}>📆 {he ? 'שנה בתואר:' : 'Year in program:'} {student.yearOfStudy ?? '—'}</Text>
-      </View>
-
-      {!!error && (
-        <View style={{ backgroundColor: '#FEF2F2', borderRadius: 8, padding: 8, marginTop: 8 }}>
-          <Text style={[align, { color: '#EF4444', fontSize: 12 }]} accessibilityRole="alert">{error}</Text>
-        </View>
-      )}
-      {!!savedMsg && !editing && <Text style={[styles.cardSub, align, { color: '#047857', marginTop: 8 }]} accessibilityLiveRegion="polite">✅ {savedMsg}</Text>}
-
-      {editing && (
-        <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 8, marginTop: 12 }}>
-          <Pressable
-            disabled={saving || !dirty}
-            onPress={() => confirmSave(lang, save, changed.map(label).join(', '))}
-            style={{ flex: 1, backgroundColor: ap.primary, borderRadius: 8, paddingVertical: 10, alignItems: 'center', opacity: saving || !dirty ? 0.5 : 1 }}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: saving || !dirty }}
-          >
-            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{saving ? '…' : he ? 'שמור שינויים' : 'Save changes'}</Text>
-          </Pressable>
-          <Pressable
-            disabled={saving}
-            onPress={() => (dirty ? confirmDiscard(lang, close) : close())}
-            style={{ flex: 1, borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingVertical: 10, alignItems: 'center' }}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: ap.onSurface, fontWeight: '600', fontSize: 13 }}>{he ? 'ביטול' : 'Cancel'}</Text>
-          </Pressable>
-        </View>
-      )}
-    </View>
-  );
-}
-
 // Coordinator / admin coordinator / system_admin only — the server
 // (studentTrackController.ts's setStudentCompletedCourses) enforces the role
 // and scope; anyone else gets its error message back on save. Replaces the
 // whole list. Mirrors web's CompletedCoursesCard on students/[studentId].
 function CompletedCoursesCard({
-  studentId, initial, suggestions, lang, isRtl, onSaved, onDirtyChange,
+  studentId, initial, suggestions, required, hasProject, lang, isRtl, onSaved, onDirtyChange,
 }: {
   studentId: string;
   initial: { subject: string; grade?: number }[];
   suggestions: string[];
+  /** What the student's current project required of applicants. */
+  required: { subject: string; minGrade?: number }[];
+  hasProject: boolean;
   lang: 'he' | 'en';
   isRtl: boolean;
   onSaved: () => Promise<void> | undefined;
@@ -670,6 +503,27 @@ function CompletedCoursesCard({
   return (
     <View style={styles.card}>
       <Text style={styles.sectionTitle}>📚 {lang === 'he' ? 'קורסים שהושלמו' : 'Completed Courses'} ({rows.length})</Text>
+      {hasProject && (
+        <View style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, padding: 10, marginBottom: 8 }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: ap.onSurface, textAlign: isRtl ? 'right' : 'left' }}>
+            {lang === 'he' ? 'קורסים שנדרשו כדי להגיש מועמדות לפרויקט/תזה הנוכחיים' : 'Courses required to apply for the current project/thesis'}
+          </Text>
+          {required.length === 0 && (
+            <Text style={[styles.cardSub, { textAlign: isRtl ? 'right' : 'left' }]}>{lang === 'he' ? 'לא הוגדרו קורסי קדם לפרויקט/תזה' : 'No prerequisite courses were set for it'}</Text>
+          )}
+          {required.map((p) => {
+            const done = initial.find((r) => r.subject === p.subject);
+            return (
+              <View key={p.subject} style={{ flexDirection: isRtl ? 'row-reverse' : 'row', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <Text style={{ flex: 1, fontSize: 13, color: ap.onSurface, textAlign: isRtl ? 'right' : 'left' }}>
+                  {done && (p.minGrade == null || (done.grade ?? 0) >= p.minGrade) ? '✅' : '⚠️'} {p.subject}{p.minGrade != null ? ` (${lang === 'he' ? 'ציון מינימלי' : 'minimum'} ${p.minGrade})` : ''}
+                </Text>
+                <Text style={{ fontSize: 12, color: ap.onSurfaceVariant }}>{done ? `${lang === 'he' ? 'ציון:' : 'Grade:'} ${done.grade ?? '—'}` : lang === 'he' ? 'לא רשום שהושלם' : 'Not on record'}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
       <Text style={[styles.cardSub, { fontSize: 11 }]}>
         {lang === 'he'
           ? 'דרישות הקדם של פרויקטים נבדקות מול רשימה זו. שם הקורס חייב להיות זהה בדיוק לשם בדרישת הקדם — בחר/י מההצעות כשאפשר.'
@@ -878,4 +732,6 @@ const styles = {
   cardTitle: { fontSize: 16, fontWeight: '700' as const, color: ap.onSurface, marginBottom: 6 },
   sectionTitle: { fontSize: 14, fontWeight: '700' as const, color: ap.onSurface, marginBottom: 6 },
   cardSub: { fontSize: 13, color: ap.onSurfaceVariant, marginTop: 2 },
+  summaryBox: { flex: 1, backgroundColor: ap.surfaceContainerLow, borderRadius: 10, padding: 10 },
+  summaryText: { fontSize: 12, color: ap.onSurfaceVariant, textAlign: 'center' as const },
 };

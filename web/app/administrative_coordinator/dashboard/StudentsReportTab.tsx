@@ -13,16 +13,22 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import { useUsersLiveRefresh } from '@/hooks/useUsersLiveRefresh';
 import { facultyLabel, type FacultyId } from '@/lib/i18n';
-import { majorsForFaculty } from '@/lib/permissions';
-import { specializationLabel } from '@/lib/specialization';
-import { HIT_FACULTIES } from '@/lib/faculties';
 import { saveStudentMessageRecipients } from '@/lib/studentMessageDraft';
+import { UnsavedChangesGuard } from '@/lib/unsavedChanges';
+import { genderText, majorCellText, trackText } from './studentCells';
+import { StudentEditModal } from './StudentEditModal';
 
 type StudentStatus = 'not_in_project' | 'applied' | 'in_project' | 'awaiting_defense' | 'finished';
 
 interface StudentReportRow {
   id: string;
   name: string;
+  studentIdNumber?: string;
+  gender?: 'male' | 'female' | null;
+  email?: string;
+  phoneNumber?: string | null;
+  /** null = not decided yet. */
+  track?: 'project' | 'thesis' | null;
   status: StudentStatus;
   appliedProjects: Array<{ titleHe: string; titleEn: string; projectType?: 'project' | 'thesis' }>;
   /** Project vs thesis the student is actually doing — set while enrolled. */
@@ -96,37 +102,6 @@ export function statusText(row: Pick<StudentReportRow, 'status' | 'appliedProjec
   return base;
 }
 
-// The Major column only makes sense for a faculty that actually splits into
-// more than one major (e.g. sciences: computer_science vs applied_math) — a
-// single-major faculty would just repeat the same value on every row, so
-// that student's cell shows '—' instead.
-//
-// majorsForFaculty() dedupes by slug and strips the degree prefix (a
-// bachelor's and master's program can share one slug, e.g. Computer Science)
-// — that's the right shape for pickers where degree level is chosen
-// separately, but here it would make a B.Sc and M.Sc Computer Science
-// student look identical. So once we know the faculty has more than one
-// major, look the student's exact program back up in the raw (undeduped)
-// HIT_FACULTIES data using both `major` and `degreeType`, which keeps the
-// degree prefix in the returned label and disambiguates the two.
-//
-// A student who picked a specialization at signup (e.g. M.Sc Electrical
-// Engineering) shows that instead — it's the more specific answer.
-export function majorCellText(row: Pick<StudentReportRow, 'facultyId' | 'major' | 'degreeType' | 'specialization'>, lang: 'he' | 'en'): string {
-  const spec = specializationLabel(row.specialization, lang);
-  if (spec) return spec;
-  if (!row.facultyId) return '—';
-  const majors = majorsForFaculty(row.facultyId);
-  if (majors.length <= 1) return '—';
-  const faculty = HIT_FACULTIES.find((f) => f.key === row.facultyId);
-  const program =
-    faculty?.programs.find((p) => p.slug === row.major && p.level === row.degreeType) ??
-    faculty?.programs.find((p) => p.slug === row.major);
-  if (program) return program.label[lang];
-  const match = majors.find((m) => m.slug === row.major);
-  return match ? match.label[lang] : '—';
-}
-
 /** `enableMessaging` adds the row checkboxes + "Send message" button — only
  *  the administrative coordinator's dashboard turns it on; the plain
  *  coordinator's copy of this tab (coordinator/home) stays read-only, and the
@@ -144,6 +119,8 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
   // student, tick them, search for the next, and so on.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [handoffError, setHandoffError] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [savedName, setSavedName] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -168,7 +145,7 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
 
   // A student added/edited/removed anywhere — refresh rows in place (no
   // spinner, selection kept). A failed background refresh keeps the rows.
-  useUsersLiveRefresh(() => {
+  const refreshRows = () =>
     apiClient
       .getStudentsReport()
       .then((res) => {
@@ -176,12 +153,12 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
         setNoScopeAssigned(!!res.noScopeAssigned);
       })
       .catch(() => {});
-  });
+  useUsersLiveRefresh(refreshRows);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      const matchesSearch = !q || r.name.toLowerCase().includes(q);
+      const matchesSearch = !q || [r.name, r.studentIdNumber, r.email, r.phoneNumber].some((v) => v?.toLowerCase().includes(q));
       const matchesStatus = filterStatus === 'all' || r.status === filterStatus;
       return matchesSearch && matchesStatus;
     });
@@ -238,7 +215,8 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
       <input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder={lang === 'he' ? 'חיפוש לפי שם...' : 'Search by name...'}
+        placeholder={lang === 'he' ? 'חיפוש לפי שם, ת.ז., טלפון או אימייל...' : 'Search by name, ID, phone or email...'}
+        aria-label={lang === 'he' ? 'חיפוש סטודנטים' : 'Search students'}
         className="mb-3 w-full max-w-sm rounded-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest px-3.5 py-2 text-sm text-administrative-coordinator-on-surface focus:border-administrative-coordinator-primary focus:outline-none"
       />
       <div className="mb-4 flex flex-wrap gap-1.5">
@@ -282,10 +260,13 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
           )}
         </div>
       )}
+      {savedName && (
+        <p className="mb-3 text-sm text-success" role="status">✅ {lang === 'he' ? `הפרטים של ${savedName} נשמרו` : `${savedName}'s details were saved`}</p>
+      )}
       {handoffError && <p className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{handoffError}</p>}
 
       <div className="overflow-x-auto rounded-administrative-coordinator border border-administrative-coordinator-outline-variant">
-        <table className="w-full min-w-[900px] text-start text-sm">
+        <table className="w-full min-w-[1300px] text-start text-sm">
           <thead>
             <tr className="border-b border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-low text-xs text-administrative-coordinator-on-surface-variant">
               {enableMessaging && (
@@ -304,6 +285,10 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
                 </th>
               )}
               <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'שם' : 'Name'}</th>
+              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'מסלול' : 'Track'}</th>
+              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'מגדר' : 'Gender'}</th>
+              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'טלפון' : 'Phone'}</th>
+              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'אימייל' : 'Email'}</th>
               <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'פקולטה' : 'Faculty'}</th>
               <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'מגמה' : 'Major'}</th>
               <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'סטטוס' : 'Status'}</th>
@@ -346,7 +331,31 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
                       />
                     </td>
                   )}
-                  <td className="px-3 py-2 font-medium text-administrative-coordinator-primary">{r.name}</td>
+                  <td className="px-3 py-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <span>
+                        <span className="font-medium text-administrative-coordinator-primary">{r.name}</span>
+                        {r.studentIdNumber && <span className="block text-xs text-administrative-coordinator-on-surface-variant">{r.studentIdNumber}</span>}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setSavedName(''); setEditingId(r.id); }}
+                        title={lang === 'he' ? 'עריכת פרטים' : 'Edit details'}
+                        aria-label={lang === 'he' ? `עריכת הפרטים של ${r.name}` : `Edit ${r.name}'s details`}
+                        className="shrink-0 rounded-md border border-administrative-coordinator-outline-variant px-1.5 py-0.5 text-xs hover:border-administrative-coordinator-primary"
+                      >
+                        ✏️
+                      </button>
+                    </div>
+                  </td>
+                  <td className={`whitespace-nowrap px-3 py-2 ${r.track ? 'text-administrative-coordinator-on-surface' : 'italic text-administrative-coordinator-on-surface-variant'}`}>{trackText(r.track, lang)}</td>
+                  <td className="px-3 py-2 text-administrative-coordinator-on-surface">{genderText(r.gender, lang)}</td>
+                  <td className="whitespace-nowrap px-3 py-2" onClick={(e) => { if (r.phoneNumber) e.stopPropagation(); }}>
+                    {r.phoneNumber ? <a href={`tel:${r.phoneNumber}`} dir="ltr" className="text-administrative-coordinator-primary hover:underline">{r.phoneNumber}</a> : '—'}
+                  </td>
+                  <td className="px-3 py-2" onClick={(e) => { if (r.email) e.stopPropagation(); }}>
+                    {r.email ? <a href={`mailto:${r.email}`} dir="ltr" className="text-administrative-coordinator-primary hover:underline">{r.email}</a> : '—'}
+                  </td>
                   <td className="px-3 py-2 text-administrative-coordinator-on-surface">{r.facultyId ? facultyLabel(r.facultyId as FacultyId, lang) : '—'}</td>
                   <td className="px-3 py-2 text-administrative-coordinator-on-surface">{majorCellText(r, lang)}</td>
                   <td className="px-3 py-2">
@@ -385,7 +394,7 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
             })}
             {filteredRows.length === 0 && (
               <tr>
-                <td colSpan={enableMessaging ? 13 : 12} className="px-3 py-6 text-center text-sm text-administrative-coordinator-on-surface-variant">
+                <td colSpan={enableMessaging ? 17 : 16} className="px-3 py-6 text-center text-sm text-administrative-coordinator-on-surface-variant">
                   📭 {lang === 'he' ? 'אין סטודנטים להצגה' : 'No students to show'}
                 </td>
               </tr>
@@ -393,6 +402,21 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
           </tbody>
         </table>
       </div>
+
+      {editingId && (
+        <StudentEditModal
+          key={editingId}
+          studentId={editingId}
+          track={rows.find((r) => r.id === editingId)?.track ?? null}
+          onSaved={async (name) => {
+            await refreshRows();
+            setSavedName(name);
+          }}
+          onClose={() => setEditingId(null)}
+        />
+      )}
+      {/* After the edit window, so its question shows on top of it. */}
+      <UnsavedChangesGuard />
     </div>
   );
 }

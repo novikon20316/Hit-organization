@@ -265,6 +265,12 @@ export function computeProjectFinalGrade(
  * final grade. Returns null when nothing has been graded yet, never 0 — no
  * grades is "unknown," not "failing."
  */
+/** Plain average (one decimal) of whatever is graded so far — null when nothing is. */
+export function computeAverageGrade(finalGrades: Array<number | null | undefined>): number | null {
+  const graded = finalGrades.filter((g): g is number => typeof g === 'number' && Number.isFinite(g));
+  return graded.length === 0 ? null : Math.round((graded.reduce((a, b) => a + b, 0) / graded.length) * 10) / 10;
+}
+
 export function computeMedianGrade(finalGrades: Array<number | null | undefined>): number | null {
   const graded = finalGrades.filter((g): g is number => typeof g === 'number' && Number.isFinite(g)).sort((a, b) => a - b);
   if (graded.length === 0) return null;

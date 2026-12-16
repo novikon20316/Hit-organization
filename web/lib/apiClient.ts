@@ -2894,6 +2894,12 @@ export const apiClient = {
         facultyId: string | null;
         major: string | null;
         degreeType: 'bachelors' | 'masters' | null;
+        studentIdNumber?: string;
+        gender?: 'male' | 'female' | null;
+        email?: string;
+        phoneNumber?: string | null;
+        /** null = not decided yet. */
+        track?: 'project' | 'thesis' | null;
         status: 'not_in_project' | 'applied' | 'in_project' | 'awaiting_defense' | 'finished';
         /** Only populated when status === 'applied'. */
         appliedProjects: Array<{ titleHe: string; titleEn: string; projectType: 'project' | 'thesis' }>;
@@ -2930,6 +2936,12 @@ export const apiClient = {
     return request<{
       /** Final report link state — drives the staff "revoke link" action. */
       finalReport?: { hasLink: boolean; canRevoke: boolean };
+      /** The viewer sees and edits personal details in the Students Report,
+       *  so the student page leaves them out. */
+      personalDetailsInList?: boolean;
+      /** Average of the project's milestones graded so far. */
+      averageGrade?: number | null;
+      gradedCount?: number;
       student: {
         id: string;
         name: string;
@@ -2964,7 +2976,7 @@ export const apiClient = {
           computedScore?: number | null;
         } | null;
       };
-      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null } | null;
+      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; prerequisites?: { subject: string; minGrade?: number }[] } | null;
       currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
       milestones: Array<{
         id: string;

@@ -1,15 +1,15 @@
 'use client';
 
 // app/administrative_coordinator/dashboard/StudentDetailView.tsx
-// A student's personal page: details, track, courses, contact, project and
-// milestones, plus a Messages tab. Every staff member who can open it can
-// edit the personal details (PersonalDetailsCard). Every save asks "save the
+// A student's page: average grade so far, current milestone, the courses
+// behind their project, the project and its milestones, plus a Messages tab.
+// Personal details (gender, phone, email, track...) are shown and edited in
+// the Students Report; only staff without that list get them here too. Every save asks "save the
 // changes?" first, and leaving with unsaved edits asks too
 // (lib/unsavedChanges.tsx). No grading/approval actions live here. Data comes
 // from a single consolidated call, apiClient.getStudentDetail(studentId) (see
 // server/src/controllers/projectCoordinatorController.ts's getStudentDetail).
 
-import { Select } from '@/components/ui/Select';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
@@ -21,9 +21,8 @@ import { facultyLabel, type FacultyId } from '@/lib/i18n';
 import { academicYearToHebrew, currentHebrewYear } from '@/lib/hebrewYear';
 import type { AppRole } from '@/lib/roles';
 import { UnsavedChangesGuard, confirmLeave, useConfirmSave, useUnsavedChanges } from '@/lib/unsavedChanges';
-import { profileFieldLabel } from '@/lib/profileFields';
-import { majorCellText } from './StudentsReportTab';
-import { SPECIALIZATION_LABELS } from '@/lib/specialization';
+import { majorCellText } from './studentCells';
+import { PersonalDetailsCard } from './PersonalDetailsCard';
 import { ChatConversation } from '@/components/ChatConversation';
 
 // Grade-average entry is narrower than the page's own role guard — originally
@@ -41,9 +40,9 @@ const THESIS_AVERAGE_ROLES: AppRole[] = ['program_head', 'administrative_secreta
 type StudentDetail = Awaited<ReturnType<typeof apiClient.getStudentDetail>>;
 
 // More tabs are expected here later — add a key + label and a branch below.
-type DetailTab = 'personal' | 'messages';
+type DetailTab = 'overview' | 'messages';
 const DETAIL_TABS: Array<{ key: DetailTab; icon: string; he: string; en: string }> = [
-  { key: 'personal', icon: '👤', he: 'פרטים אישיים', en: 'Personal Data' },
+  { key: 'overview', icon: '📊', he: 'סקירה', en: 'Overview' },
   { key: 'messages', icon: '💬', he: 'הודעות', en: 'Messages' },
 ];
 
@@ -111,7 +110,7 @@ export function StudentDetailView({ studentId, back }: {
   const [averageInput, setAverageInput] = useState('');
   const [savingAverage, setSavingAverage] = useState(false);
   const [revokingReport, setRevokingReport] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab>('personal');
+  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
 
   const [askSave, confirmSaveDialog] = useConfirmSave();
 
@@ -195,6 +194,7 @@ export function StudentDetailView({ studentId, back }: {
   };
 
   const student = data?.student ?? null;
+  const showPersonal = !data?.personalDetailsInList;
   const project = data?.project ?? null;
   const currentMilestone = data?.currentMilestone ?? null;
   const submittedMilestones = data?.milestones ?? [];
@@ -239,11 +239,133 @@ export function StudentDetailView({ studentId, back }: {
         </div>
       )}
 
-      {!loadingData && !error && student && activeTab === 'personal' && (
+      {!loadingData && !error && student && activeTab === 'overview' && (
         <div className="mt-4 grid gap-4">
-          <PersonalDetailsCard student={student} onSaved={loadDetail} />
+          {/* What matters about the student first: the average so far, where
+              they are now, and the courses behind their project. Personal
+              details are in the Students Report (showPersonal covers staff
+              who don't have that list). */}
+          <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
+            <p className="text-lg font-semibold text-administrative-coordinator-on-surface">👤 {student.name}</p>
+            <p className="mt-0.5 text-xs text-administrative-coordinator-on-surface-variant">
+              {[
+                student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : null,
+                student.degreeType ? (student.degreeType === 'masters' ? (lang === 'he' ? 'תואר שני' : "Master's") : (lang === 'he' ? 'תואר ראשון' : "Bachelor's")) : null,
+                majorCellText(student, lang) === '—' ? null : majorCellText(student, lang),
+                student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}` : null,
+              ].filter(Boolean).join(' · ')}
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg bg-administrative-coordinator-surface-container-low p-4">
+                <p className="text-xs font-medium text-administrative-coordinator-on-surface-variant">📊 {lang === 'he' ? 'ממוצע ציונים עד כה' : 'Average grade so far'}</p>
+                <p className="mt-1 text-2xl font-bold text-administrative-coordinator-on-surface">{data?.averageGrade ?? '—'}</p>
+                <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
+                  {data?.gradedCount
+                    ? (lang === 'he' ? `לפי ${data.gradedCount === 1 ? 'אבן דרך אחת' : `${data.gradedCount} אבני דרך`} עם ציון` : `From ${data.gradedCount} graded milestone${data.gradedCount === 1 ? '' : 's'}`)
+                    : (lang === 'he' ? 'עדיין אין ציונים באבני הדרך' : 'No milestone has been graded yet')}
+                </p>
+              </div>
+              <div className="rounded-lg bg-administrative-coordinator-surface-container-low p-4">
+                <p className="text-xs font-medium text-administrative-coordinator-on-surface-variant">📍 {lang === 'he' ? 'אבן דרך נוכחית' : 'Current Milestone'}</p>
+                <p className="mt-1 text-lg font-bold text-administrative-coordinator-on-surface">
+                  {currentMilestone ? (lang === 'he' ? currentMilestone.nameHe : currentMilestone.nameEn) : '—'}
+                </p>
+                <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
+                  {currentMilestone
+                    ? `${statusLabel(currentMilestone.status, lang)} · ${lang === 'he' ? 'תאריך יעד:' : 'Due:'} ${formatDate(currentMilestone.dueDate, lang)}`
+                    : project ? (lang === 'he' ? 'אין אבן דרך פעילה' : 'No active milestone') : (lang === 'he' ? 'הסטודנט/ית עדיין לא בפרויקט/תזה' : 'Not in a project/thesis yet')}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Completed courses — what project prerequisites are checked
+              against when the student browses/applies. */}
+          <CompletedCoursesCard
+            key={`${student.id}-${JSON.stringify(student.completedCourses)}`}
+            studentId={student.id}
+            initial={student.completedCourses}
+            suggestions={student.prerequisiteSubjects}
+            required={project?.prerequisites ?? []}
+            hasProject={!!project}
+            canEdit={canEditCourses}
+            onSaved={loadDetail}
+          />
+
+          {/* Project */}
+          <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
+            <p className="text-sm font-semibold text-administrative-coordinator-on-surface">📁 {lang === 'he' ? 'הפרויקט/התזה' : 'Project/Thesis'}</p>
+            {project ? (
+              <>
+                <p className="mt-1 text-sm text-administrative-coordinator-on-surface">{lang === 'he' ? project.titleHe : project.titleEn}</p>
+                <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')}</p>
+                <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
+                  📆 {lang === 'he' ? 'שנת לימודים (תחילת הפרויקט):' : 'Study year (project start):'} {academicYearLabel(project.academicYear, lang)}
+                </p>
+                {project.projectStartDate && (
+                  <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
+                    📅 {lang === 'he' ? 'תאריך תחילת הפרויקט:' : 'Project start date:'} {formatDate(project.projectStartDate, lang)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</p>
+            )}
+          </div>
+
+          {/* Visual roadmap — the whole track at a glance: what's done, what's
+              current, and what's still ahead. Read-only view of the same
+              component the student/supervisor dashboards use; viewerRole is
+              deliberately a string that matches none of MilestoneTimeline's
+              action-granting role lists, so no grade/date/schedule actions
+              render here. */}
+          {project && milestoneRoadmap.length > 0 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-administrative-coordinator-on-surface">🗺️ {lang === 'he' ? 'מסלול אבני הדרך' : 'Milestone Roadmap'}</p>
+              <MilestoneTimeline
+                milestones={milestoneRoadmap as unknown as MilestoneData[]}
+                viewerRole="coordinator_readonly"
+                projectId={project.id}
+                enableFilePreview
+              />
+            </div>
+          )}
+
+          {/* Submitted milestones + grades */}
+          <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
+            <p className="text-sm font-semibold text-administrative-coordinator-on-surface">📤 {lang === 'he' ? 'אבני דרך שהוגשו' : 'Submitted Milestones'}</p>
+            {submittedMilestones.length === 0 ? (
+              <p className="mt-2 text-sm text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'הסטודנט טרם הגיש אבני דרך' : 'The student has not submitted any milestones yet'}</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[560px] text-start text-sm">
+                  <thead>
+                    <tr className="border-b border-administrative-coordinator-outline-variant text-xs text-administrative-coordinator-on-surface-variant">
+                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'אבן דרך' : 'Milestone'}</th>
+                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'הוגש בתאריך' : 'Submitted'}</th>
+                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'סטטוס' : 'Status'}</th>
+                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'ציון' : 'Grade'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {submittedMilestones.map((m) => (
+                      <tr key={m.id} className="border-b border-administrative-coordinator-outline-variant last:border-b-0">
+                        <td className="px-2 py-1.5 text-administrative-coordinator-on-surface">{lang === 'he' ? m.nameHe : m.nameEn}</td>
+                        <td className="px-2 py-1.5 text-administrative-coordinator-on-surface">{formatDate(m.submittedAt, lang)}</td>
+                        <td className="px-2 py-1.5 text-administrative-coordinator-on-surface">{statusLabel(m.status, lang)}</td>
+                        <td className="px-2 py-1.5 font-semibold text-administrative-coordinator-on-surface">
+                          {m.finalGrade !== null ? `${m.finalGrade}${m.gradeApproved ? ' ✅' : ''}` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
 
           {/* Thesis/project track — see server/src/config/studentTrack.ts */}
+          {(student.trackPolicy === 'coordinator_gated' || showPersonal) && (
           <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
             <p className="text-sm font-semibold text-administrative-coordinator-on-surface">🧭 {lang === 'he' ? 'מסלול (תזה/פרויקט)' : 'Track (Thesis/Project)'}</p>
             {student.trackPolicy === 'coordinator_gated' ? (
@@ -345,17 +467,7 @@ export function StudentDetailView({ studentId, back }: {
               </p>
             )}
           </div>
-
-          {/* Completed courses — what project prerequisites are checked
-              against when the student browses/applies. */}
-          <CompletedCoursesCard
-            key={`${student.id}-${JSON.stringify(student.completedCourses)}`}
-            studentId={student.id}
-            initial={student.completedCourses}
-            suggestions={student.prerequisiteSubjects}
-            canEdit={canEditCourses}
-            onSaved={loadDetail}
-          />
+          )}
 
           {/* Final report link — revoke (e.g. emailed to a wrong address)
               and send the student a fresh one. Only once a link exists. */}
@@ -378,7 +490,10 @@ export function StudentDetailView({ studentId, back }: {
             </div>
           )}
 
+          {showPersonal && <PersonalDetailsCard student={student} onSaved={loadDetail} />}
+
           {/* Communication */}
+          {showPersonal && (
           <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
             <p className="text-sm font-semibold text-administrative-coordinator-on-surface">☎️ {lang === 'he' ? 'פרטי התקשרות' : 'Communication'}</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -398,97 +513,7 @@ export function StudentDetailView({ studentId, back }: {
               )}
             </div>
           </div>
-
-          {/* Project */}
-          <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
-            <p className="text-sm font-semibold text-administrative-coordinator-on-surface">📁 {lang === 'he' ? 'הפרויקט/התזה' : 'Project/Thesis'}</p>
-            {project ? (
-              <>
-                <p className="mt-1 text-sm text-administrative-coordinator-on-surface">{lang === 'he' ? project.titleHe : project.titleEn}</p>
-                <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')}</p>
-                <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
-                  📆 {lang === 'he' ? 'שנת לימודים (תחילת הפרויקט):' : 'Study year (project start):'} {academicYearLabel(project.academicYear, lang)}
-                </p>
-                {project.projectStartDate && (
-                  <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
-                    📅 {lang === 'he' ? 'תאריך תחילת הפרויקט:' : 'Project start date:'} {formatDate(project.projectStartDate, lang)}
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="mt-1 text-sm text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</p>
-            )}
-          </div>
-
-          {/* Current milestone */}
-          {project && (
-            <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
-              <p className="text-sm font-semibold text-administrative-coordinator-on-surface">📍 {lang === 'he' ? 'אבן דרך נוכחית' : 'Current Milestone'}</p>
-              {currentMilestone ? (
-                <>
-                  <p className="mt-1 text-sm text-administrative-coordinator-on-surface">{lang === 'he' ? currentMilestone.nameHe : currentMilestone.nameEn}</p>
-                  <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
-                    {statusLabel(currentMilestone.status, lang)}
-                    {' · '}
-                    📅 {lang === 'he' ? 'תאריך יעד:' : 'Due:'} {formatDate(currentMilestone.dueDate, lang)}
-                  </p>
-                </>
-              ) : (
-                <p className="mt-1 text-sm text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'אין אבן דרך פעילה' : 'No active milestone'}</p>
-              )}
-            </div>
           )}
-
-          {/* Visual roadmap — the whole track at a glance: what's done, what's
-              current, and what's still ahead. Read-only view of the same
-              component the student/supervisor dashboards use; viewerRole is
-              deliberately a string that matches none of MilestoneTimeline's
-              action-granting role lists, so no grade/date/schedule actions
-              render here. */}
-          {project && milestoneRoadmap.length > 0 && (
-            <div>
-              <p className="mb-2 text-sm font-semibold text-administrative-coordinator-on-surface">🗺️ {lang === 'he' ? 'מסלול אבני הדרך' : 'Milestone Roadmap'}</p>
-              <MilestoneTimeline
-                milestones={milestoneRoadmap as unknown as MilestoneData[]}
-                viewerRole="coordinator_readonly"
-                projectId={project.id}
-                enableFilePreview
-              />
-            </div>
-          )}
-
-          {/* Submitted milestones + grades */}
-          <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
-            <p className="text-sm font-semibold text-administrative-coordinator-on-surface">📤 {lang === 'he' ? 'אבני דרך שהוגשו' : 'Submitted Milestones'}</p>
-            {submittedMilestones.length === 0 ? (
-              <p className="mt-2 text-sm text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'הסטודנט טרם הגיש אבני דרך' : 'The student has not submitted any milestones yet'}</p>
-            ) : (
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[560px] text-start text-sm">
-                  <thead>
-                    <tr className="border-b border-administrative-coordinator-outline-variant text-xs text-administrative-coordinator-on-surface-variant">
-                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'אבן דרך' : 'Milestone'}</th>
-                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'הוגש בתאריך' : 'Submitted'}</th>
-                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'סטטוס' : 'Status'}</th>
-                      <th className="px-2 py-1.5 text-start font-medium">{lang === 'he' ? 'ציון' : 'Grade'}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {submittedMilestones.map((m) => (
-                      <tr key={m.id} className="border-b border-administrative-coordinator-outline-variant last:border-b-0">
-                        <td className="px-2 py-1.5 text-administrative-coordinator-on-surface">{lang === 'he' ? m.nameHe : m.nameEn}</td>
-                        <td className="px-2 py-1.5 text-administrative-coordinator-on-surface">{formatDate(m.submittedAt, lang)}</td>
-                        <td className="px-2 py-1.5 text-administrative-coordinator-on-surface">{statusLabel(m.status, lang)}</td>
-                        <td className="px-2 py-1.5 font-semibold text-administrative-coordinator-on-surface">
-                          {m.finalGrade !== null ? `${m.finalGrade}${m.gradeApproved ? ' ✅' : ''}` : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
         </div>
       )}
 
@@ -496,167 +521,6 @@ export function StudentDetailView({ studentId, back }: {
         <p className="mt-4 text-sm text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'הסטודנט לא נמצא' : 'Student not found'}</p>
       )}
     </DashboardShell>
-  );
-}
-
-const EDIT_FIELDS = ['displayNameHe', 'displayNameEn', 'studentId', 'phoneNumber', 'gender', 'specialization'] as const;
-type EditField = (typeof EDIT_FIELDS)[number];
-
-/** The student's personal details, with an edit mode. Only what changed is
- *  sent, all in one save (profileFieldsController.ts's
- *  updateStudentDetailsByStaff). Email, faculty, degree, major and year are
- *  set by the system administrator only. */
-function PersonalDetailsCard({ student, onSaved }: { student: StudentDetail['student']; onSaved: () => Promise<void> }) {
-  const { lang } = useLanguage();
-  const he = lang === 'he';
-  const [editing, setEditing] = useState(false);
-  const [edits, setEdits] = useState<Partial<Record<EditField, string>>>({});
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [savedMsg, setSavedMsg] = useState('');
-  const [askSave, confirmSaveDialog] = useConfirmSave();
-
-  const saved: Record<EditField, string> = {
-    displayNameHe: student.displayNameHe,
-    displayNameEn: student.displayNameEn,
-    studentId: student.studentIdNumber,
-    phoneNumber: student.phoneNumber ?? '',
-    gender: student.gender ?? '',
-    specialization: student.specialization ?? '',
-  };
-  const value = (f: EditField) => edits[f] ?? saved[f];
-  const changed = EDIT_FIELDS.filter((f) => value(f).trim() !== saved[f].trim());
-  const dirty = changed.length > 0;
-  useUnsavedChanges(dirty);
-
-  const label = (f: EditField) => (f === 'specialization' ? (he ? 'תחום התמחות' : 'Specialization') : profileFieldLabel(f, lang));
-  const shown = (f: EditField) => {
-    if (f === 'gender') return saved.gender === 'male' ? (he ? 'זכר' : 'Male') : saved.gender === 'female' ? (he ? 'נקבה' : 'Female') : '—';
-    if (f === 'specialization') return saved.specialization ? SPECIALIZATION_LABELS[saved.specialization]?.[lang] ?? saved.specialization : '—';
-    return saved[f] || '—';
-  };
-  const fields = EDIT_FIELDS.filter((f) => f !== 'specialization' || student.specializationOptions.length > 0);
-
-  const close = () => {
-    setEdits({});
-    setError('');
-    setEditing(false);
-  };
-
-  const save = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      const body: Record<string, string | null> = {};
-      for (const f of changed) body[f] = f === 'specialization' ? value(f) || null : value(f).trim();
-      await apiClient.updateStudentPersonalDetails(student.id, body);
-      await onSaved();
-      close();
-      setSavedMsg(he ? 'הפרטים נשמרו' : 'Details saved');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : he ? 'השמירה נכשלה' : 'Failed to save');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const inputClass = 'mt-1 w-full rounded-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-low px-3 py-1.5 text-sm text-administrative-coordinator-on-surface focus:border-administrative-coordinator-primary focus:outline-none';
-
-  const input = (f: EditField) => {
-    const onChange = (v: string) => setEdits((prev) => ({ ...prev, [f]: v }));
-    if (f === 'gender' || f === 'specialization') {
-      const options = f === 'gender'
-        ? [['male', he ? 'זכר' : 'Male'], ['female', he ? 'נקבה' : 'Female']]
-        : student.specializationOptions.map((key) => [key, SPECIALIZATION_LABELS[key]?.[lang] ?? key]);
-      return (
-        <Select value={value(f)} onChange={(e) => onChange(e.target.value)} aria-label={label(f)} className={inputClass}>
-          {/* A gender once set can be corrected, not cleared. */}
-          {(f === 'specialization' || !saved.gender) && <option value="">{he ? 'לא הוגדר' : 'Not set'}</option>}
-          {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-        </Select>
-      );
-    }
-    return (
-      <input
-        value={value(f)}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={label(f)}
-        dir={f === 'displayNameHe' ? 'rtl' : 'ltr'}
-        type={f === 'phoneNumber' ? 'tel' : 'text'}
-        inputMode={f === 'studentId' ? 'numeric' : undefined}
-        autoComplete="off"
-        className={inputClass}
-      />
-    );
-  };
-
-  return (
-    <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
-      {confirmSaveDialog}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-lg font-semibold text-administrative-coordinator-on-surface">👤 {student.name}</p>
-        {!editing && (
-          <button
-            type="button"
-            onClick={() => { setSavedMsg(''); setEditing(true); }}
-            className="rounded-lg border border-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-administrative-coordinator-primary hover:bg-administrative-coordinator-primary/10"
-          >
-            ✏️ {he ? 'עריכת פרטים' : 'Edit details'}
-          </button>
-        )}
-      </div>
-
-      {editing ? (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {fields.map((f) => (
-            <div key={f} className="text-xs font-medium text-administrative-coordinator-on-surface-variant">
-              {label(f)}
-              {input(f)}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="mt-2 grid gap-1 text-sm text-administrative-coordinator-on-surface-variant sm:grid-cols-2">
-          {fields.map((f) => (
-            <span key={f}>{label(f)}: <bdi>{shown(f)}</bdi></span>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-3 grid gap-1 border-t border-administrative-coordinator-outline-variant pt-3 text-sm text-administrative-coordinator-on-surface-variant sm:grid-cols-2">
-        <span>🏛️ {he ? 'פקולטה:' : 'Faculty:'} {student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : '—'}</span>
-        <span>🎓 {he ? 'תואר:' : 'Degree:'} {student.degreeType ? (student.degreeType === 'masters' ? (he ? 'תואר שני' : "Master's") : (he ? 'תואר ראשון' : "Bachelor's")) : '—'}</span>
-        <span>📚 {he ? 'מגמה:' : 'Major:'} {majorCellText(student, lang)}</span>
-        {/* Year in the program (1/2/3), not the Hebrew academic year — which
-            is shown right next to it so the two aren't confused. */}
-        <span>📆 {he ? 'שנה בתואר:' : 'Year in program:'} {student.yearOfStudy ?? '—'}</span>
-        <span>🗓️ {he ? 'שנת הלימודים הנוכחית:' : 'Current academic year:'} {currentHebrewYear() ?? '—'}</span>
-      </div>
-
-      {error && <p className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
-      {savedMsg && !editing && <p className="mt-3 text-sm text-success" role="status">✅ {savedMsg}</p>}
-
-      {editing && (
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            disabled={saving || !dirty}
-            onClick={() => askSave(save, changed.map(label).join(', '))}
-            className="rounded-lg bg-administrative-coordinator-primary px-4 py-1.5 text-sm font-semibold text-administrative-coordinator-on-primary hover:opacity-90 disabled:opacity-60"
-          >
-            {saving ? '…' : he ? 'שמור שינויים' : 'Save changes'}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => (dirty ? confirmLeave(close) : close())}
-            className="rounded-lg border border-administrative-coordinator-outline-variant px-4 py-1.5 text-sm font-medium text-administrative-coordinator-on-surface disabled:opacity-60"
-          >
-            {he ? 'ביטול' : 'Cancel'}
-          </button>
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -726,11 +590,14 @@ function StudentMessagesTab({ studentId, studentName }: { studentId: string; stu
 }
 
 function CompletedCoursesCard({
-  studentId, initial, suggestions, canEdit, onSaved,
+  studentId, initial, suggestions, required, hasProject, canEdit, onSaved,
 }: {
   studentId: string;
   initial: { subject: string; grade?: number }[];
   suggestions: string[];
+  /** What the student's current project required of applicants. */
+  required: { subject: string; minGrade?: number }[];
+  hasProject: boolean;
   canEdit: boolean;
   onSaved: () => Promise<void>;
 }) {
@@ -795,7 +662,27 @@ function CompletedCoursesCard({
     <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
       {confirmSaveDialog}
       <p className="text-sm font-semibold text-administrative-coordinator-on-surface">📚 {lang === 'he' ? 'קורסים שהושלמו' : 'Completed Courses'} ({rows.length})</p>
-      <p className="mt-0.5 text-[11px] text-administrative-coordinator-on-surface-variant">
+      {hasProject && (
+        <div className="mt-3 rounded-lg border border-administrative-coordinator-outline-variant p-3">
+          <p className="text-xs font-semibold text-administrative-coordinator-on-surface">{lang === 'he' ? 'קורסים שנדרשו כדי להגיש מועמדות לפרויקט/תזה הנוכחיים' : 'Courses required to apply for the current project/thesis'}</p>
+          {required.length === 0 ? (
+            <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'לא הוגדרו קורסי קדם לפרויקט/תזה' : 'No prerequisite courses were set for it'}</p>
+          ) : (
+            <ul className="mt-2 grid gap-1 text-sm text-administrative-coordinator-on-surface">
+              {required.map((p) => {
+                const done = initial.find((r) => r.subject === p.subject);
+                return (
+                  <li key={p.subject} className="flex items-center justify-between gap-3">
+                    <span>{done && (p.minGrade == null || (done.grade ?? 0) >= p.minGrade) ? '✅' : '⚠️'} {p.subject}{p.minGrade != null && <span className="text-xs text-administrative-coordinator-on-surface-variant"> ({lang === 'he' ? 'ציון מינימלי' : 'minimum'} {p.minGrade})</span>}</span>
+                    <span className="text-xs text-administrative-coordinator-on-surface-variant">{done ? `${lang === 'he' ? 'ציון:' : 'Grade:'} ${done.grade ?? '—'}` : lang === 'he' ? 'לא רשום שהושלם' : 'Not on record'}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+      <p className="mt-3 text-[11px] text-administrative-coordinator-on-surface-variant">
         {lang === 'he'
           ? 'דרישות הקדם של פרויקטים נבדקות מול רשימה זו. שם הקורס חייב להיות זהה בדיוק לשם בדרישת הקדם — בחר/י מההצעות כשאפשר.'
           : "Project prerequisites are checked against this list. The course name must match the prerequisite's name exactly — pick from the suggestions when possible."}

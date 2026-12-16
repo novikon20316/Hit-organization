@@ -18,7 +18,7 @@ import {
 } from '../services/coordinatorStatistics.js';
 import { FACULTY_NAMES } from '../services/studentProgress.js';
 import { resolveMilestoneOrder, isDefenseDateConfirmed } from '../services/workflowTemplates.js';
-import { computeMedianGrade } from '../services/gradeEngine.js';
+import { computeAverageGrade, computeMedianGrade } from '../services/gradeEngine.js';
 import { countMilestoneRejections } from '../services/milestoneRevisions.js';
 import { resolveTrackPolicy, resolveEffectiveTrack, type StudentTrack } from '../config/studentTrack.js';
 import { resolveEnrolledTrack } from '../services/studentTrack.js';
@@ -474,6 +474,7 @@ export const getStudentsReport = async (req: AuthenticatedRequest, res: Response
     });
 
     const now = Date.now();
+    const contacts = await getPrivateContacts(students.map((s: any) => s.id), new Map(students.map((s: any) => [s.id, s])));
 
     const rows = students.map((s: any) => {
       const enrolled = !!s.hasActiveProject && !!s.activeProjectId && !!projectsById[s.activeProjectId];
@@ -571,6 +572,16 @@ export const getStudentsReport = async (req: AuthenticatedRequest, res: Response
         major: s.major ?? null,
         degreeType: s.degreeType ?? null,
         specialization: s.specialization ?? null,
+        // Personal details live in this list, not on the student's own page
+        // (getStudentDetail's personalDetailsInList).
+        studentIdNumber: typeof s.studentId === 'string' ? s.studentId : '',
+        gender: s.gender ?? null,
+        email: s.email ?? '',
+        phoneNumber: contacts.get(s.id)?.phoneNumber ?? null,
+        // The track they are on, or null = not decided yet.
+        track: projectType ?? (resolveTrackPolicy(s.degreeType, s.major) === 'project_only'
+          ? 'project'
+          : s.track === 'thesis' || s.track === 'project' ? s.track : null),
         status,
         appliedProjects,
         projectType,
@@ -783,7 +794,7 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
     }
 
     const activeProjectId: string | null = studentData.hasActiveProject ? (studentData.activeProjectId ?? null) : null;
-    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate: string | null } | null = null;
+    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate: string | null; prerequisites: ReturnType<typeof normalizePrerequisites> } | null = null;
     let milestoneRows: any[] = [];
     let currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null = null;
 
@@ -807,6 +818,8 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
           academicYear: projectData.academicYear
             || (projectData.projectStartDate?.toDate ? academicYearOf(projectData.projectStartDate.toDate()) : null),
           projectStartDate: projectData.projectStartDate?.toDate?.()?.toISOString() ?? null,
+          // The courses this project required of its applicants.
+          prerequisites: normalizePrerequisites(projectData.prerequisites),
         };
 
         const milestonesSnap = await db.collection('milestones')
@@ -852,8 +865,18 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
       canRevoke: hasAnyRole(req.user, FINAL_REPORT_REVOKE_ROLES),
     };
 
+    const grades: number[] = milestoneRows
+      .map((m) => m.finalGradeByStudent?.[studentId] ?? m.finalGrade)
+      .filter((g) => typeof g === 'number' && Number.isFinite(g));
+
     return res.status(200).json({
       finalReport,
+      // Staff who have the Students Report see and edit the personal details
+      // there, so the page leaves them out; the other roles have no such list.
+      personalDetailsInList: hasAnyRole(req.user, STUDENTS_REPORT_ROLES),
+      // Average of the current project's milestones graded so far.
+      averageGrade: computeAverageGrade(grades),
+      gradedCount: grades.length,
       student: {
         id: studentSnap.id,
         name: studentData.displayName ?? '',

@@ -46,6 +46,7 @@ import { FieldGuideTarget } from '@/components/guidance/FieldGuideTarget';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import { useUsersLiveRefresh } from '@/hooks/useUsersLiveRefresh';
+import { StudentListDetails, studentMatchesSearch, type StudentListPerson } from '@/components/StudentPersonalDetails';
 import {
   ASSIGN_EXAMINERS_FIELD_GUIDE, ASSIGN_EXAMINERS_GUIDE_KEY,
   DEFENSE_LOGISTICS_FIELD_GUIDE, DEFENSE_LOGISTICS_GUIDE_KEY,
@@ -84,9 +85,7 @@ function assignGuideEntry(key: string) {
 // eraseUserBySystemAdmin), never granted to the plain `coordinator` role.
 type StudentStatus = 'not_in_project' | 'applied' | 'in_project' | 'awaiting_defense' | 'finished';
 
-interface StudentReportRow {
-  id: string;
-  name: string;
+interface StudentReportRow extends StudentListPerson {
   status: StudentStatus;
   appliedProjects: Array<{ titleHe: string; titleEn: string; projectType?: 'project' | 'thesis' }>;
   /** Project vs thesis the student is actually doing — set while enrolled. */
@@ -405,8 +404,7 @@ export default function CoordinatorHome() {
   useUsersLiveRefresh(() => { if (studentsReportLoaded) fetchStudentsReport(true); });
 
   const filteredStudentsReport = studentsReport.filter((row) => {
-    const q = studentsReportSearch.trim().toLowerCase();
-    const matchesSearch = !q || row.name.toLowerCase().includes(q);
+    const matchesSearch = studentMatchesSearch(row, studentsReportSearch);
     const matchesStatus = studentsReportFilter === 'all' || row.status === studentsReportFilter;
     return matchesSearch && matchesStatus;
   });
@@ -2436,11 +2434,11 @@ export default function CoordinatorHome() {
           return (
             <View>
               <FieldGuideOverlay guideKey={STUDENTS_REPORT_TAB_GUIDE_KEY} steps={STUDENTS_REPORT_TAB_FIELD_GUIDE} />
-              <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש לפי שם...' : 'Search by name...'}
+              <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש לפי שם, ת.ז., טלפון או אימייל...' : 'Search by name, ID, phone or email...'}
                 style={rs.searchInput}
                 value={studentsReportSearch}
                 onChangeText={setStudentsReportSearch}
-                placeholder={lang === 'he' ? 'חיפוש לפי שם...' : 'Search by name...'}
+                placeholder={lang === 'he' ? 'חיפוש לפי שם, ת.ז., טלפון או אימייל...' : 'Search by name, ID, phone or email...'}
                 placeholderTextColor={ap.onSurfaceVariant}
                 textAlign={lang === 'he' ? 'right' : 'left'}
               />
@@ -2501,6 +2499,7 @@ export default function CoordinatorHome() {
                       <Text style={[rs.cardSub, { fontWeight: '700', color: row.days !== null && row.days < 0 ? '#EF4444' : undefined }]}>
                         ⏳ {daysLabel}
                       </Text>
+                      <StudentListDetails row={row} lang={lang} onSaved={() => fetchStudentsReport(true)} />
                       <Text style={[rs.cardSub, { fontSize: 10 }]}>
                         {lang === 'he' ? 'כניסה: ' : 'Login: '}{formatLastAt(row.lastLoginAt, row.lastLoginPlatform, lang)}
                         {'  ·  '}

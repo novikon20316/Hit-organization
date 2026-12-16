@@ -109,8 +109,8 @@ export const STUDENTS_REPORT_TAB_FIELD_GUIDE: FieldGuideStep[] = [
     key: 'reportList',
     label: { he: 'דוח סטודנטים', en: 'Students Report' },
     description: {
-      he: 'דוח על כל סטודנט בתחום האחריות שלכם — הסטטוס וההתקדמות הנוכחיים שלו.',
-      en: 'A report of every student in your scope and their current status and progress.',
+      he: 'דוח על כל סטודנט בתחום האחריות שלכם — הסטטוס, ההתקדמות והפרטים האישיים שלו (מסלול, מגדר, טלפון ואימייל). לעריכת הפרטים לחצו על ✏️.',
+      en: 'A report of every student in your scope and their current status, progress and personal details (track, gender, phone, email). Tap ✏️ to edit the details.',
     },
   },
 ];

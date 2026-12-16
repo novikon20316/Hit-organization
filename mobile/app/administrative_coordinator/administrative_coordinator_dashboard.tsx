@@ -37,6 +37,7 @@ import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useUsersLiveRefresh } from '@/hooks/useUsersLiveRefresh';
+import { StudentListDetails, studentMatchesSearch, type StudentListPerson } from '@/components/StudentPersonalDetails';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import { FieldGuideTarget } from '@/components/guidance/FieldGuideTarget';
 import EvaluationFormModal from '@/components/modals/EvaluationFormModal';
@@ -128,9 +129,7 @@ interface DashboardData {
 // server/src/controllers/projectCoordinatorController.ts's getStudentsReport.
 type StudentStatus = 'not_in_project' | 'applied' | 'in_project' | 'awaiting_defense' | 'finished';
 
-interface StudentReportRow {
-  id: string;
-  name: string;
+interface StudentReportRow extends StudentListPerson {
   status: StudentStatus;
   appliedProjects: Array<{ titleHe: string; titleEn: string; projectType?: 'project' | 'thesis' }>;
   /** Project vs thesis the student is actually doing — set while enrolled. */
@@ -709,8 +708,7 @@ export default function ProjectCoordinatorDashboard() {
   };
 
   const filteredStudentsReport = studentsReport.filter((row) => {
-    const q = reportSearchText.trim().toLowerCase();
-    const matchesSearch = !q || row.name.toLowerCase().includes(q);
+    const matchesSearch = studentMatchesSearch(row, reportSearchText);
     const matchesStatus = reportFilterStatus === 'all' || row.status === reportFilterStatus;
     return matchesSearch && matchesStatus;
   });
@@ -1295,11 +1293,11 @@ export default function ProjectCoordinatorDashboard() {
             <View style={{ marginBottom: 12 }}>
               <AddStudentModal lang={lang} isRtl={lang === 'he'} onCreated={() => fetchStudentsReport()} allowedScopes={addStudentAllowedScopes} />
             </View>
-            <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש לפי שם...' : 'Search by name...'}
+            <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש לפי שם, ת.ז., טלפון או אימייל...' : 'Search by name, ID, phone or email...'}
               style={s.searchInput}
               value={reportSearchText}
               onChangeText={setReportSearchText}
-              placeholder={lang === 'he' ? 'חיפוש לפי שם...' : 'Search by name...'}
+              placeholder={lang === 'he' ? 'חיפוש לפי שם, ת.ז., טלפון או אימייל...' : 'Search by name, ID, phone or email...'}
               placeholderTextColor={ap.onSurfaceVariant}
               textAlign={lang === 'he' ? 'right' : 'left'}
             />
@@ -1409,6 +1407,7 @@ export default function ProjectCoordinatorDashboard() {
                     <Text style={[s.cardSub, { fontWeight: '700', color: row.days !== null && row.days < 0 ? '#EF4444' : undefined }]}>
                       ⏳ {daysLabel}
                     </Text>
+                    <StudentListDetails row={row} lang={lang} onSaved={() => fetchStudentsReport(true)} />
                     <Text style={{ fontSize: 10, color: ap.onSurfaceVariant, marginTop: 2 }}>
                       {lang === 'he' ? 'כניסה: ' : 'Login: '}{formatLastAt(row.lastLoginAt, row.lastLoginPlatform, lang)}
                       {'  ·  '}
