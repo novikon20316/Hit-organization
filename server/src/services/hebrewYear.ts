@@ -83,3 +83,11 @@ export function academicYearToHebrew(academicYear: string | null | undefined): s
 
   return withPunctuation(letters);
 }
+
+/** The academic year a date falls in, as "2021-2022" — a year starts in
+ *  September (Israel time), so 01/10/2021 and 01/02/2022 are both 2021-2022. */
+export function academicYearOf(date: Date): string {
+  const [y, m] = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).split('-').map(Number) as [number, number];
+  const start = m >= 9 ? y : y - 1;
+  return `${start}-${start + 1}`;
+}

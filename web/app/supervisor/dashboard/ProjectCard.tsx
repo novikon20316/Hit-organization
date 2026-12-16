@@ -140,6 +140,11 @@ export function ProjectCard({ project: p, onEdit, onChanged, pendingGrades, onGr
             ? `👤 ${p.enrolledStudents!.map((s) => s.name || (lang === 'he' ? 'שם לא זמין' : 'Name unavailable')).join(', ')}`
             : lang === 'he' ? 'אין סטודנטים רשומים עדיין' : 'No students enrolled yet'}
         </p>
+        {p.projectStartDate && !p.startDateMissing && (
+          <p className="mt-1 text-xs text-supervisor-on-surface-variant">
+            📅 {lang === 'he' ? 'תאריך התחלה:' : 'Started:'} {new Date(p.projectStartDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB')}
+          </p>
+        )}
       </button>
 
       {p.awaitingRosterStudent && (

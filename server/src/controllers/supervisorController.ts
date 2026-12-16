@@ -27,6 +27,7 @@ import {
 import { WEBSITE_URL } from '../config/links.js';
 import { nextFormSignoffRole, notifyFormSignoffDue } from '../services/formSignoffs.js';
 import { L } from '../utils/localize.js';
+import { academicYearOf } from '../services/hebrewYear.js';
 import { uploadPrivateMilestoneFile } from '../services/milestoneFiles.js';
 import { THESIS_CLOSING_COLLECTION, isElectricalThesisProject } from '../services/thesisClosingForm.js';
 
@@ -1258,6 +1259,7 @@ export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Re
       if (start.getTime() > Date.now() + 24 * 60 * 60 * 1000)
         return res.status(400).json({ message: L(req, 'Start date cannot be in the future.', 'תאריך ההתחלה לא יכול להיות בעתיד.') });
       updateData.projectStartDate = admin.firestore.Timestamp.fromDate(start);
+      updateData.academicYear = academicYearOf(start);
       updateData.startDateMissing = admin.firestore.FieldValue.delete();
     }
 

@@ -131,6 +131,11 @@ export function InProgressTab({ projects, onChanged }: InProgressTabProps) {
                 <p className="text-xs text-coordinator-on-surface-variant">
                   👨‍🏫 {lang === 'he' ? 'מנחה:' : 'Supervisor:'} {p.supervisorName}
                 </p>
+                {p.projectStartDate && !p.startDateMissing && (
+                  <p className="text-xs text-coordinator-on-surface-variant">
+                    📅 {lang === 'he' ? 'תאריך התחלה:' : 'Started:'} {new Date(p.projectStartDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB')}
+                  </p>
+                )}
               </div>
             </button>
 

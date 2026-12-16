@@ -46,7 +46,7 @@ interface StudentDetail {
     trackLocked: boolean;
     thesisEligibility: { eligible: boolean; reason?: string | null; decidedAt?: string | null } | null;
   };
-  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null } | null;
+  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null } | null;
   currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
   milestones: Array<{
     id: string;
@@ -346,6 +346,9 @@ export default function StudentDetailScreen() {
                   <Text style={styles.cardSub}>{lang === 'he' ? project.titleHe : project.titleEn}</Text>
                   <Text style={styles.cardSub}>👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')}</Text>
                   <Text style={styles.cardSub}>📆 {lang === 'he' ? 'שנת לימודים (תחילת הפרויקט):' : 'Study year (project start):'} {project.academicYear || '—'}</Text>
+                  {!!project.projectStartDate && (
+                    <Text style={styles.cardSub}>📅 {lang === 'he' ? 'תאריך תחילת הפרויקט:' : 'Project start date:'} {formatDate(project.projectStartDate, lang)}</Text>
+                  )}
                 </>
               ) : (
                 <Text style={styles.cardSub}>{lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</Text>

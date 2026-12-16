@@ -38,6 +38,7 @@ import { enrollStudentInProject } from './projectEnrollment.js';
 import { maybeOpenThesisExamForProject } from './thesisExam.js';
 import { notifyUser } from './notify.js';
 import { logAuditEvent } from './auditLog.js';
+import { academicYearOf } from './hebrewYear.js';
 import { ensurePlaceholderStudent, createPlaceholderStaff } from './placeholderUsers.js';
 import { linkPendingSupervisorAssignments } from './pendingSupervisorLink.js';
 
@@ -130,7 +131,11 @@ async function importedProjectFields(entry: RosterEntry, supervisorId: string) {
       supervisorId,
       // The project's start date is known from the file already — shown on
       // the card before the student signs up; enrollment keeps it.
-      ...(ip.startDate ? { projectStartDate: admin.firestore.Timestamp.fromDate(new Date(ip.startDate)) } : {}),
+      // academicYear is the year the project started, not the upload's.
+      ...(ip.startDate ? {
+        projectStartDate: admin.firestore.Timestamp.fromDate(new Date(ip.startDate)),
+        academicYear: academicYearOf(new Date(ip.startDate)),
+      } : {}),
     } as Record<string, unknown>,
   };
 }
@@ -294,7 +299,7 @@ export async function syncPreCreatedProjects(
           pendingSecondarySupervisorEmail: pendingSecondaryEmail ?? admin.firestore.FieldValue.delete(),
           titleIsPlaceholder: ip.titleDefaulted ? true : admin.firestore.FieldValue.delete(),
           startDateMissing: startDateMissing ? true : admin.firestore.FieldValue.delete(),
-          ...(ip.startDate ? {} : { projectStartDate: admin.firestore.FieldValue.delete() }),
+          ...(ip.startDate ? {} : { projectStartDate: admin.firestore.FieldValue.delete(), academicYear: admin.firestore.FieldValue.delete() }),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
       }

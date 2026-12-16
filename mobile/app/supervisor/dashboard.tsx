@@ -1276,6 +1276,12 @@ export default function SupervisorHome() {
                       </Text>
                     </View>
 
+                    {!!p.projectStartDate && !p.startDateMissing && (
+                      <Text style={[styles.cardMeta, isRtl && styles.textRight, { marginTop: 4 }]}>
+                        📅 {lang === 'he' ? 'תאריך התחלה:' : 'Started:'} {new Date(p.projectStartDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB')}
+                      </Text>
+                    )}
+
                     {p.awaitingRosterStudent && (
                       <Text style={{ marginTop: 6, fontSize: 12, color: '#6B7280', textAlign: lang === 'he' ? 'right' : 'left' }}>
                         {lang === 'he'

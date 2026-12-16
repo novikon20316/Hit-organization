@@ -2964,7 +2964,7 @@ export const apiClient = {
           computedScore?: number | null;
         } | null;
       };
-      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null } | null;
+      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null } | null;
       currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
       milestones: Array<{
         id: string;

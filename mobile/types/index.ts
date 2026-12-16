@@ -870,6 +870,8 @@ export interface InProgressProject {
   supervisorName: string;
   status: string;
   createdAt?: string | null;
+  projectStartDate?: string | null;
+  startDateMissing?: boolean;
 
   students: {
     id: string;

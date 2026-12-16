@@ -27,6 +27,7 @@ import { normalizeCompletedCourses, normalizePrerequisites } from '../services/p
 import { effectiveName } from '../services/profileFields.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { L } from '../utils/localize.js';
+import { academicYearOf } from '../services/hebrewYear.js';
 import { notifyUser } from '../services/notify.js';
 import { hasFinalReportLinks } from '../services/finalReport.js';
 import { formSignoffsComplete } from '../services/formSignoffs.js';
@@ -782,7 +783,7 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
     }
 
     const activeProjectId: string | null = studentData.hasActiveProject ? (studentData.activeProjectId ?? null) : null;
-    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null } | null = null;
+    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate: string | null } | null = null;
     let milestoneRows: any[] = [];
     let currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null = null;
 
@@ -802,7 +803,10 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
           supervisorName,
           // The academic year the project/enrollment started — "study year"
           // as opposed to the student's own yearOfStudy below.
-          academicYear: projectData.academicYear ?? null,
+          // Most creation paths don't set it — then from the start date.
+          academicYear: projectData.academicYear
+            || (projectData.projectStartDate?.toDate ? academicYearOf(projectData.projectStartDate.toDate()) : null),
+          projectStartDate: projectData.projectStartDate?.toDate?.()?.toISOString() ?? null,
         };
 
         const milestonesSnap = await db.collection('milestones')

@@ -2086,6 +2086,11 @@ export default function CoordinatorHome() {
           <Text style={[styles.cardMeta, !isRtl && styles.textRight]}>
             👨‍🏫 {lang === 'he' ? 'מנחה:' : 'Supervisor:'} {p.supervisorName}
           </Text>
+          {!!p.projectStartDate && !p.startDateMissing && (
+            <Text style={[styles.cardMeta, !isRtl && styles.textRight]}>
+              📅 {lang === 'he' ? 'תאריך התחלה:' : 'Started:'} {new Date(p.projectStartDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB')}
+            </Text>
+          )}
 
           <ClockPauseControl projectId={p.id} lang={lang} />
           <TrackChangeControl projectId={p.id} lang={lang} />

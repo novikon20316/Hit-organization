@@ -336,19 +336,11 @@ export interface OnTimeCompletionRow {
 
 export async function onTimeCompletionStats(records: EngagementRecord[]): Promise<OnTimeCompletionRow[]> {
   const completed = records.filter((r) => r.projectStatus === 'completed' && r.studentId);
-  const studentIds = [...new Set(completed.map((r) => r.studentId))];
-  const studentSnaps = await Promise.all(studentIds.map((id) => db.collection('users').doc(id).get()));
-  const startDateById = new Map<string, Date | null>();
-  studentSnaps.forEach((s) => {
-    if (!s.exists) return;
-    const d = s.data()!;
-    startDateById.set(s.id, d.programStartDate?.toDate?.() ?? d.createdAt?.toDate?.() ?? null);
-  });
 
   const byFaculty = new Map<string, { onTime: number; late: number }>();
   for (const r of completed) {
-    const startDate = startDateById.get(r.studentId);
-    if (!startDate) continue;
+    if (!r.studentStartDate) continue;
+    const startDate = new Date(r.studentStartDate);
 
     const defenseMs = myMilestonesOf(r).find((m) => m.type === 'defense');
     const completedAt = defenseMs?.coordinatorApprovedAt?.toDate?.() ?? new Date();

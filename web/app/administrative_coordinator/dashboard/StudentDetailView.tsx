@@ -409,6 +409,11 @@ export function StudentDetailView({ studentId, back }: {
                 <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
                   📆 {lang === 'he' ? 'שנת לימודים (תחילת הפרויקט):' : 'Study year (project start):'} {academicYearLabel(project.academicYear, lang)}
                 </p>
+                {project.projectStartDate && (
+                  <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
+                    📅 {lang === 'he' ? 'תאריך תחילת הפרויקט:' : 'Project start date:'} {formatDate(project.projectStartDate, lang)}
+                  </p>
+                )}
               </>
             ) : (
               <p className="mt-1 text-sm text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</p>

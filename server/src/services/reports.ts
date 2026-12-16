@@ -8,10 +8,9 @@
 
 import { db } from '../config/firebase.js';
 import { DEGREE_LENGTHS } from '../config/degreeLengths.js';
-import { getAcademicCalendar } from './academicCalendar.js';
 import { computeGraduationEligibleDate, programLengthYearsFor } from './accountDeletion.js';
 import { examinerScoreFor } from './gradeEngine.js';
-import { academicYearToHebrew } from './hebrewYear.js';
+import { academicYearOf, academicYearToHebrew } from './hebrewYear.js';
 import { milestonesOf, reportDetails, studentGrade, toIso, type ReportDetails } from './reportDetails.js';
 import {
   computeMilestoneProgress,
@@ -71,6 +70,21 @@ export interface ReportFilters {
   projectFilter?: ((project: FirebaseFirestore.DocumentData) => boolean) | undefined;
 }
 
+/** When the student started their studies, as far as the system knows. A
+ *  student imported mid-project (roster upload) has programStartDate = the
+ *  day their record was made, so the project's real start date from the file
+ *  is used when it is earlier. programStartDate itself stays as it is: the
+ *  automatic account deletion (accountDeletion.ts) counts from it. */
+function studentStart(
+  student: FirebaseFirestore.DocumentData | undefined,
+  project: FirebaseFirestore.DocumentData,
+): { date: Date | null; fromProject: boolean } {
+  const own: Date | null = student?.programStartDate?.toDate?.() ?? student?.createdAt?.toDate?.() ?? null;
+  const projectStart: Date | null = student && project.importedFromRoster === true
+    ? project.projectStartDate?.toDate?.() ?? null : null;
+  return projectStart && (!own || projectStart < own) ? { date: projectStart, fromProject: true } : { date: own, fromProject: false };
+}
+
 export interface EngagementRecord {
   studentId: string;
   studentName: string;
@@ -84,6 +98,8 @@ export interface EngagementRecord {
   yearOfStudy: number | null;
   startYear: number | null;
   startYearHebrew: string | null;
+  /** When the student started (see studentStart) — ISO. */
+  studentStartDate: string | null;
   advisorId: string;
   advisorName: string;
   secondaryAdvisorId: string | null;
@@ -209,9 +225,8 @@ export async function gatherEngagements(
 
     for (const studentId of studentEntries) {
       const student = studentId ? usersById[studentId] : undefined;
-      const startYear = student?.programStartDate?.toDate?.()?.getFullYear?.()
-        ?? student?.createdAt?.toDate?.()?.getFullYear?.()
-        ?? null;
+      const start = studentStart(student, project);
+      const startYear = start.date?.getFullYear() ?? null;
       if (filters.startYear && startYear !== filters.startYear) continue;
 
       // Each student in a group has their own milestones and grade.
@@ -236,7 +251,10 @@ export async function gatherEngagements(
         major: student?.major ?? '',
         yearOfStudy: student?.yearOfStudy ?? null,
         startYear,
-        startYearHebrew: startYear != null ? academicYearToHebrew(String(startYear)) : null,
+        // A project date can fall in February: that is still the academic
+        // year that began the autumn before.
+        startYearHebrew: start.date ? academicYearToHebrew(start.fromProject ? academicYearOf(start.date) : String(startYear)) : null,
+        studentStartDate: start.date?.toISOString() ?? null,
         advisorId: project.supervisorId ?? '',
         advisorName: advisor?.displayName ?? (project.supervisorId ? 'Unknown' : 'Unassigned'),
         secondaryAdvisorId: project.secondarySupervisorId ?? null,
@@ -559,23 +577,12 @@ export interface StatuteRow extends EngagementRecord {
 
 export async function statuteYearExceedanceReport(filters: ReportFilters): Promise<StatuteRow[]> {
   const records = (await gatherEngagements(filters, { details: true })).filter((r) => !r.isClosed && r.studentId);
-  const calendar = await getAcademicCalendar();
   const now = new Date();
-
-  const studentSnaps = await Promise.all(
-    [...new Set(records.map((r) => r.studentId))].map((id) => db.collection('users').doc(id).get())
-  );
-  const startDatesById: Record<string, Date | null> = {};
-  studentSnaps.forEach((s) => {
-    if (!s.exists) return;
-    const d = s.data();
-    startDatesById[s.id] = d?.programStartDate?.toDate?.() ?? d?.createdAt?.toDate?.() ?? null;
-  });
 
   const rows: StatuteRow[] = [];
   for (const r of records) {
-    const programStartDate = startDatesById[r.studentId];
-    if (!programStartDate) continue;
+    if (!r.studentStartDate) continue;
+    const programStartDate = new Date(r.studentStartDate);
     const years = programLengthYearsFor(r.degreeType || null, r.major || null);
     // Statute limit here is the plain expected duration — deliberately NOT the
     // conservative +1-year buffer accountDeletion.ts uses for auto-deletion
