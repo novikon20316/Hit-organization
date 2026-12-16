@@ -265,6 +265,13 @@ export const ADMIN_NAV_SECTIONS: SidebarSection[] = [
             isActive: (pathname) => pathname === '/admin/live-transportation',
           },
           {
+            key: 'menuUsage',
+            icon: '📈',
+            href: '/admin/menu-usage',
+            label: { he: 'שימוש בתפריטים', en: 'Menu Usage' },
+            isActive: (pathname) => pathname === '/admin/menu-usage',
+          },
+          {
             key: 'recovery',
             icon: '🛟',
             href: '/admin/recovery',

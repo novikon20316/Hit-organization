@@ -19,6 +19,7 @@ import SubmitMilestoneModal from '../../components/modals/SubmitMilestoneModal';
 import MilestoneFormDownload from '../../components/MilestoneFormDownload';
 import ResearchProposalFormModal from '../../components/modals/ResearchProposalFormModal';
 import ProgressReportFormModal from '../../components/modals/ProgressReportFormModal';
+import { recordMenuClick } from '../../utils/menuUsage';
 import { TabBadge } from '../../components/TabBadge';
 import { useNotifications } from '../../src/context/NotificationsContext';
 import { InfoTooltip } from '../../components/InfoTooltip';
@@ -335,7 +336,10 @@ export default function ActiveDashboard({
           <Pressable
             key={tab.key}
             style={[styles.tab, { flexDirection: 'row', alignItems: 'center' }, activeTab === tab.key && ov.tabActive]}
-            onPress={() => setActiveTab(tab.key)}
+            onPress={() => {
+              if (tab.key !== activeTab) recordMenuClick('student', undefined, tab.key);
+              setActiveTab(tab.key);
+            }}
             accessibilityRole="button"
             accessibilityState={{ selected: activeTab === tab.key }}
           >

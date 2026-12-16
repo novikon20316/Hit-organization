@@ -1,0 +1,1667 @@
+{
+ "student": [
+  {
+   "key": "overview",
+   "icon": "🏠",
+   "label": {
+    "he": "סקירה",
+    "en": "Overview"
+   },
+   "screens": [
+    {
+     "key": "overview",
+     "icon": "🏠",
+     "label": {
+      "he": "סקירה",
+      "en": "Overview"
+     },
+     "isHome": true
+    }
+   ]
+  },
+  {
+   "key": "grades",
+   "icon": "🎓",
+   "label": {
+    "he": "ציונים",
+    "en": "Grades"
+   },
+   "screens": [
+    {
+     "key": "grades",
+     "icon": "🎓",
+     "label": {
+      "he": "ציונים",
+      "en": "Grades"
+     }
+    }
+   ]
+  },
+  {
+   "key": "thesis-exam",
+   "icon": "🎓",
+   "label": {
+    "he": "בחינת תזה",
+    "en": "Thesis Exam"
+   },
+   "screens": [
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  }
+ ],
+ "supervisor": [
+  {
+   "key": "group_projects",
+   "icon": "📁",
+   "label": {
+    "he": "הפרויקטים שלי",
+    "en": "My Projects"
+   },
+   "screens": [
+    {
+     "key": "projects",
+     "icon": "📁",
+     "label": {
+      "he": "פרויקטים",
+      "en": "Projects"
+     },
+     "isHome": true
+    },
+    {
+     "key": "grading",
+     "icon": "✏️",
+     "label": {
+      "he": "מתן ציונים",
+      "en": "Grading"
+     }
+    },
+    {
+     "key": "recommend",
+     "icon": "🧑‍🏫",
+     "label": {
+      "he": "המלצת בוחנים",
+      "en": "Recommend Examiners"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  },
+  {
+   "key": "applications",
+   "icon": "📨",
+   "label": {
+    "he": "מועמדויות",
+    "en": "Applications"
+   },
+   "screens": [
+    {
+     "key": "applications",
+     "icon": "📨",
+     "label": {
+      "he": "מועמדויות",
+      "en": "Applications"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "signoffs",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישור ציונים ובוחנים",
+      "en": "Awaiting Grade/Examiner Approval"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     },
+     "conditional": true
+    },
+    {
+     "key": "relay-tasks",
+     "icon": "📨",
+     "label": {
+      "he": "החלטות להעברה",
+      "en": "Decisions to Relay"
+     }
+    }
+   ]
+  }
+ ],
+ "secondary_supervisor": [
+  {
+   "key": "group_projects",
+   "icon": "📁",
+   "label": {
+    "he": "הפרויקטים שלי",
+    "en": "My Projects"
+   },
+   "screens": [
+    {
+     "key": "projects",
+     "icon": "📁",
+     "label": {
+      "he": "פרויקטים",
+      "en": "Projects"
+     },
+     "isHome": true
+    },
+    {
+     "key": "grading",
+     "icon": "✏️",
+     "label": {
+      "he": "מתן ציונים",
+      "en": "Grading"
+     }
+    },
+    {
+     "key": "recommend",
+     "icon": "🧑‍🏫",
+     "label": {
+      "he": "המלצת בוחנים",
+      "en": "Recommend Examiners"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  },
+  {
+   "key": "applications",
+   "icon": "📨",
+   "label": {
+    "he": "מועמדויות",
+    "en": "Applications"
+   },
+   "screens": [
+    {
+     "key": "applications",
+     "icon": "📨",
+     "label": {
+      "he": "מועמדויות",
+      "en": "Applications"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "signoffs",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישור ציונים ובוחנים",
+      "en": "Awaiting Grade/Examiner Approval"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     },
+     "conditional": true
+    },
+    {
+     "key": "relay-tasks",
+     "icon": "📨",
+     "label": {
+      "he": "החלטות להעברה",
+      "en": "Decisions to Relay"
+     }
+    }
+   ]
+  }
+ ],
+ "coordinator": [
+  {
+   "key": "overview",
+   "icon": "🏠",
+   "label": {
+    "he": "בית",
+    "en": "Home"
+   },
+   "screens": [
+    {
+     "key": "overview",
+     "icon": "🏠",
+     "label": {
+      "he": "בית",
+      "en": "Home"
+     },
+     "isHome": true
+    }
+   ]
+  },
+  {
+   "key": "group_projects",
+   "icon": "📁",
+   "label": {
+    "he": "פרויקטים",
+    "en": "Projects"
+   },
+   "screens": [
+    {
+     "key": "inProgress",
+     "icon": "📁",
+     "label": {
+      "he": "פרויקטים פעילים",
+      "en": "In Progress"
+     }
+    },
+    {
+     "key": "milestones",
+     "icon": "🏁",
+     "label": {
+      "he": "אבני דרך",
+      "en": "Milestones"
+     }
+    },
+    {
+     "key": "deadlines",
+     "icon": "⏰",
+     "label": {
+      "he": "מועדי הגשה",
+      "en": "Deadlines"
+     }
+    },
+    {
+     "key": "archived",
+     "icon": "🗄️",
+     "label": {
+      "he": "ארכיון",
+      "en": "Archived"
+     },
+     "conditional": true
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "pending",
+     "icon": "📥",
+     "label": {
+      "he": "ממתין לאישור",
+      "en": "Pending Approval"
+     }
+    },
+    {
+     "key": "signoffs",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישור ציונים ובוחנים",
+      "en": "Awaiting Grade/Examiner Approval"
+     }
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    },
+    {
+     "key": "relay-tasks",
+     "icon": "📨",
+     "label": {
+      "he": "החלטות להעברה",
+      "en": "Decisions to Relay"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_defenses",
+   "icon": "🎓",
+   "label": {
+    "he": "הגנות",
+    "en": "Defenses"
+   },
+   "screens": [
+    {
+     "key": "defense",
+     "icon": "🎓",
+     "label": {
+      "he": "הגנות",
+      "en": "Defenses"
+     }
+    },
+    {
+     "key": "recommendations",
+     "icon": "🧑‍🏫",
+     "label": {
+      "he": "המלצות בוחנים",
+      "en": "Examiner Recs"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "studentsReport",
+   "icon": "🧑‍🎓",
+   "label": {
+    "he": "דוח סטודנטים",
+    "en": "Students Report"
+   },
+   "screens": [
+    {
+     "key": "studentsReport",
+     "icon": "🧑‍🎓",
+     "label": {
+      "he": "דוח סטודנטים",
+      "en": "Students Report"
+     }
+    }
+   ]
+  },
+  {
+   "key": "reports",
+   "icon": "📊",
+   "label": {
+    "he": "דוחות",
+    "en": "Reports"
+   },
+   "screens": [
+    {
+     "key": "reports",
+     "icon": "📊",
+     "label": {
+      "he": "דוחות",
+      "en": "Reports"
+     }
+    }
+   ]
+  },
+  {
+   "key": "process-templates",
+   "icon": "🧬",
+   "label": {
+    "he": "תבניות תהליך",
+    "en": "Process Templates"
+   },
+   "screens": [
+    {
+     "key": "process-templates",
+     "icon": "🧬",
+     "label": {
+      "he": "תבניות תהליך",
+      "en": "Process Templates"
+     }
+    }
+   ]
+  }
+ ],
+ "administrative_secretary": [
+  {
+   "key": "group_home",
+   "icon": "🏠",
+   "label": {
+    "he": "בית",
+    "en": "Home"
+   },
+   "screens": [
+    {
+     "key": "groups",
+     "icon": "🏠",
+     "label": {
+      "he": "קבוצות פרויקט",
+      "en": "Project Groups"
+     },
+     "isHome": true
+    },
+    {
+     "key": "new-project",
+     "icon": "📁",
+     "label": {
+      "he": "פרסום פרויקט חדש",
+      "en": "Post New Project"
+     }
+    },
+    {
+     "key": "bulk-due-dates",
+     "icon": "📅",
+     "label": {
+      "he": "עדכון תאריכי יעד מרוכז",
+      "en": "Bulk Update Due Dates"
+     }
+    }
+   ]
+  },
+  {
+   "key": "students",
+   "icon": "🧑‍🎓",
+   "label": {
+    "he": "דוח סטודנטים",
+    "en": "Students Report"
+   },
+   "screens": [
+    {
+     "key": "students",
+     "icon": "🧑‍🎓",
+     "label": {
+      "he": "דוח סטודנטים",
+      "en": "Students Report"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "overrides",
+     "icon": "✅",
+     "label": {
+      "he": "אישור ציונים סופיים",
+      "en": "Final Grade Approvals"
+     }
+    },
+    {
+     "key": "committeeConflicts",
+     "icon": "🔁",
+     "label": {
+      "he": "החלפת חבר ועדה",
+      "en": "Replace Committee Member"
+     },
+     "conditional": true
+    },
+    {
+     "key": "relay-tasks",
+     "icon": "📨",
+     "label": {
+      "he": "החלטות להעברה",
+      "en": "Decisions to Relay"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_defenses",
+   "icon": "🎓",
+   "label": {
+    "he": "הגנות וסמינרים",
+    "en": "Defenses & Seminars"
+   },
+   "screens": [
+    {
+     "key": "seminars",
+     "icon": "🎤",
+     "label": {
+      "he": "סמינרים",
+      "en": "Seminars"
+     },
+     "conditional": true
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "group_followUp",
+   "icon": "📁",
+   "label": {
+    "he": "מעקב פרויקטים",
+    "en": "Project Follow-up"
+   },
+   "screens": [
+    {
+     "key": "stuck-milestones",
+     "icon": "⏳",
+     "label": {
+      "he": "אבני דרך תקועות",
+      "en": "Stuck Milestones"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_supervisors",
+   "icon": "🧑‍🏫",
+   "label": {
+    "he": "מנחים",
+    "en": "Supervisors"
+   },
+   "screens": [
+    {
+     "key": "standard-supervisors",
+     "icon": "🎖️",
+     "label": {
+      "he": "מנחה סטנדרטי",
+      "en": "Standard Supervisor"
+     }
+    },
+    {
+     "key": "credit-points",
+     "icon": "💰",
+     "label": {
+      "he": "נקודות זכות למנחים",
+      "en": "Supervisor Credit Points"
+     }
+    }
+   ]
+  },
+  {
+   "key": "reports",
+   "icon": "📊",
+   "label": {
+    "he": "דוחות",
+    "en": "Reports"
+   },
+   "screens": [
+    {
+     "key": "reports",
+     "icon": "📊",
+     "label": {
+      "he": "דוחות",
+      "en": "Reports"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_settings",
+   "icon": "⚙️",
+   "label": {
+    "he": "הגדרות",
+    "en": "Settings"
+   },
+   "screens": [
+    {
+     "key": "process-templates",
+     "icon": "🧬",
+     "label": {
+      "he": "תבניות תהליך",
+      "en": "Process Templates"
+     }
+    },
+    {
+     "key": "academic-year",
+     "icon": "🎓",
+     "label": {
+      "he": "שנת לימודים",
+      "en": "Academic Year"
+     }
+    }
+   ]
+  }
+ ],
+ "faculty_admin": [
+  {
+   "key": "overview",
+   "icon": "🏠",
+   "label": {
+    "he": "בית",
+    "en": "Home"
+   },
+   "screens": [
+    {
+     "key": "overview",
+     "icon": "🏠",
+     "label": {
+      "he": "בית",
+      "en": "Home"
+     },
+     "isHome": true
+    }
+   ]
+  },
+  {
+   "key": "group_people",
+   "icon": "👥",
+   "label": {
+    "he": "משתמשים וסטודנטים",
+    "en": "Users & Students"
+   },
+   "screens": [
+    {
+     "key": "staff",
+     "icon": "👥",
+     "label": {
+      "he": "סגל",
+      "en": "Staff"
+     }
+    },
+    {
+     "key": "students",
+     "icon": "🧑‍🎓",
+     "label": {
+      "he": "רשימת סטודנטים",
+      "en": "Students List"
+     }
+    },
+    {
+     "key": "bulk-permissions",
+     "icon": "🛡️",
+     "label": {
+      "he": "הרשאות מרוכזות לפי תפקיד",
+      "en": "Bulk Permissions by Role"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_projects",
+   "icon": "📁",
+   "label": {
+    "he": "פרויקטים",
+    "en": "Projects"
+   },
+   "screens": [
+    {
+     "key": "deadlines",
+     "icon": "⏰",
+     "label": {
+      "he": "מועדי הגשה",
+      "en": "Deadlines"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    },
+    {
+     "key": "new-project",
+     "icon": "📁",
+     "label": {
+      "he": "פרויקט חדש",
+      "en": "New Project"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "signoffs",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישור ציונים ובוחנים",
+      "en": "Awaiting Grade/Examiner Approval"
+     }
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "group_templates",
+   "icon": "🧬",
+   "label": {
+    "he": "תבניות",
+    "en": "Templates"
+   },
+   "screens": [
+    {
+     "key": "project-templates",
+     "icon": "📋",
+     "label": {
+      "he": "תבניות פרויקט",
+      "en": "Project Templates"
+     }
+    },
+    {
+     "key": "process-templates",
+     "icon": "🧬",
+     "label": {
+      "he": "תבניות תהליך",
+      "en": "Process Templates"
+     }
+    }
+   ]
+  },
+  {
+   "key": "reports",
+   "icon": "📊",
+   "label": {
+    "he": "דוחות",
+    "en": "Reports"
+   },
+   "screens": [
+    {
+     "key": "reports",
+     "icon": "📊",
+     "label": {
+      "he": "דוחות",
+      "en": "Reports"
+     }
+    }
+   ]
+  }
+ ],
+ "program_head": [
+  {
+   "key": "students",
+   "icon": "🧑‍🎓",
+   "label": {
+    "he": "סטודנטים",
+    "en": "Students"
+   },
+   "screens": [
+    {
+     "key": "students",
+     "icon": "🧑‍🎓",
+     "label": {
+      "he": "סטודנטים",
+      "en": "Students"
+     },
+     "isHome": true
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "approvals",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישור",
+      "en": "Approvals"
+     }
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    },
+    {
+     "key": "relay-tasks",
+     "icon": "📨",
+     "label": {
+      "he": "החלטות להעברה",
+      "en": "Decisions to Relay"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_staff",
+   "icon": "🧑‍🏫",
+   "label": {
+    "he": "סגל",
+    "en": "Staff"
+   },
+   "screens": [
+    {
+     "key": "supervisors",
+     "icon": "🧑‍🏫",
+     "label": {
+      "he": "מנחים",
+      "en": "Supervisors"
+     }
+    },
+    {
+     "key": "staff",
+     "icon": "👥",
+     "label": {
+      "he": "סגל",
+      "en": "Staff"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_followUp",
+   "icon": "📁",
+   "label": {
+    "he": "מעקב פרויקטים",
+    "en": "Project Follow-up"
+   },
+   "screens": [
+    {
+     "key": "stuck-milestones",
+     "icon": "⏳",
+     "label": {
+      "he": "אבני דרך תקועות",
+      "en": "Stuck Milestones"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  }
+ ],
+ "division_head": [
+  {
+   "key": "committees",
+   "icon": "🧑‍⚖️",
+   "label": {
+    "he": "ועדות",
+    "en": "Committees"
+   },
+   "screens": [
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    }
+   ]
+  },
+  {
+   "key": "thesis-exam",
+   "icon": "🎓",
+   "label": {
+    "he": "בחינת תזה",
+    "en": "Thesis Exam"
+   },
+   "screens": [
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  }
+ ],
+ "dean": [
+  {
+   "key": "committees",
+   "icon": "🧑‍⚖️",
+   "label": {
+    "he": "ועדות",
+    "en": "Committees"
+   },
+   "screens": [
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    }
+   ]
+  },
+  {
+   "key": "thesis-exam",
+   "icon": "🎓",
+   "label": {
+    "he": "בחינת תזה",
+    "en": "Thesis Exam"
+   },
+   "screens": [
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "project-records",
+   "icon": "📜",
+   "label": {
+    "he": "רישומי פרויקטים",
+    "en": "Project Records"
+   },
+   "screens": [
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  }
+ ],
+ "grad_school_head": [
+  {
+   "key": "group_home",
+   "icon": "🏠",
+   "label": {
+    "he": "בית",
+    "en": "Home"
+   },
+   "screens": [
+    {
+     "key": "overview",
+     "icon": "🏠",
+     "label": {
+      "he": "סקירה כללית",
+      "en": "Overview"
+     },
+     "isHome": true
+    },
+    {
+     "key": "new-project",
+     "icon": "📁",
+     "label": {
+      "he": "פרסום פרויקט חדש",
+      "en": "Post New Project"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "approvals",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישורי",
+      "en": "Pending"
+     }
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "group_students",
+   "icon": "🧑‍🎓",
+   "label": {
+    "he": "סטודנטים",
+    "en": "Students"
+   },
+   "screens": [
+    {
+     "key": "students",
+     "icon": "🧑‍🎓",
+     "label": {
+      "he": "רשימת סטודנטים",
+      "en": "Students List"
+     }
+    },
+    {
+     "key": "grades",
+     "icon": "🏅",
+     "label": {
+      "he": "ציונים מאושרים",
+      "en": "Approved Grades"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_followUp",
+   "icon": "⏳",
+   "label": {
+    "he": "מעקב",
+    "en": "Follow-up"
+   },
+   "screens": [
+    {
+     "key": "stuck",
+     "icon": "🐢",
+     "label": {
+      "he": "סטודנטים תקועים",
+      "en": "Stuck Students"
+     }
+    },
+    {
+     "key": "stuck-milestones",
+     "icon": "⏳",
+     "label": {
+      "he": "אבני דרך תקועות",
+      "en": "Stuck Milestones"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_staff",
+   "icon": "🧑‍🏫",
+   "label": {
+    "he": "סגל ובוחנים",
+    "en": "Staff & Examiners"
+   },
+   "screens": [
+    {
+     "key": "staff",
+     "icon": "👥",
+     "label": {
+      "he": "סגל",
+      "en": "Staff"
+     }
+    },
+    {
+     "key": "examiners",
+     "icon": "⚖️",
+     "label": {
+      "he": "עומס בוחנים",
+      "en": "Examiners"
+     }
+    },
+    {
+     "key": "bulk-permissions",
+     "icon": "🛡️",
+     "label": {
+      "he": "הרשאות מרוכזות לפי תפקיד",
+      "en": "Bulk Permissions by Role"
+     }
+    }
+   ]
+  },
+  {
+   "key": "reports",
+   "icon": "📊",
+   "label": {
+    "he": "דוחות",
+    "en": "Reports"
+   },
+   "screens": [
+    {
+     "key": "reports",
+     "icon": "📊",
+     "label": {
+      "he": "דוחות",
+      "en": "Reports"
+     }
+    }
+   ]
+  },
+  {
+   "key": "process-templates",
+   "icon": "🧬",
+   "label": {
+    "he": "תבניות תהליך",
+    "en": "Process Templates"
+   },
+   "screens": [
+    {
+     "key": "process-templates",
+     "icon": "🧬",
+     "label": {
+      "he": "תבניות תהליך",
+      "en": "Process Templates"
+     }
+    }
+   ]
+  }
+ ],
+ "school_head": [
+  {
+   "key": "overview",
+   "icon": "🏠",
+   "label": {
+    "he": "בית",
+    "en": "Home"
+   },
+   "screens": [
+    {
+     "key": "overview",
+     "icon": "🏠",
+     "label": {
+      "he": "בית",
+      "en": "Home"
+     },
+     "isHome": true
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים",
+    "en": "Approvals"
+   },
+   "screens": [
+    {
+     "key": "approvals",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישורי",
+      "en": "Pending"
+     }
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "group_students",
+   "icon": "🧑‍🎓",
+   "label": {
+    "he": "סטודנטים",
+    "en": "Students"
+   },
+   "screens": [
+    {
+     "key": "students",
+     "icon": "🧑‍🎓",
+     "label": {
+      "he": "רשימת סטודנטים",
+      "en": "Students List"
+     }
+    },
+    {
+     "key": "grades",
+     "icon": "🏅",
+     "label": {
+      "he": "ציונים מאושרים",
+      "en": "Approved Grades"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_followUp",
+   "icon": "⏳",
+   "label": {
+    "he": "מעקב",
+    "en": "Follow-up"
+   },
+   "screens": [
+    {
+     "key": "stuck",
+     "icon": "🐢",
+     "label": {
+      "he": "תקועים",
+      "en": "Stuck"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    }
+   ]
+  },
+  {
+   "key": "examiners",
+   "icon": "⚖️",
+   "label": {
+    "he": "עומס בוחנים",
+    "en": "Examiners"
+   },
+   "screens": [
+    {
+     "key": "examiners",
+     "icon": "⚖️",
+     "label": {
+      "he": "עומס בוחנים",
+      "en": "Examiners"
+     }
+    }
+   ]
+  }
+ ],
+ "internal_examiner": [
+  {
+   "key": "projects",
+   "icon": "🎓",
+   "label": {
+    "he": "הגנות לבחינה",
+    "en": "Defenses"
+   },
+   "screens": [
+    {
+     "key": "projects",
+     "icon": "🎓",
+     "label": {
+      "he": "הגנות לבחינה",
+      "en": "Defenses"
+     },
+     "isHome": true
+    }
+   ]
+  },
+  {
+   "key": "schedule",
+   "icon": "📅",
+   "label": {
+    "he": "לוח זמנים",
+    "en": "Schedule"
+   },
+   "screens": [
+    {
+     "key": "schedule",
+     "icon": "📅",
+     "label": {
+      "he": "לוח זמנים",
+      "en": "Schedule"
+     }
+    }
+   ]
+  },
+  {
+   "key": "thesis-exam",
+   "icon": "🎓",
+   "label": {
+    "he": "בחינת תזה",
+    "en": "Thesis Exam"
+   },
+   "screens": [
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    }
+   ]
+  }
+ ],
+ "system_admin": [
+  {
+   "key": "group_home",
+   "icon": "🏠",
+   "label": {
+    "he": "בית",
+    "en": "Home"
+   },
+   "screens": [
+    {
+     "key": "overview",
+     "icon": "📊",
+     "label": {
+      "he": "סקירה",
+      "en": "Overview"
+     },
+     "isHome": true
+    },
+    {
+     "key": "maintenance",
+     "icon": "🛠️",
+     "label": {
+      "he": "מצב תחזוקה",
+      "en": "Maintenance mode"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_people",
+   "icon": "👥",
+   "label": {
+    "he": "אנשים",
+    "en": "People"
+   },
+   "screens": [
+    {
+     "key": "users",
+     "icon": "👥",
+     "label": {
+      "he": "ניהול משתמשים",
+      "en": "User Management"
+     }
+    },
+    {
+     "key": "bulk-permissions",
+     "icon": "🛡️",
+     "label": {
+      "he": "הרשאות מרוכזות לפי תפקיד",
+      "en": "Bulk Permissions by Role"
+     }
+    },
+    {
+     "key": "credit-points",
+     "icon": "💰",
+     "label": {
+      "he": "נקודות זכות למנחים",
+      "en": "Supervisor Credit Points"
+     }
+    }
+   ]
+  },
+  {
+   "key": "studentRoster",
+   "icon": "📋",
+   "label": {
+    "he": "רשימת סטודנטים",
+    "en": "Student Roster"
+   },
+   "screens": [
+    {
+     "key": "studentRoster",
+     "icon": "📋",
+     "label": {
+      "he": "רשימת סטודנטים",
+      "en": "Student Roster"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_projects",
+   "icon": "📁",
+   "label": {
+    "he": "פרויקטים",
+    "en": "Projects"
+   },
+   "screens": [
+    {
+     "key": "projects",
+     "icon": "📁",
+     "label": {
+      "he": "פרויקטים",
+      "en": "Projects"
+     }
+    },
+    {
+     "key": "milestones",
+     "icon": "🏁",
+     "label": {
+      "he": "אבני דרך",
+      "en": "Milestones"
+     }
+    },
+    {
+     "key": "project-records",
+     "icon": "📜",
+     "label": {
+      "he": "רישומי פרויקטים",
+      "en": "Project Records"
+     }
+    },
+    {
+     "key": "archived",
+     "icon": "🗄️",
+     "label": {
+      "he": "ארכיון",
+      "en": "Archived"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_approvals",
+   "icon": "✅",
+   "label": {
+    "he": "אישורים ומעקב",
+    "en": "Approvals & Follow-up"
+   },
+   "screens": [
+    {
+     "key": "signoffs",
+     "icon": "✅",
+     "label": {
+      "he": "ממתין לאישור ציונים ובוחנים",
+      "en": "Awaiting Grade/Examiner Approval"
+     }
+    },
+    {
+     "key": "committees",
+     "icon": "🧑‍⚖️",
+     "label": {
+      "he": "ועדות",
+      "en": "Committees"
+     }
+    },
+    {
+     "key": "thesis-exam",
+     "icon": "🎓",
+     "label": {
+      "he": "בחינת תזה",
+      "en": "Thesis Exam"
+     },
+     "conditional": true
+    },
+    {
+     "key": "defenseAccess",
+     "icon": "🔑",
+     "label": {
+      "he": "גישת הגנה",
+      "en": "Defense Access"
+     }
+    }
+   ]
+  },
+  {
+   "key": "group_settings",
+   "icon": "⚙️",
+   "label": {
+    "he": "הגדרות",
+    "en": "Settings"
+   },
+   "screens": [
+    {
+     "key": "process-templates",
+     "icon": "🧬",
+     "label": {
+      "he": "תבניות תהליך",
+      "en": "Process Templates"
+     }
+    },
+    {
+     "key": "academic-year",
+     "icon": "🎓",
+     "label": {
+      "he": "שנת לימודים",
+      "en": "Academic Year"
+     }
+    },
+    {
+     "key": "infoFiles",
+     "icon": "📎",
+     "label": {
+      "he": "מסמכי מידע לסטודנטים",
+      "en": "Student Info Files"
+     }
+    }
+   ]
+  },
+  {
+   "key": "feedback",
+   "icon": "💬",
+   "label": {
+    "he": "משוב",
+    "en": "Feedback"
+   },
+   "screens": [
+    {
+     "key": "feedback",
+     "icon": "💬",
+     "label": {
+      "he": "משוב",
+      "en": "Feedback"
+     }
+    }
+   ]
+  }
+ ]
+}

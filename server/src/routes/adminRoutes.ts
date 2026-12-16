@@ -6,6 +6,7 @@ import {
   toggleUserActive,
   listManagedStaff,
 } from '../controllers/facultyAdminController.js';
+import { getMenuUsageAdmin } from '../controllers/menuUsageController.js';
 import { getExternalExaminers } from '../controllers/externalExaminersController.js';
 import {
   getAdminDashboardSummary,
@@ -119,6 +120,7 @@ router.get('/login-security/locked', verifyToken, getLockedUsers);
 // system_admin only — background-job runs + notification delivery counts
 router.get('/system-health', verifyToken, getSystemHealthAdmin);
 router.get('/system-health/delivery-log', verifyToken, getDeliveryLogAdmin);
+router.get('/menu-usage', verifyToken, getMenuUsageAdmin);
 router.get('/system/2fa-enforcement-status', verifyToken, getTwoFactorEnforcementStatusAdmin);
 
 // POST routes

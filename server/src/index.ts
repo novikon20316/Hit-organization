@@ -57,6 +57,7 @@ import { resolveTasksAfterMutation } from './services/pendingTasks.js';
 import { verifyAppCheck } from './middleware/appCheck.js';
 import { getInfoFiles } from './controllers/infoFilesController.js';
 import { getFacultyContent, dismissFacultyContent } from './controllers/facultyContentController.js';
+import { recordMenuUsage } from './controllers/menuUsageController.js';
 import { getStudentStatusOptions } from './controllers/studentStatusController.js';
 import { v2 as cloudinary } from 'cloudinary';
 import { purgeDueAccounts, flagGraduatedStudents } from './services/accountDeletion.js';
@@ -76,7 +77,7 @@ import { sendScheduledReminders } from './services/supervisorReminders.js';
 import { startUsersChangeWatcher } from './services/usersChangeSignal.js';
 import { startMilestoneChangeWatcher } from './services/milestoneChangeSignal.js';
 import { startDefenseScheduleChangeWatcher, getDefenseScheduleSignal } from './services/defenseScheduleChangeSignal.js';
-import { apiLimiter } from './middleware/rateLimit.js';
+import { apiLimiter, menuUsageLimiter } from './middleware/rateLimit.js';
 import recoveryRoutes from './routes/recoveryRoutes.js';
 import { defaultJsonParser } from './middleware/bodyLimits.js';
 import { checkRecoveryBackupFreshness } from './services/recovery/status.js';
@@ -226,7 +227,9 @@ app.use('/api', serverIncidentMiddleware);
 app.use((req, res, next) => {
   // /api/assistant only reads (it answers a help question) — skipping it
   // also keeps the user's question text out of this scan.
-  if (req.method === 'GET' || req.method === 'OPTIONS' || req.method === 'HEAD' || req.originalUrl.startsWith('/api/notifications') || req.originalUrl.startsWith('/api/assistant')) return next();
+  if (req.method === 'GET' || req.method === 'OPTIONS' || req.method === 'HEAD' || req.originalUrl.startsWith('/api/notifications') || req.originalUrl.startsWith('/api/assistant')
+    // A counter bump — finishes no task.
+    || req.originalUrl.startsWith('/api/menu-usage')) return next();
   // Draft saves and upload previews mention the milestone id without
   // finishing anything — they must not close the task.
   if (/\/drafts\/|\/parse(\?|$)/.test(req.originalUrl)) return next();
@@ -299,6 +302,8 @@ app.use('/api/exceptional-actions', exceptionalActionRoutes);
 app.use('/api/coordinator/examiner-escalations', examinerEscalationRoutes);
 app.use('/api/admin/permissions', bulkPermissionsRoutes);
 app.use('/api/presence', presenceRoutes);
+// Anonymous menu-click counter (services/menuUsage.ts) — any signed-in user.
+app.post('/api/menu-usage', verifyToken, menuUsageLimiter, recordMenuUsage);
 app.use('/api/permissions', permissionsRoutes);
 // Mounted at /api root — its own route paths already include the full
 // segments (/system/report-error, /admin/system/error-reports/:id/resolve).

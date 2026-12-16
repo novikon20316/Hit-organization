@@ -245,6 +245,20 @@ export const assistantLimiter = rateLimit({
   }),
 });
 
+// Menu-click counter (controllers/menuUsageController.ts) — far above real
+// clicking, so one account can't flood a day's counts. In-memory + background
+// sync like apiLimiter: no Firestore write per click just for the limit.
+export const menuUsageLimiter = rateLimit({
+  store: new BatchedFirestoreRateLimitStore('menuUsage'),
+  passOnStoreError: true,
+  windowMs: 60 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: 'Too many requests. Please try again later.' },
+});
+
 // Per-account caps on the upload endpoints that aren't tied to a specific
 // project/milestone (application CV/transcript, chat images, new-project
 // files) — each upload costs Cloudinary storage. Separate instance per

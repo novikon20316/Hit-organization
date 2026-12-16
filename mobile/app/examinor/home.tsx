@@ -18,6 +18,7 @@ import ChatbotFab from '@/components/ChatbotFab';
 import { TourTarget } from '@/components/onboarding/TourTarget';
 import {AssignedMilestone, GradingComponentSpec} from '@/types'
 import { examinerSignatureStyle } from '@/utils/examinerSignature';
+import { recordMenuClick } from '@/utils/menuUsage';
 import { milestoneDisplayName } from '@/utils/milestoneLabel';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { DefenseSummary } from '@/components/DefenseSummary';
@@ -678,7 +679,10 @@ export default function ExaminerHome() {
           <TourTarget key={tab.key} tourKey={tab.key}>
             <Pressable
               style={[styles.tab, activeTab === tab.key && styles.tabActive]}
-              onPress={() => setActiveTab(tab.key)}
+              onPress={() => {
+                if (tab.key !== activeTab) recordMenuClick('internal_examiner', undefined, tab.key);
+                setActiveTab(tab.key);
+              }}
               accessibilityRole="button"
             >
               <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]} numberOfLines={1}>

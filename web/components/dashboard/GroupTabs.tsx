@@ -16,6 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useNotifications } from '@/contexts/NotificationsContext';
 import { VisibleNavContext } from '@/components/dashboard/SidebarShell';
+import { recordMenuClick } from '@/lib/menuUsage';
 import { findActiveGroup, findActiveLeaf } from '@/lib/navGroups';
 
 function GroupTabsRow({ accent }: { accent: string }) {
@@ -48,6 +49,7 @@ function GroupTabsRow({ accent }: { accent: string }) {
                 <Link
                   href={href}
                   scroll={false}
+                  onClick={() => recordMenuClick(activeRole, tab.key)}
                   className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-primary hover:text-primary"
                 >
                   <span aria-hidden="true">{tab.icon}</span>
@@ -64,6 +66,7 @@ function GroupTabsRow({ accent }: { accent: string }) {
                 ref={active ? activeRef : undefined}
                 href={href}
                 aria-current={active ? 'page' : undefined}
+                onClick={() => { if (!active) recordMenuClick(activeRole, tab.key); }}
                 style={active ? { borderColor: accent } : undefined}
                 className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors ${
                   active ? 'font-semibold text-ink' : 'border-transparent text-muted hover:text-ink'

@@ -163,7 +163,7 @@ export async function createPlaceholderStaff(rawEmail: string, facultyId: string
 
 // Never rewritten: the audit trail records what happened at the time, and
 // the rate limiter / health collections hold no user references worth moving.
-const SKIPPED_COLLECTIONS = new Set(['auditLog', 'admin_audit', 'rateLimits', 'systemJobRuns', 'serverIncidents', 'errorReports', 'presenceHistory', 'notificationDeliveryStats', 'milestoneSignals']);
+const SKIPPED_COLLECTIONS = new Set(['auditLog', 'admin_audit', 'rateLimits', 'systemJobRuns', 'serverIncidents', 'errorReports', 'presenceHistory', 'notificationDeliveryStats', 'menuUsageStats', 'milestoneSignals']);
 const SCALAR_FIELDS = ['studentId', 'recipientId', 'userId', 'uid', 'usedByUid', 'senderId', 'createdBy', 'requestedBy', 'targetUid', 'studentUid'];
 const ARRAY_FIELDS = ['studentIds', 'enrolledStudentIds', 'participants', 'participantIds', 'memberIds', 'recipientUids', 'recipientIds'];
 

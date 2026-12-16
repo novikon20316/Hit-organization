@@ -16,6 +16,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import { apiClient } from '@/lib/apiClient';
 import { getChromeForRole } from '@/lib/roleChrome';
+import { recordMenuClick } from '@/lib/menuUsage';
 import { leavesOf } from '@/lib/navGroups';
 import type { AppRole } from '@/lib/roles';
 
@@ -26,6 +27,8 @@ interface Result {
   label: string;
   sub?: string;
   href: string;
+  /** Screens only: the menu option this is, for the usage count. */
+  menuKey?: string;
 }
 
 const RECORD_BASE: Partial<Record<AppRole, string>> = {
@@ -102,6 +105,7 @@ export function CommandPalette() {
         label: item.label[lang],
         sub,
         href: typeof item.href === 'function' ? item.href(empty) : item.href,
+        menuKey: item.key,
       }))
       .filter((r) => (seen.has(r.href) ? false : (seen.add(r.href), true))));
   }, [activeRole, roles, lang]);
@@ -138,6 +142,7 @@ export function CommandPalette() {
 
   const go = (r: Result) => {
     close();
+    if (r.menuKey) recordMenuClick(activeRole, r.menuKey);
     confirmLeave(() => router.push(r.href));
   };
 

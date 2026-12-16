@@ -11,6 +11,7 @@ export const EXCLUDED_COLLECTIONS = new Set([
   'milestoneSignals',
   'systemJobRuns',
   'notificationDeliveryStats',
+  'menuUsageStats',
   'errorReports',
   'serverIncidents',
   'infoFileTexts',

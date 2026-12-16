@@ -15,6 +15,7 @@ import { apiClient } from '../src/api/apiClient';
 import HeaderMenu, { type HeaderMenuItem } from './HeaderMenu';
 import { findActive, isOnRoute, parseHref, roleNav, type NavLeaf } from './roleMenu';
 import { GroupTabs } from './GroupTabs';
+import { recordMenuClick } from '../utils/menuUsage';
 import { TourTarget } from './onboarding/TourTarget';
 import { ThesisExamAlert } from './ThesisExamAlert';
 import { MyDetailsModal, MissingDetailsBanner, useMyProfileFields, fillableMissing, SHOW_MISSING_DETAILS_NOTICE } from './MyDetailsModal';
@@ -669,6 +670,12 @@ export function TopBar({
     else if (from && from !== homePath && inAdmin(path) === inAdmin(from)) router.replace(href);
     else router.push(href);
   };
+  // Counts the click, then opens. Re-opening the screen already on display
+  // isn't a use of it.
+  const clickLeaf = (leaf: NavLeaf, key = leaf.key) => {
+    if (leaf.key !== current?.leaf.key) recordMenuClick(role, activeRole, key);
+    openLeaf(leaf);
+  };
   const useFullScreenMenu = fullScreenMenu || role === 'system_admin';
 
   const handleSignOut = async () => {
@@ -699,7 +706,7 @@ export function TopBar({
       active: current?.entry.key === entry.key,
       dividerBefore: i === 0,
       sectionTitle: i === 0 && useFullScreenMenu ? (lang === 'he' ? 'ניווט' : 'Navigation') : undefined,
-      onPress: () => openLeaf(entry.tabs.find((t) => !t.isAction)!),
+      onPress: () => clickLeaf(entry.tabs.find((t) => !t.isAction)!, entry.key),
     })),
     {
       key: 'sign-out', icon: '🚪', danger: true, dividerBefore: true,
@@ -785,7 +792,7 @@ export function TopBar({
           accent={accent.text}
           badgeFor={badgeFor}
           counts={tabCounts}
-          onOpen={openLeaf}
+          onOpen={(leaf) => clickLeaf(leaf)}
         />
       )}
 

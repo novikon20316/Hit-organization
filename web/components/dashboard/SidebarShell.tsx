@@ -34,6 +34,7 @@ import { getRoleAccent } from '@/lib/facultyColors';
 import { deriveSidebarTones } from '@/lib/colorTones';
 import { confirmLeave } from '@/lib/unsavedChanges';
 import { rememberScreen } from '@/lib/lastScreen';
+import { recordMenuClick } from '@/lib/menuUsage';
 import { findActiveLeaf, resolveSections } from '@/lib/navGroups';
 import { NotificationBell } from '@/components/NotificationBell';
 import { MyDetailsButton } from '@/components/MissingDetailsPrompt';
@@ -181,6 +182,12 @@ function SidebarNavSections({
               <Link
                 href={resolveHref(item.href)}
                 onClick={() => {
+                  // "Switch role" entries (onSelect) change state — they aren't
+                  // menu options anyone would remove. Re-clicking the screen
+                  // already open isn't a use of it either.
+                  if (!item.onSelect && resolveHref(item.href) !== (activeItem && resolveHref(activeItem.href))) {
+                    recordMenuClick(activeRole, item.key);
+                  }
                   item.onSelect?.();
                   onNavigate();
                 }}

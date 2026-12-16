@@ -10,6 +10,9 @@
 // decides what the menu shows.
 //
 // Kept free of React so the whole catalogue can be checked by a script.
+//
+// After changing a menu, run scripts/exportMenuCatalogue.mjs — the web's Menu
+// Usage page lists this catalogue to show options nobody opens.
 
 import type { AppRole, Lang } from './i18n';
 import { isSupervisorWithoutHigherRole } from '../firebase/roles';
