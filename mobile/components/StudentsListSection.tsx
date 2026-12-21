@@ -38,6 +38,46 @@ interface StudentRecord {
   track: 'thesis' | 'project' | null;
   hasActiveProject: boolean;
   isActive: boolean;
+  /** When the student started (server reports.ts's studentStart) — ISO. */
+  startDate?: string | null;
+}
+
+// Sorting — by default start year (oldest first), then name, as the grad
+// school head asked. Tapping a table header sorts by it; again reverses.
+type SortKey = 'start' | 'name' | 'sid' | 'email' | 'major' | 'track' | 'year' | 'active';
+const startYearOf = (u: StudentRecord): number | null => (u.startDate ? new Date(u.startDate).getFullYear() : null);
+function sortValue(u: StudentRecord, key: SortKey): string | number | null {
+  switch (key) {
+    case 'start': return startYearOf(u);
+    case 'name': return u.displayName || null;
+    case 'sid': return u.studentId || null;
+    case 'email': return u.email || null;
+    case 'major': return u.major;
+    case 'track': return u.track;
+    case 'year': return u.yearOfStudy;
+    case 'active': return u.hasActiveProject ? 1 : 0;
+  }
+}
+function compareValues(a: string | number | null, b: string | number | null): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1; // empty values last either way
+  if (b === null) return -1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a).localeCompare(String(b), 'he', { numeric: true, sensitivity: 'base' });
+}
+function sortStudents(list: StudentRecord[], key: SortKey, dir: 'asc' | 'desc'): StudentRecord[] {
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...list].sort((a, b) => {
+    const va = sortValue(a, key);
+    const vb = sortValue(b, key);
+    const c = va === null || vb === null ? compareValues(va, vb) : compareValues(va, vb) * sign;
+    if (c !== 0) return c;
+    if (key !== 'name') {
+      const n = compareValues(a.displayName || null, b.displayName || null);
+      if (n !== 0) return n;
+    }
+    return compareValues(startYearOf(a), startYearOf(b));
+  });
 }
 
 interface Props {
@@ -97,6 +137,9 @@ export default function StudentsListSection({ lang, isRtl, canManageStudents = f
         u.studentId?.toLowerCase().includes(q)
     );
   }, [students, search]);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'start', dir: 'asc' });
+  const sorted = useMemo(() => sortStudents(filtered, sort.key, sort.dir), [filtered, sort]);
+  const onSort = (key: string) => setSort((prev) => (prev.key === key ? { key: key as SortKey, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key: key as SortKey, dir: 'asc' }));
 
   // This list sits inside the dashboard's own outer ScrollView (no scrolling
   // viewport of its own to virtualize against), so a faculty_admin's
@@ -108,7 +151,7 @@ export default function StudentsListSection({ lang, isRtl, canManageStudents = f
   const PAGE_SIZE = 30;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search]);
-  const visible = filtered.slice(0, visibleCount);
+  const visible = sorted.slice(0, visibleCount);
 
   if (loading) {
     return (
@@ -148,21 +191,23 @@ export default function StudentsListSection({ lang, isRtl, canManageStudents = f
             isRtl={isRtl}
             rows={visible}
             keyOf={(u) => u.id}
+            sort={{ ...sort, onPress: onSort }}
             onRowPress={(u) => router.push(`/administrative_coordinator/students/${u.id}` as any)}
             emptyText={lang === 'he' ? 'לא נמצאו סטודנטים' : 'No students found'}
             columns={[
               {
-                key: 'name', title: lang === 'he' ? 'שם הסטודנט' : 'Student name', width: 150,
+                key: 'name', title: lang === 'he' ? 'שם הסטודנט' : 'Student name', width: 150, sortable: true,
                 render: (u) => (
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF', textDecorationLine: 'underline', textAlign: isRtl ? 'right' : 'left' }}>{u.displayName}</Text>
                 ),
               },
-              { key: 'sid', title: lang === 'he' ? 'מס׳ סטודנט' : 'Student no.', width: 100, render: (u) => <Cell isRtl={isRtl} muted>{u.studentId || '—'}</Cell> },
-              { key: 'email', title: lang === 'he' ? 'אימייל' : 'Email', width: 190, render: (u) => <Cell isRtl={isRtl} muted>{u.email}</Cell> },
-              { key: 'major', title: lang === 'he' ? 'חוג' : 'Major', width: 130, render: (u) => <Cell isRtl={isRtl} muted>{majorLabel(u.facultyId, u.major, lang) ?? facultyLabel(u.facultyId as FacultyId, lang)}</Cell> },
-              { key: 'track', title: lang === 'he' ? 'מסלול' : 'Track', width: 80, render: (u) => <Cell isRtl={isRtl} muted>{getTrackAccent(u.track)?.label[lang] ?? '—'}</Cell> },
-              { key: 'year', title: lang === 'he' ? 'שנה' : 'Year', width: 55, render: (u) => <Cell isRtl={isRtl} muted>{u.yearOfStudy ?? '—'}</Cell> },
-              { key: 'active', title: lang === 'he' ? 'פרויקט פעיל' : 'Active project', width: 90, render: (u) => <Cell isRtl={isRtl} muted>{u.hasActiveProject ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No')}</Cell> },
+              { key: 'start', sortable: true, title: lang === 'he' ? 'שנת התחלה' : 'Start year', width: 80, render: (u) => <Cell isRtl={isRtl} muted>{startYearOf(u) ?? '—'}</Cell> },
+              { key: 'sid', sortable: true, title: lang === 'he' ? 'מס׳ סטודנט' : 'Student no.', width: 100, render: (u) => <Cell isRtl={isRtl} muted>{u.studentId || '—'}</Cell> },
+              { key: 'email', sortable: true, title: lang === 'he' ? 'אימייל' : 'Email', width: 190, render: (u) => <Cell isRtl={isRtl} muted>{u.email}</Cell> },
+              { key: 'major', sortable: true, title: lang === 'he' ? 'חוג' : 'Major', width: 130, render: (u) => <Cell isRtl={isRtl} muted>{majorLabel(u.facultyId, u.major, lang) ?? facultyLabel(u.facultyId as FacultyId, lang)}</Cell> },
+              { key: 'track', sortable: true, title: lang === 'he' ? 'מסלול' : 'Track', width: 80, render: (u) => <Cell isRtl={isRtl} muted>{getTrackAccent(u.track)?.label[lang] ?? '—'}</Cell> },
+              { key: 'year', sortable: true, title: lang === 'he' ? 'שנה' : 'Year', width: 55, render: (u) => <Cell isRtl={isRtl} muted>{u.yearOfStudy ?? '—'}</Cell> },
+              { key: 'active', sortable: true, title: lang === 'he' ? 'פרויקט פעיל' : 'Active project', width: 90, render: (u) => <Cell isRtl={isRtl} muted>{u.hasActiveProject ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No')}</Cell> },
               ...(canManageStudents ? [{
                 key: 'delete', title: lang === 'he' ? 'פעולות' : 'Actions', width: 110,
                 render: (u: StudentRecord) => (

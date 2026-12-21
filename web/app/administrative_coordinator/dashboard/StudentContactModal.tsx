@@ -6,10 +6,13 @@
 // via clickable mailto:/tel: links.
 
 import { useRef } from 'react';
+import Link from 'next/link';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useModalA11y } from '@/hooks/useModalA11y';
 
 export interface ContactMember {
+  /** When given, the popup also opens the student page and edits details. */
+  uid?: string;
   name: string;
   email: string;
   phoneNumber: string | null;
@@ -18,9 +21,11 @@ export interface ContactMember {
 interface StudentContactModalProps {
   member: ContactMember | null;
   onClose: () => void;
+  /** Opens the edit-details window for this student. */
+  onEdit?: (uid: string) => void;
 }
 
-export function StudentContactModal({ member, onClose }: StudentContactModalProps) {
+export function StudentContactModal({ member, onClose, onEdit }: StudentContactModalProps) {
   const { lang } = useLanguage();
   const modalRef = useRef<HTMLDivElement>(null);
   useModalA11y(modalRef, !!member, onClose);
@@ -69,6 +74,26 @@ export function StudentContactModal({ member, onClose }: StudentContactModalProp
             <p className="text-sm italic text-administrative-coordinator-on-surface-variant">{lang === 'he' ? 'לא הוגדר טלפון' : 'No phone number on file'}</p>
           )}
         </div>
+
+        {member.uid && (
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-administrative-coordinator-outline-variant pt-3">
+            <Link
+              href={`/administrative_coordinator/dashboard/students/${member.uid}`}
+              className="rounded-lg bg-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-administrative-coordinator-on-primary hover:opacity-90"
+            >
+              📄 {lang === 'he' ? 'לדף הסטודנט' : 'Student page'}
+            </Link>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(member.uid!)}
+                className="rounded-lg border border-administrative-coordinator-outline-variant px-3 py-1.5 text-sm font-semibold text-administrative-coordinator-on-surface hover:border-administrative-coordinator-primary hover:text-administrative-coordinator-primary"
+              >
+                ✏️ {lang === 'he' ? 'עריכת פרטים / השלמת חסרים' : 'Edit / fill in missing details'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

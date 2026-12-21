@@ -75,7 +75,7 @@ export interface ReportFilters {
  *  day their record was made, so the project's real start date from the file
  *  is used when it is earlier. programStartDate itself stays as it is: the
  *  automatic account deletion (accountDeletion.ts) counts from it. */
-function studentStart(
+export function studentStart(
   student: FirebaseFirestore.DocumentData | undefined,
   project: FirebaseFirestore.DocumentData,
 ): { date: Date | null; fromProject: boolean } {

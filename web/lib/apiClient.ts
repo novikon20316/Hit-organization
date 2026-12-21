@@ -919,6 +919,8 @@ export const apiClient = {
         hasActiveProject: boolean;
         supervisorId: string | null;
         isActive: boolean;
+        /** When the student started (reports.ts's studentStart) — ISO. */
+        startDate: string | null;
       }>;
     }>('/api/admin/students-list', { method: 'GET' });
   },
@@ -2926,6 +2928,19 @@ export const apiClient = {
         lastLogoutPlatform: 'web' | 'mobile' | null;
       }>;
     }>('/api/project-coordinator/students-report', { method: 'GET' });
+  },
+
+  /** The student's event log, newest first (studentTimelineController.ts). */
+  async getStudentTimeline(studentId: string) {
+    return request<{
+      events: Array<{
+        id: string; source: 'record' | 'audit'; type: string;
+        labelHe: string; labelEn: string; at: string | null;
+        actorName: string | null; actorRole: string | null; projectId: string | null;
+        milestoneNameHe: string | null; milestoneNameEn: string | null;
+        reason: string | null; change: string | null;
+      }>;
+    }>(`/api/project-coordinator/students/${encodeURIComponent(studentId)}/timeline`, { method: 'GET' });
   },
 
   /** Single-student drill-down for a Students Report row — the student's

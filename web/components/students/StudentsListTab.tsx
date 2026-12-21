@@ -32,6 +32,62 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 type StudentRecord = Awaited<ReturnType<typeof apiClient.getStudentsList>>['students'][number];
 
+// Sorting — by default start year (oldest first), then name (the order the
+// grad school head asked for). Clicking a table header sorts by that column;
+// clicking it again reverses it.
+type SortKey = 'start' | 'name' | 'studentId' | 'email' | 'major' | 'degree' | 'track' | 'year' | 'project' | 'status';
+interface StudentSort { key: SortKey; dir: 'asc' | 'desc' }
+const DEFAULT_SORT: StudentSort = { key: 'start', dir: 'asc' };
+
+function startYearOf(s: StudentRecord): number | null {
+  return s.startDate ? new Date(s.startDate).getFullYear() : null;
+}
+
+function sortValue(s: StudentRecord, key: SortKey): string | number | null {
+  switch (key) {
+    case 'start': return startYearOf(s);
+    case 'name': return s.displayName || null;
+    case 'studentId': return s.studentId || null;
+    case 'email': return s.email || null;
+    case 'major': return s.major;
+    case 'degree': return s.degreeType;
+    case 'track': return s.track;
+    case 'year': return s.yearOfStudy;
+    case 'project': return s.hasActiveProject ? 1 : 0;
+    case 'status': return s.isActive === false ? 1 : 0;
+  }
+}
+
+function compareValues(a: string | number | null, b: string | number | null): number {
+  // Empty values always go last, whichever way the column is sorted.
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a).localeCompare(String(b), 'he', { numeric: true, sensitivity: 'base' });
+}
+
+function sortStudents(list: StudentRecord[], sort: StudentSort): StudentRecord[] {
+  const sign = sort.dir === 'asc' ? 1 : -1;
+  return [...list].sort((a, b) => {
+    const va = sortValue(a, sort.key);
+    const vb = sortValue(b, sort.key);
+    if (va === null || vb === null) {
+      const c = compareValues(va, vb);
+      if (c !== 0) return c;
+    } else {
+      const c = compareValues(va, vb) * sign;
+      if (c !== 0) return c;
+    }
+    // Ties: by name, then start year.
+    if (sort.key !== 'name') {
+      const c = compareValues(a.displayName || null, b.displayName || null);
+      if (c !== 0) return c;
+    }
+    return compareValues(startYearOf(a), startYearOf(b));
+  });
+}
+
 const selectCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
 const inputCls = 'rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none';
 
@@ -267,6 +323,9 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
       return searchOk && majorOk && degreeOk;
     });
   }, [students, search, majorFilter, degreeFilter]);
+  const [sort, setSort] = useState<StudentSort>(DEFAULT_SORT);
+  const sorted = useMemo(() => sortStudents(filtered, sort), [filtered, sort]);
+  const onSort = (key: SortKey) => setSort((prev) => (prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
 
   if (loading) {
     return <p className="text-sm text-muted">{lang === 'he' ? 'טוען...' : 'Loading...'}</p>;
@@ -301,6 +360,17 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
             ))}
           </Select>
         )}
+        {layout === 'cards' && (
+          <Select
+            value={sort.key === 'name' ? 'name' : 'start'}
+            onChange={(e) => setSort({ key: e.target.value as SortKey, dir: 'asc' })}
+            className={selectCls}
+            aria-label={lang === 'he' ? 'מיון' : 'Sort'}
+          >
+            <option value="start">{lang === 'he' ? 'מיון: שנת התחלה, ואז שם' : 'Sort: start year, then name'}</option>
+            <option value="name">{lang === 'he' ? 'מיון: שם' : 'Sort: name'}</option>
+          </Select>
+        )}
         {canManageStudents && (
           <button
             type="button"
@@ -316,7 +386,9 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
 
       {layout === 'table' ? (
         <StudentsTable
-          students={filtered}
+          students={sorted}
+          sort={sort}
+          onSort={onSort}
           enablePasswordReset={enablePasswordReset}
           canManageStudents={canManageStudents}
           studentDetailHref={studentDetailHref}
@@ -324,7 +396,7 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
         />
       ) : (
       <div className="grid gap-3 sm:grid-cols-2">
-        {filtered.map((s) => (
+        {sorted.map((s) => (
           <div key={s.id} className="rounded-[var(--radius)] border border-line bg-surface p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -407,8 +479,10 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
 }
 
 /** The table layout of the list (see StudentsListTab's `layout`). */
-function StudentsTable({ students, enablePasswordReset, canManageStudents, studentDetailHref, onDeleted }: {
+function StudentsTable({ students, sort, onSort, enablePasswordReset, canManageStudents, studentDetailHref, onDeleted }: {
   students: StudentRecord[];
+  sort: StudentSort;
+  onSort: (key: SortKey) => void;
   enablePasswordReset: boolean;
   canManageStudents: boolean;
   studentDetailHref?: (studentId: string) => string;
@@ -424,16 +498,31 @@ function StudentsTable({ students, enablePasswordReset, canManageStudents, stude
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="bg-paper">
-            <th scope="col" className={th}>{lang === 'he' ? 'שם הסטודנט' : 'Student name'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'מס׳ סטודנט' : 'Student no.'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'אימייל' : 'Email'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'פקולטה' : 'Faculty'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'חוג' : 'Major'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'תואר' : 'Degree'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'מסלול' : 'Track'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'שנה' : 'Year'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'פרויקט פעיל' : 'Active project'}</th>
-            <th scope="col" className={th}>{lang === 'he' ? 'סטטוס' : 'Status'}</th>
+            {([
+              ['name', 'שם הסטודנט', 'Student name'],
+              ['start', 'שנת התחלה', 'Start year'],
+              ['studentId', 'מס׳ סטודנט', 'Student no.'],
+              ['email', 'אימייל', 'Email'],
+              [null, 'פקולטה', 'Faculty'],
+              ['major', 'חוג', 'Major'],
+              ['degree', 'תואר', 'Degree'],
+              ['track', 'מסלול', 'Track'],
+              ['year', 'שנה', 'Year'],
+              ['project', 'פרויקט פעיל', 'Active project'],
+              ['status', 'סטטוס', 'Status'],
+            ] as const).map(([key, he, en]) => {
+              const label = lang === 'he' ? he : en;
+              if (!key) return <th key={en} scope="col" className={th}>{label}</th>;
+              const active = sort.key === key;
+              return (
+                <th key={key} scope="col" className={th} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" onClick={() => onSort(key)} className="inline-flex items-center gap-1 font-semibold hover:text-primary">
+                    {label}
+                    <span aria-hidden className={active ? 'text-primary' : 'text-muted/50'}>{active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
+                  </button>
+                </th>
+              );
+            })}
             {hasActions && <th scope="col" className={th}>{lang === 'he' ? 'פעולות' : 'Actions'}</th>}
           </tr>
         </thead>
@@ -445,6 +534,7 @@ function StudentsTable({ students, enablePasswordReset, canManageStudents, stude
                   <Link href={studentDetailHref(s.id)} className="text-primary hover:underline">{s.displayName}</Link>
                 ) : s.displayName}
               </td>
+              <td className={`${td} text-muted`}>{startYearOf(s) ?? '—'}</td>
               <td className={`${td} text-muted`} dir="ltr">{s.studentId || '—'}</td>
               <td className={`${td} text-muted`} dir="ltr">{s.email}</td>
               <td className={`${td} text-muted`}>{facultyLabel(s.facultyId as FacultyId, lang)}</td>

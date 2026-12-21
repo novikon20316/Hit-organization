@@ -5,6 +5,7 @@ import {
 } from '../controllers/projectCoordinatorController.js';
 import { setStudentThesisEligibility, setStudentThesisAverage, setStudentSpecialization, setStudentCompletedCourses, setStudentGender } from '../controllers/studentTrackController.js';
 import { updateStudentDetailsByStaff } from '../controllers/profileFieldsController.js';
+import { getStudentTimeline } from '../controllers/studentTimelineController.js';
 import { assignDefense, getDefenseZoomStartUrl, getDefenseConfig } from '../controllers/coordinatorController.js';
 import { studentsMessageLimiter } from '../middleware/rateLimit.js';
 import { revokeStudentFinalReportLinks } from '../controllers/finalReportController.js';
@@ -18,6 +19,8 @@ router.get('/students-report', verifyToken, getStudentsReport);
 // POST /api/project-coordinator/students/message   { studentIds, title, message }
 router.post('/students/message', verifyToken, studentsMessageLimiter, sendStudentsMessage);
 router.get('/students/:studentId/detail', verifyToken, getStudentDetail);
+// GET /api/project-coordinator/students/:studentId/timeline — the student's event log
+router.get('/students/:studentId/timeline', verifyToken, getStudentTimeline);
 // PUT /api/project-coordinator/students/:studentId/personal-details   { only the changed fields }
 router.put('/students/:studentId/personal-details', verifyToken, updateStudentDetailsByStaff);
 // POST /api/project-coordinator/students/:studentId/final-report/revoke

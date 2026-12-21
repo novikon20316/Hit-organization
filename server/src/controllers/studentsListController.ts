@@ -20,6 +20,7 @@ import admin from 'firebase-admin';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { isStudentWithinStaffScope } from '../services/scopeAuthorization.js';
 import { L } from '../utils/localize.js';
+import { studentStart } from '../services/reports.js';
 
 const db = admin.firestore();
 
@@ -44,10 +45,23 @@ export const listStudentsForScope = async (req: AuthenticatedRequest, res: Respo
 
   try {
     const snap = await db.collection('users').where('role', '==', 'student').get();
-    const students = snap.docs
+    const inScopeDocs = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
-      .filter((u: any) => inScope(user, { facultyId: u.facultyId ?? '', major: u.major ?? null, degreeType: u.degreeType ?? null }))
+      .filter((u: any) => inScope(user, { facultyId: u.facultyId ?? '', major: u.major ?? null, degreeType: u.degreeType ?? null }));
+
+    // Start date, as the reports compute it (reports.ts's studentStart): the
+    // earlier of the student's own start and an imported project's start.
+    const projectIds = [...new Set(inScopeDocs.map((u: any) => u.hasActiveProject ? u.activeProjectId : null).filter((id: any): id is string => typeof id === 'string' && id.length > 0))];
+    const projectsById: Record<string, FirebaseFirestore.DocumentData> = {};
+    for (let i = 0; i < projectIds.length; i += 300) {
+      const refs = projectIds.slice(i, i + 300).map((id) => db.collection('projects').doc(id));
+      const docs = refs.length ? await db.getAll(...refs) : [];
+      for (const doc of docs) if (doc.exists) projectsById[doc.id] = doc.data()!;
+    }
+
+    const students = inScopeDocs
       .map((u: any) => ({
+        startDate: studentStart(u, (u.hasActiveProject && projectsById[u.activeProjectId]) || {}).date?.toISOString() ?? null,
         id: u.id,
         displayName: u.displayName ?? '',
         email: u.email ?? '',

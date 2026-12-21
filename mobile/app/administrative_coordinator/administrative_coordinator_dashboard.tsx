@@ -470,9 +470,9 @@ function SendExaminerModal({
 // Popup shown when she taps a student's name inside a project card, so she
 // can actually reach them — email/phone straight from their own user doc,
 // tappable via mailto:/tel:.
-interface ContactMember { name: string; email: string; phoneNumber: string | null }
+interface ContactMember { uid?: string; name: string; email: string; phoneNumber: string | null }
 
-function StudentContactModal({ member, lang, onClose }: { member: ContactMember | null; lang: Lang; onClose: () => void }) {
+function StudentContactModal({ member, lang, onClose, onOpenStudent }: { member: ContactMember | null; lang: Lang; onClose: () => void; onOpenStudent?: (uid: string) => void }) {
   return (
     <Modal visible={!!member} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel={lang === 'he' ? 'סגור' : 'Close'} style={contactStyles.backdrop} onPress={onClose}>
@@ -502,6 +502,19 @@ function StudentContactModal({ member, lang, onClose }: { member: ContactMember 
             </Pressable>
           ) : (
             <Text style={contactStyles.emptyText}>{lang === 'he' ? 'לא הוגדר טלפון' : 'No phone number on file'}</Text>
+          )}
+
+          {/* The student page — with the edit for missing details. */}
+          {!!member?.uid && onOpenStudent && (
+            <Pressable
+              style={[contactStyles.row, { backgroundColor: ap.primary, justifyContent: 'center' }]}
+              onPress={() => onOpenStudent(member.uid!)}
+              accessibilityRole="button"
+            >
+              <Text style={[contactStyles.rowText, { color: '#fff', fontWeight: '700' }]}>
+                📄 {lang === 'he' ? 'לדף הסטודנט / עריכת פרטים' : 'Student page / edit details'}
+              </Text>
+            </Pressable>
           )}
         </View>
       </Pressable>
@@ -541,6 +554,9 @@ export default function ProjectCoordinatorDashboard() {
   const [examinerModalGroup, setExaminerModalGroup] = useState<ProjectGroup | null>(null);
   const [defenseModalGroup, setDefenseModalGroup] = useState<ProjectGroup | null>(null);
   const [contactMember, setContactMember] = useState<ContactMember | null>(null);
+  // Landing view: one row per student (default) or browse by supervisor.
+  const [groupsView, setGroupsView] = useState<'students' | 'supervisors'>('students');
+  const [studentViewSearch, setStudentViewSearch] = useState('');
   const [showBulkDueDate, setShowBulkDueDate] = useState(false);
 
   // ── Students Report tab ───────────────────────────────────────────────────
@@ -981,6 +997,25 @@ export default function ProjectCoordinatorDashboard() {
 
   const viewingSupervisor = supervisorSummaries.find((s) => s.key === viewingSupervisorKey) ?? null;
 
+  // "By student" view: one row per student across every group, by name.
+  const allGroups = data?.groups ?? [];
+  const studentCount = new Set(allGroups.flatMap((g) => g.members.map((m) => m.uid))).size;
+  const studentRows = (() => {
+    const seen = new Set<string>();
+    const out: Array<{ uid: string; name: string; email: string; supervisorName: string; projectTitle: string; currentMilestone: string; isOverdue: boolean }> = [];
+    for (const g of allGroups) {
+      for (const m of g.members) {
+        if (seen.has(m.uid)) continue;
+        seen.add(m.uid);
+        out.push({ uid: m.uid, name: m.name, email: m.email, supervisorName: g.supervisorName, projectTitle: g.projectTitle, currentMilestone: g.currentMilestone, isOverdue: !!g.isOverdue });
+      }
+    }
+    const q = studentViewSearch.trim().toLowerCase();
+    return out
+      .filter((r) => !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.supervisorName.toLowerCase().includes(q) || r.projectTitle.toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  })();
+
   const filteredGroups = (data?.groups ?? [])
     .filter((g) => !viewingSupervisorKey || supervisorKey(g) === viewingSupervisorKey)
     .filter(g => {
@@ -1025,7 +1060,14 @@ export default function ProjectCoordinatorDashboard() {
       {/* Stats strip */}
       <View style={s.statsStrip}>
         {[
-          { label: lang === 'he' ? 'קבוצות' : 'Groups',           value: data?.stats.totalGroups      ?? 0, color: '#F59E0B' },
+          // Students, not groups — "34 groups" read wrong in one-student
+          // programs; groups are added only when the numbers differ.
+          {
+            label: lang === 'he'
+              ? `סטודנטים${studentCount !== (data?.stats.totalGroups ?? 0) ? ` (${data?.stats.totalGroups ?? 0} קבוצות)` : ''}`
+              : `Students${studentCount !== (data?.stats.totalGroups ?? 0) ? ` (${data?.stats.totalGroups ?? 0} groups)` : ''}`,
+            value: studentCount, color: '#F59E0B',
+          },
           { label: lang === 'he' ? 'פעילות' : 'Active',           value: data?.stats.activeGroups     ?? 0, color: '#10B981' },
           { label: lang === 'he' ? 'הגנות מתוכננות' : 'Defenses', value: data?.stats.scheduledDefenses ?? 0, color: '#2E86FF' },
           { label: lang === 'he' ? 'באיחור' : 'Overdue',          value: data?.stats.overdueGroups    ?? 0, color: '#EF4444' },
@@ -1454,9 +1496,70 @@ export default function ProjectCoordinatorDashboard() {
               })
             )}
           </View>
+        ) : groupsView === 'students' && !viewingSupervisorKey ? (
+        <>
+        <View style={{ flexDirection: lang === 'he' ? 'row-reverse' : 'row', gap: 6, marginBottom: 10 }}>
+          {([['students', '👤', 'לפי סטודנט', 'By student'], ['supervisors', '👨‍🏫', 'לפי מנחה', 'By supervisor']] as const).map(([key, icon, heLabel, enLabel]) => {
+            const active = groupsView === key;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => { setGroupsView(key); setViewingSupervisorKey(null); }}
+                style={{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, borderColor: active ? ap.primary : ap.outlineVariant, backgroundColor: active ? ap.primary : 'transparent' }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#fff' : ap.onSurface }}>{icon} {lang === 'he' ? heLabel : enLabel}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש סטודנט, מנחה או פרויקט...' : 'Search student, supervisor or project...'}
+          style={s.searchInput}
+          value={studentViewSearch}
+          onChangeText={setStudentViewSearch}
+          placeholder={lang === 'he' ? 'חיפוש סטודנט, מנחה או פרויקט...' : 'Search student, supervisor or project...'}
+          placeholderTextColor={ap.onSurfaceVariant}
+          textAlign={lang === 'he' ? 'right' : 'left'}
+        />
+        {studentRows.length === 0 ? (
+          <Text style={s.cardSub}>📭 {lang === 'he' ? 'אין סטודנטים להצגה' : 'No students to show'}</Text>
+        ) : studentRows.map((r) => (
+          <Pressable
+            key={r.uid}
+            onPress={() => router.push(`/administrative_coordinator/students/${r.uid}` as any)}
+            style={{ backgroundColor: ap.surfaceContainerLowest, borderRadius: 12, borderWidth: 1, borderColor: r.isOverdue ? '#FCA5A5' : ap.outlineVariant, padding: 12, marginBottom: 8 }}
+            accessibilityRole="button"
+          >
+            <Text style={{ fontSize: 14, fontWeight: '700', color: ap.primary, textAlign: lang === 'he' ? 'right' : 'left' }}>
+              👤 {r.name}{r.isOverdue ? (lang === 'he' ? '  ⚠️ באיחור' : '  ⚠️ Overdue') : ''}
+            </Text>
+            <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]}>👨‍🏫 {r.supervisorName || '—'}</Text>
+            <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]} numberOfLines={2}>📁 {r.projectTitle || '—'}</Text>
+            <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]}>📍 {r.currentMilestone || '—'}</Text>
+          </Pressable>
+        ))}
+        </>
         ) : !viewingSupervisorKey ? (
         <>
         <FieldGuideOverlay guideKey={GROUPS_TAB_GUIDE_KEY} steps={GROUPS_TAB_FIELD_GUIDE} />
+        <View style={{ flexDirection: lang === 'he' ? 'row-reverse' : 'row', gap: 6, marginBottom: 10 }}>
+          {([['students', '👤', 'לפי סטודנט', 'By student'], ['supervisors', '👨‍🏫', 'לפי מנחה', 'By supervisor']] as const).map(([key, icon, heLabel, enLabel]) => {
+            const active = groupsView === key;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => { setGroupsView(key); setViewingSupervisorKey(null); }}
+                style={{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, borderColor: active ? ap.primary : ap.outlineVariant, backgroundColor: active ? ap.primary : 'transparent' }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#fff' : ap.onSurface }}>{icon} {lang === 'he' ? heLabel : enLabel}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש מנחה...' : 'Search supervisor...'}
           style={s.searchInput}
           value={supervisorSearchText}
@@ -1567,7 +1670,7 @@ export default function ProjectCoordinatorDashboard() {
                 {group.members.map((m, i) => (
                   <React.Fragment key={m.uid}>
                     {i > 0 && <Text style={s.cardSub}>  ·  </Text>}
-                    <Pressable onPress={() => setContactMember({ name: m.name, email: m.email, phoneNumber: m.phoneNumber })} accessibilityRole="button">
+                    <Pressable onPress={() => setContactMember({ uid: m.uid, name: m.name, email: m.email, phoneNumber: m.phoneNumber })} accessibilityRole="button">
                       <Text style={[s.cardSub, { textDecorationLine: 'underline' }]}>{m.name}</Text>
                     </Pressable>
                   </React.Fragment>
@@ -1647,7 +1750,12 @@ export default function ProjectCoordinatorDashboard() {
         <View style={{ height: 60 }} />
       </ScrollView>
 
-      <StudentContactModal member={contactMember} lang={lang} onClose={() => setContactMember(null)} />
+      <StudentContactModal
+        member={contactMember}
+        lang={lang}
+        onClose={() => setContactMember(null)}
+        onOpenStudent={(uid) => { setContactMember(null); router.push(`/administrative_coordinator/students/${uid}` as any); }}
+      />
 
       {/* Send examiner modal */}
       <SendExaminerModal

@@ -15,7 +15,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { apiClient } from '@/src/api/apiClient';
-import { facultyLabel, type FacultyId } from '@/components/i18n';
+import { facultyLabel, roleLabel, type AppRole, type FacultyId } from '@/components/i18n';
+import { academicYearToHebrew } from '@/utils/hebrewYear';
 import { MilestoneRoadmap, type RoadmapMilestone } from '@/components/MilestoneRoadmap';
 import { majorLabel, PersonalDetailsCard, useReportDirty, type StudentPerson } from '@/components/StudentPersonalDetails';
 import { confirmDiscard, confirmSave } from '@/utils/confirmChanges';
@@ -60,9 +61,10 @@ interface StudentDetail {
 
 // More tabs are expected here later — add a key + label and a branch below.
 // Mirrors web's students/[studentId]/page.tsx DETAIL_TABS.
-type DetailTab = 'overview' | 'messages';
+type DetailTab = 'overview' | 'log' | 'messages';
 const DETAIL_TABS: Array<{ key: DetailTab; icon: string; he: string; en: string }> = [
   { key: 'overview', icon: '📊', he: 'סקירה', en: 'Overview' },
+  { key: 'log', icon: '📜', he: 'יומן אירועים', en: 'Event log' },
   { key: 'messages', icon: '💬', he: 'הודעות', en: 'Messages' },
 ];
 
@@ -90,6 +92,12 @@ function statusLabel(status: string, lang: 'he' | 'en'): string {
   return MILESTONE_STATUS_LABEL[status]?.[lang] ?? status;
 }
 
+function academicYearText(academicYear: string | null, lang: 'he' | 'en'): string {
+  if (!academicYear) return lang === 'he' ? 'לא ידוע' : 'Unknown';
+  const hebrew = academicYearToHebrew(academicYear);
+  return hebrew ? `${hebrew} (${academicYear})` : academicYear;
+}
+
 function formatDate(iso: string | null, lang: 'he' | 'en'): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -110,6 +118,7 @@ export default function StudentDetailScreen() {
   const [eligibilityReason, setEligibilityReason] = useState('');
   const [savingEligibility, setSavingEligibility] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [editingDetails, setEditingDetails] = useState(false);
 
   // Which cards hold unsaved edits. While any does, going back (button,
   // gesture or Android back) asks whether to delete them.
@@ -214,6 +223,10 @@ export default function StudentDetailScreen() {
           </View>
         )}
 
+        {!loading && !error && student && activeTab === 'log' && (
+          <StudentLogSection studentId={student.id} lang={lang} isRtl={isRtl} />
+        )}
+
         {!loading && !error && student && activeTab === 'messages' && (
           <StudentMessagesSection studentId={student.id} studentName={student.name} lang={lang} />
         )}
@@ -225,7 +238,20 @@ export default function StudentDetailScreen() {
                 details are in the students list (showPersonal covers staff who
                 don't have it). */}
             <View style={styles.card}>
-              <Text style={[styles.cardTitle, { textAlign: isRtl ? 'right' : 'left', marginBottom: 2 }]}>👤 {student.name}</Text>
+              <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                <Text style={[styles.cardTitle, { flex: 1, textAlign: isRtl ? 'right' : 'left', marginBottom: 2 }]}>👤 {student.name}</Text>
+                {/* Staff who edit details in the students list can edit them
+                    here too (everyone else has the card lower down). */}
+                {!showPersonal && !editingDetails && (
+                  <Pressable
+                    onPress={() => setEditingDetails(true)}
+                    style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 }}
+                    accessibilityRole="button"
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: ap.primary }}>✏️ {lang === 'he' ? 'עריכת פרטים' : 'Edit details'}</Text>
+                  </Pressable>
+                )}
+              </View>
               <Text style={[styles.cardSub, { textAlign: isRtl ? 'right' : 'left' }]}>
                 {[
                   student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : null,
@@ -234,7 +260,31 @@ export default function StudentDetailScreen() {
                   student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}` : null,
                 ].filter(Boolean).join(' · ')}
               </Text>
-              <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 10, marginTop: 12 }}>
+              {/* The project/thesis, merged into the header on a tinted panel. */}
+              <View style={{ marginTop: 12, backgroundColor: '#EEF4FF', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#D6E4FF' }}>
+                {project ? (
+                  <>
+                    <Text style={[styles.factLabel, { textAlign: isRtl ? 'right' : 'left' }]}>📁 {lang === 'he' ? 'שם התזה/הפרויקט' : 'Thesis/project title'}</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: ap.onSurface, textAlign: isRtl ? 'right' : 'left', marginBottom: 8 }}>
+                      {(lang === 'he' ? project.titleHe : project.titleEn) || '—'}
+                    </Text>
+                    {([
+                      ['👨‍🏫', lang === 'he' ? 'מנחה' : 'Supervisor', project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')],
+                      ['🎓', lang === 'he' ? 'שנת לימודים' : 'Year of study', student.yearOfStudy != null ? String(student.yearOfStudy) : '—'],
+                      ['📆', lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)', academicYearText(project.academicYear, lang)],
+                      ['📅', lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date', formatDate(project.projectStartDate ?? null, lang)],
+                    ] as const).map(([icon, label, value]) => (
+                      <View key={label} style={{ flexDirection: isRtl ? 'row-reverse' : 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 3 }}>
+                        <Text style={styles.factLabel}>{icon} {label}</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: ap.onSurface, flexShrink: 1, textAlign: isRtl ? 'left' : 'right' }}>{value}</Text>
+                      </View>
+                    ))}
+                  </>
+                ) : (
+                  <Text style={[styles.cardSub, { textAlign: isRtl ? 'right' : 'left' }]}>📁 {lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</Text>
+                )}
+              </View>
+              <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 10, marginTop: 10 }}>
                 <View style={styles.summaryBox}>
                   <Text style={styles.summaryText}>📊 {lang === 'he' ? 'ממוצע ציונים עד כה' : 'Average grade so far'}</Text>
                   <Text style={{ fontSize: 24, fontWeight: '800', color: ap.onSurface, textAlign: 'center', marginVertical: 4 }}>{data?.averageGrade ?? '—'}</Text>
@@ -258,37 +308,16 @@ export default function StudentDetailScreen() {
               </View>
             </View>
 
-            {/* Completed courses — what project prerequisites are checked
-                against when the student browses/applies. */}
-            <CompletedCoursesCard
-              key={`${student.id}-${JSON.stringify(student.completedCourses ?? [])}`}
-              studentId={student.id}
-              initial={student.completedCourses ?? []}
-              suggestions={student.prerequisiteSubjects ?? []}
-              required={project?.prerequisites ?? []}
-              hasProject={!!project}
-              lang={lang}
-              isRtl={isRtl}
-              onSaved={loadDetail}
-              onDirtyChange={reportDirty}
-            />
-
-            {/* Project */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>📁 {lang === 'he' ? 'הפרויקט/התזה' : 'Project/Thesis'}</Text>
-              {project ? (
-                <>
-                  <Text style={styles.cardSub}>{lang === 'he' ? project.titleHe : project.titleEn}</Text>
-                  <Text style={styles.cardSub}>👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')}</Text>
-                  <Text style={styles.cardSub}>📆 {lang === 'he' ? 'שנת לימודים (תחילת הפרויקט):' : 'Study year (project start):'} {project.academicYear || '—'}</Text>
-                  {!!project.projectStartDate && (
-                    <Text style={styles.cardSub}>📅 {lang === 'he' ? 'תאריך תחילת הפרויקט:' : 'Project start date:'} {formatDate(project.projectStartDate, lang)}</Text>
-                  )}
-                </>
-              ) : (
-                <Text style={styles.cardSub}>{lang === 'he' ? 'הסטודנט אינו רשום כרגע לפרויקט/תזה' : 'Student is not currently enrolled in a project/thesis'}</Text>
-              )}
-            </View>
+            {editingDetails && !showPersonal && (
+              <PersonalDetailsCard
+                student={student}
+                lang={lang}
+                isRtl={isRtl}
+                onSaved={loadDetail}
+                onDirtyChange={reportDirty}
+                onClose={() => { reportDirty('personal', false); setEditingDetails(false); }}
+              />
+            )}
 
             {/* Visual roadmap — the whole track at a glance: what's done, what's
                 current, and what's still ahead, including submitted files.
@@ -325,6 +354,21 @@ export default function StudentDetailScreen() {
                 ))
               )}
             </View>
+
+            {/* Lower on the page, after the milestones. Completed courses — what project prerequisites are checked
+                against when the student browses/applies. */}
+            <CompletedCoursesCard
+              key={`${student.id}-${JSON.stringify(student.completedCourses ?? [])}`}
+              studentId={student.id}
+              initial={student.completedCourses ?? []}
+              suggestions={student.prerequisiteSubjects ?? []}
+              required={project?.prerequisites ?? []}
+              hasProject={!!project}
+              lang={lang}
+              isRtl={isRtl}
+              onSaved={loadDetail}
+              onDirtyChange={reportDirty}
+            />
 
             {/* Thesis/project track — see server/src/config/studentTrack.ts */}
             {(student.trackPolicy === 'coordinator_gated' || showPersonal) && (
@@ -624,6 +668,108 @@ interface ChatMessage {
  *  thread as the Chats tab on the notifications screen (including messages
  *  sent from the Students Report's "Send message"). Shown inline here; the
  *  button opens the regular chat screen to reply. */
+interface TimelineEvent {
+  id: string; source: 'record' | 'audit'; type: string;
+  labelHe: string; labelEn: string; at: string | null;
+  actorName: string | null; actorRole: string | null;
+  milestoneNameHe: string | null; milestoneNameEn: string | null;
+  reason: string | null; change: string | null;
+}
+
+const LOG_DOT: Record<string, string> = {
+  milestone_rejected: '#EF4444', final_grade_rejected: '#EF4444', grade_override_rejected: '#EF4444', exceptional_action_rejected: '#EF4444',
+  deadline_overridden: '#F59E0B', clock_paused: '#F59E0B', clock_resumed: '#F59E0B',
+  milestone_approved: '#10B981', final_grade_approved: '#10B981', project_completed: '#10B981',
+};
+
+type LogFilter = 'all' | 'rejections' | 'extensions' | 'grades' | 'changes';
+const LOG_FILTERS: Array<{ key: LogFilter; he: string; en: string }> = [
+  { key: 'all', he: 'הכל', en: 'All' },
+  { key: 'rejections', he: 'דחיות', en: 'Rejections' },
+  { key: 'extensions', he: 'הארכות', en: 'Extensions' },
+  { key: 'grades', he: 'ציונים', en: 'Grades' },
+  { key: 'changes', he: 'שינויים', en: 'Changes' },
+];
+
+function logMatches(e: TimelineEvent, f: LogFilter): boolean {
+  switch (f) {
+    case 'all': return true;
+    case 'rejections': return e.type.includes('rejected');
+    case 'extensions': return e.type === 'deadline_overridden' || e.type.startsWith('clock_') || e.type.startsWith('exceptional_action');
+    case 'grades': return e.type.includes('grade');
+    case 'changes': return e.source === 'audit' && !e.type.includes('grade') && e.type !== 'deadline_overridden' && !e.type.startsWith('clock_');
+  }
+}
+
+/** Everything that happened with the student's file, newest first — mirrors
+ *  web's StudentLogTab (server studentTimelineController.ts). */
+function StudentLogSection({ studentId, lang, isRtl }: { studentId: string; lang: 'he' | 'en'; isRtl: boolean }) {
+  const he = lang === 'he';
+  const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
+  const [events, setEvents] = useState<TimelineEvent[] | null>(null);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<LogFilter>('all');
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.get(`/api/project-coordinator/students/${studentId}/timeline`)
+      .then((res: any) => { if (!cancelled) setEvents(res.data?.events ?? []); })
+      .catch((err: any) => { if (!cancelled) setError(err?.response?.data?.message || (he ? 'טעינת היומן נכשלה' : 'Failed to load the log')); });
+    return () => { cancelled = true; };
+  }, [studentId, he]);
+
+  if (error) return <Text style={{ color: '#EF4444', fontSize: 13 }}>{error}</Text>;
+  if (!events) return <ActivityIndicator style={{ marginTop: 16 }} />;
+  const shown = events.filter((e) => logMatches(e, filter));
+
+  return (
+    <View style={styles.card}>
+      <Text style={[styles.sectionTitle, align]}>📜 {he ? 'יומן אירועים בתיק הסטודנט' : "Events in the student's file"}</Text>
+      <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 6, marginVertical: 8 }}>
+        {LOG_FILTERS.map((f) => {
+          const active = filter === f.key;
+          return (
+            <Pressable
+              key={f.key}
+              onPress={() => setFilter(f.key)}
+              style={{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderColor: active ? ap.primary : ap.outlineVariant, backgroundColor: active ? ap.primary : 'transparent' }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#fff' : ap.onSurface }}>{he ? f.he : f.en}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {shown.length === 0 ? (
+        <Text style={[styles.cardSub, align]}>{he ? 'אין אירועים להצגה' : 'No events to show'}</Text>
+      ) : shown.map((e, i) => {
+        const milestone = he ? e.milestoneNameHe : e.milestoneNameEn;
+        const by = [e.actorName, e.actorRole ? roleLabel(e.actorRole as AppRole, lang) : null].filter(Boolean).join(' · ');
+        return (
+          <View key={e.id} style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 10, paddingVertical: 8, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: ap.outlineVariant }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 4, backgroundColor: LOG_DOT[e.type] ?? ap.primary }} />
+            <View style={{ flex: 1 }}>
+              <Text style={[{ fontSize: 13, color: ap.onSurface }, align]}>
+                <Text style={{ fontWeight: '700' }}>{he ? e.labelHe : e.labelEn}</Text>
+                {milestone ? ` · ${milestone}` : ''}
+                {e.change ? `  (${e.change})` : ''}
+              </Text>
+              <Text style={[styles.cardSub, align, { fontSize: 11 }]}>
+                {e.at ? new Date(e.at).toLocaleString(he ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                {by ? ` · ${by}` : ''}
+              </Text>
+              {!!e.reason && (
+                <Text style={[{ fontSize: 12, color: ap.onSurface, backgroundColor: ap.surfaceContainerLow, borderRadius: 6, padding: 6, marginTop: 4 }, align]}>{e.reason}</Text>
+              )}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function StudentMessagesSection({ studentId, studentName, lang }: { studentId: string; studentName: string; lang: 'he' | 'en' }) {
   const router = useRouter();
   const isRtl = lang === 'he';
@@ -734,4 +880,5 @@ const styles = {
   cardSub: { fontSize: 13, color: ap.onSurfaceVariant, marginTop: 2 },
   summaryBox: { flex: 1, backgroundColor: ap.surfaceContainerLow, borderRadius: 10, padding: 10 },
   summaryText: { fontSize: 12, color: ap.onSurfaceVariant, textAlign: 'center' as const },
+  factLabel: { fontSize: 12, color: ap.onSurfaceVariant },
 };

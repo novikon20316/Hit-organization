@@ -47,6 +47,9 @@ import {
 } from './fieldGuide';
 import { CoordinatorStatisticsTab } from '@/components/dashboard/CoordinatorStatisticsTab';
 import { StudentContactModal, type ContactMember } from './StudentContactModal';
+import { StudentsByStudentView } from './StudentsByStudentView';
+import { StudentEditModal } from './StudentEditModal';
+import { UnsavedChangesGuard } from '@/lib/unsavedChanges';
 import { MilestoneFilePanel } from '@/components/MilestoneFilePanel';
 import { downloadFile, fileNameFromUrl } from '@/lib/fileClickPreview';
 import type { ProjectGroup, MemberMilestoneGrade } from './types';
@@ -296,6 +299,9 @@ function AdministrativeCoordinatorDashboardContent() {
   const [showBulkDueDate, setShowBulkDueDate] = useState(false);
   const [showNewProject, setShowNewProject] = useState(false);
   const [contactMember, setContactMember] = useState<ContactMember | null>(null);
+  // Landing view: one row per student (default) or browse by supervisor.
+  const [groupsView, setGroupsView] = useState<'students' | 'supervisors'>('students');
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [filePreviewFor, setFilePreviewFor] = useState<{ title: string; subtitle: string; submissionNote: string; fileUrls: string[] } | null>(null);
 
   const fetchDashboard = useCallback(async () => {
@@ -367,6 +373,7 @@ function AdministrativeCoordinatorDashboardContent() {
   }, [groups, search, filterTrack, filterOverdue, viewingSupervisorKey]);
 
   const facultyColor = getFacultyColor(facultyId);
+  const studentCount = useMemo(() => new Set(groups.flatMap((g) => g.members.map((m) => m.uid))).size, [groups]);
 
   if (guardLoading) {
     return (
@@ -388,11 +395,20 @@ function AdministrativeCoordinatorDashboardContent() {
           ? (lang === 'he' ? 'לוח בקרה — תצוגת רכזת אדמיניסטרטיבית (מנהל מערכת)' : 'Administrative Coordinator View (System Admin)')
           : (lang === 'he' ? 'לוח בקרה — רכזת אדמיניסטרטיבית' : 'Administrative Coordinator Dashboard')
       }
-      subtitle={lang === 'he' ? 'קבוצות פרויקט, הגנות ובוחנים חיצוניים' : 'Project groups, defenses, and external examiners'}
+      subtitle={lang === 'he' ? 'סטודנטים, פרויקטים, הגנות ובוחנים חיצוניים' : 'Students, projects, defenses, and external examiners'}
       showBackButton={activeTab !== 'groups'}
     >
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard value={stats.totalGroups} label={lang === 'he' ? 'קבוצות' : 'Groups'} color={facultyColor} href="/administrative_coordinator/dashboard?tab=groups" />
+        {/* Students, not groups: in one-student programs (e.g. CS M.Sc.)
+            "34 groups" read wrong. Groups are added only when they differ. */}
+        <StatCard
+          value={studentCount}
+          label={lang === 'he'
+            ? `סטודנטים${studentCount !== stats.totalGroups ? ` (${stats.totalGroups} קבוצות)` : ''}`
+            : `Students${studentCount !== stats.totalGroups ? ` (${stats.totalGroups} groups)` : ''}`}
+          color={facultyColor}
+          href="/administrative_coordinator/dashboard?tab=groups"
+        />
         <StatCard value={stats.activeGroups} label={lang === 'he' ? 'פעילות' : 'Active'} color="var(--success)" href="/administrative_coordinator/dashboard?tab=groups" />
         <StatCard value={stats.scheduledDefenses} label={lang === 'he' ? 'הגנות מתוכננות' : 'Defenses'} color="#3E6C8C" href="/administrative_coordinator/dashboard?tab=groups" />
         <StatCard value={stats.overdueGroups} label={lang === 'he' ? 'באיחור' : 'Overdue'} color="var(--danger)" href="/administrative_coordinator/dashboard?tab=groups" />
@@ -462,7 +478,23 @@ function AdministrativeCoordinatorDashboardContent() {
             </button>
           </div>
 
-          {!viewingSupervisorKey ? (
+          <div className="mb-3 inline-flex rounded-full border border-line bg-surface p-0.5" role="group" aria-label={lang === 'he' ? 'תצוגה' : 'View'}>
+            {([['students', '👤', 'לפי סטודנט', 'By student'], ['supervisors', '👨‍🏫', 'לפי מנחה', 'By supervisor']] as const).map(([key, icon, heLabel, enLabel]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={groupsView === key}
+                onClick={() => { setGroupsView(key); setViewingSupervisorKey(null); }}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium ${groupsView === key ? 'bg-primary text-primary-ink' : 'text-ink'}`}
+              >
+                {icon} {lang === 'he' ? heLabel : enLabel}
+              </button>
+            ))}
+          </div>
+
+          {groupsView === 'students' ? (
+            <StudentsByStudentView groups={groups} onEdit={setEditingStudentId} />
+          ) : !viewingSupervisorKey ? (
             <>
               <input
                 value={supervisorSearch}
@@ -555,7 +587,7 @@ function AdministrativeCoordinatorDashboardContent() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setContactMember({ name: m.name, email: m.email, phoneNumber: m.phoneNumber });
+                          setContactMember({ uid: m.uid, name: m.name, email: m.email, phoneNumber: m.phoneNumber });
                         }}
                         className="w-fit truncate text-xs font-semibold text-ink underline hover:text-primary"
                       >
@@ -714,7 +746,22 @@ function AdministrativeCoordinatorDashboardContent() {
         />
       )}
       <NewProjectModal open={showNewProject} onClose={() => setShowNewProject(false)} onCreated={fetchDashboard} />
-      <StudentContactModal member={contactMember} onClose={() => setContactMember(null)} />
+      <StudentContactModal
+        member={contactMember}
+        onClose={() => setContactMember(null)}
+        onEdit={(uid) => { setContactMember(null); setEditingStudentId(uid); }}
+      />
+      {editingStudentId && (
+        <StudentEditModal
+          key={editingStudentId}
+          studentId={editingStudentId}
+          track={null}
+          onSaved={async () => { await fetchDashboard(); }}
+          onClose={() => setEditingStudentId(null)}
+        />
+      )}
+      {/* After the edit window, so its question shows on top of it. */}
+      {activeTab === 'groups' && <UnsavedChangesGuard />}
       {filePreviewFor && (
         <MilestoneFilePanel
           title={filePreviewFor.title}
