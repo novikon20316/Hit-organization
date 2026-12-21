@@ -46,6 +46,10 @@ export type NotificationType =
   | 'meeting_proposed'
   | 'meeting_confirmed'
   | 'milestone_graded'
+  // To the project's supervisor: the coordinator approved one of their
+  // student's milestones. Sent with inAppType 'milestone_graded', so the
+  // in-app notification is unchanged; only the email wording is theirs.
+  | 'milestone_approved_supervisor'
   // A receipt sent to the STUDENT themselves right after their own
   // submission goes through — so they have written confirmation it was
   // actually received (not just a client-side "success" toast that could be
@@ -333,6 +337,21 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
     bodyEn: (d) => `
       <p>Hello ${d.name || ''},</p>
       <p>Your milestone <strong>${d.milestoneTitle || ''}</strong> has been graded: <strong>${d.grade || ''}</strong>.</p>
+      <p>Log in to see the full details.</p>
+    `,
+  },
+
+  milestone_approved_supervisor: {
+    subjectHe: '✅ אבן דרך אושרה על ידי הרכז',
+    subjectEn: '✅ Milestone Approved by the Coordinator',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>הרכז אישר את אבן הדרך <strong>${d.milestoneTitle || ''}</strong>${d.studentName ? ` של ${d.studentName}` : ''}.</p>
+      <p>היכנס למערכת לצפייה בפרטים המלאים.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>The coordinator approved the milestone <strong>${d.milestoneTitle || ''}</strong>${d.studentName ? ` of ${d.studentName}` : ''}.</p>
       <p>Log in to see the full details.</p>
     `,
   },

@@ -873,14 +873,16 @@ export async function notifyMilestoneApprovalComplete(
     try {
       await notifyUser({
         recipientId: supervisorId,
-        type: 'milestone_graded',
+        type: 'milestone_approved_supervisor',
+        inAppType: 'milestone_graded',
         titleHe: 'אבן דרך אושרה',
         titleEn: 'Milestone approved',
         bodyHe: `הרכז אישר את אבן הדרך "${milestoneTitle.he}".`,
         bodyEn: `The coordinator approved milestone "${milestoneTitle.en}".`,
         relatedProjectId: projectId ?? null,
         relatedMilestoneId: milestoneId,
-        channels: { email: false, sms: false },
+        emailData: { milestoneTitle },
+        channels: { sms: false },
       });
     } catch (notifyError) {
       console.error(`notifyMilestoneApprovalComplete: supervisor notify failed for ${supervisorId} on milestone ${milestoneId}:`, notifyError);
@@ -1587,14 +1589,16 @@ export const coordinatorApproveMilestone = async (req: AuthenticatedRequest, res
         try {
           await notifyUser({
             recipientId: supervisorId,
-            type: 'milestone_graded',
+            type: 'milestone_approved_supervisor',
+            inAppType: 'milestone_graded',
             titleHe: 'אבן דרך אושרה',
             titleEn: 'Milestone approved',
             bodyHe: `הרכז אישר את אבן הדרך "${milestoneTitle.he}".`,
             bodyEn: `The coordinator approved milestone "${milestoneTitle.en}".`,
             relatedProjectId: projectId ?? null,
             relatedMilestoneId: milestoneId,
-            channels: { email: false, sms: false },
+            emailData: { milestoneTitle },
+            channels: { sms: false },
             taskKind: 'grade_published',
             // recipientId is the project's supervisor specifically — see
             // notify.ts's NotifyParams doc comment on why a multi-role
