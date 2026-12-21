@@ -325,9 +325,12 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
       )}
       {handoffError && <p className="mb-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{handoffError}</p>}
 
-      <div className="overflow-x-auto rounded-administrative-coordinator border border-administrative-coordinator-outline-variant">
+      {/* A window of its own (like the reports): both scrollbars always at
+          hand instead of the horizontal one only below the last row, and
+          the header row stays on top while scrolling down. */}
+      <div className="max-h-[70vh] overflow-auto rounded-administrative-coordinator border border-administrative-coordinator-outline-variant">
         <table className="w-full min-w-[1300px] text-start text-sm">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="border-b border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-low text-xs text-administrative-coordinator-on-surface-variant">
               {enableMessaging && (
                 <th className="w-10 px-3 py-2 text-start font-medium">
