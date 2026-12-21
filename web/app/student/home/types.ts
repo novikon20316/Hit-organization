@@ -72,6 +72,12 @@ export interface ProjectProposal {
   status: string;
   academicYear: string;
   projectFileUrl: string | null;
+  secondarySupervisorId?: string | null;
+  /** fall / spring / summer — unset (null) until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
+
   /** Optional single major within facultyId — set when the project's
    *  supervisor is restricted via assignedMajors (see
    *  server/src/controllers/supervisorController.ts's createSupervisorProject).
@@ -89,6 +95,11 @@ export interface ActiveProject {
   supervisorName: string;
   academicYear: string;
   semesterStart: string | null;
+  /** fall / spring / summer — unset (null) until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
+
   status: string;
   degreeType?: string;
   projectType?: string;

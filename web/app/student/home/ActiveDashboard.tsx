@@ -42,6 +42,7 @@ import {
 } from './types';
 import { underADayLeftLabel } from '@/lib/timeLeft';
 import { openMilestoneFile } from '@/lib/openMilestoneFile';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 interface ActiveDashboardProps {
   project: ActiveProject;
@@ -203,8 +204,9 @@ export function ActiveDashboard({ project, milestones, progress, onChanged, tab 
           <div data-field-guide-id="progress" className="rounded-student-lg border border-student-outline-variant bg-student-surface-container-lowest p-5 shadow-sm">
             <p className="text-base font-semibold text-student-on-surface">📁 {lang === 'he' ? project.titleHe : project.titleEn}</p>
             <p className="mt-1 text-sm text-student-on-surface-variant">
-              👨‍🏫 {project.supervisorName} · {project.academicYear}
+              {supervisorsText(project.supervisorNames, project.supervisorName, lang)}
             </p>
+            <p className="mt-0.5 text-sm text-student-on-surface-variant">{yearSemesterText(project.academicYear, project.semester, lang)}</p>
             <div className="mt-4">
               <div className="flex items-center justify-between text-xs text-student-on-surface-variant">
                 <span>

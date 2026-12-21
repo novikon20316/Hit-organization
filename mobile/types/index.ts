@@ -568,6 +568,10 @@ export interface ProjectRecord {
   degreeTypes?: string[];
   projectTypes?: string[];
   academicYear: string;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
   enrolledStudentIds: string[];
   /** Parallel to enrolledStudentIds — resolved server-side by the admin
    *  dashboard-summary endpoint. */
@@ -868,6 +872,11 @@ export interface InProgressProject {
   facultyId: string;
   supervisorId?: string;
   supervisorName: string;
+  academicYear?: string | null;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
   status: string;
   createdAt?: string | null;
   projectStartDate?: string | null;
@@ -933,6 +942,12 @@ export interface ProjectProposal {
   status:        string;
   academicYear:  string;
   projectFileUrl: string | null;
+  secondarySupervisorId?: string | null;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?:     string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
+
   // Optional single-major restriction set by the supervisor at project-
   // creation time (constants/faculties.ts slug). Omitted/empty = open to
   // every major in the project's faculty — the pre-existing default.
@@ -949,6 +964,11 @@ export interface ActiveProject {
   supervisorName:string;
   academicYear:  string;
   semesterStart: string | null;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?:     string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
+
   status:        string;
   degreeType?:   string;  // 'bachelors' | 'masters' | 'both'
   projectType?:  string;  // 'project' | 'thesis'
@@ -1183,6 +1203,10 @@ export interface MyProject {
   facultyId: string; status: string; degreeType: string;
   enrolledStudentIds: string[]; applicationIds: string[];
   academicYear: string; projectType: string;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
   degreeTypes?: string[]; projectTypes?: string[];
   /** Set once at enrollment — when the supervisor accepted the student's
    *  application and the project actually started. Used by the data_science

@@ -9,6 +9,7 @@ import { View, Text, Pressable, TextInput, ActivityIndicator } from 'react-nativ
 import { apiClient } from '@/src/api/apiClient';
 import { tx, type Lang } from './i18n';
 import { milestoneDisplayName } from '@/utils/milestoneLabel';
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 
 const MILESTONE_LABEL: Record<string, { he: string; en: string }> = {
   research_proposal: { he: 'הצעת מחקר', en: 'Research Proposal' },
@@ -32,6 +33,9 @@ interface ArchivedProject {
   titleEn: string;
   facultyId: string;
   supervisorName: string;
+  supervisorNames?: string[];
+  academicYear?: string | null;
+  semester?: string | null;
   enrolledStudentNames: string[];
   deletedAt: string | null;
   milestones: Array<{ id?: string; type: string; status: string }>;
@@ -176,7 +180,10 @@ export function ArchivedProjectsSection({ lang }: { lang: Lang }) {
                 </Text>
               ) : null}
               <Text style={{ fontSize: 12, color: '#8899BB', marginTop: 2 }}>
-                👨‍🏫 {p.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No Supervisor')}
+                {supervisorsText(p.supervisorNames, p.supervisorName, lang)}
+              </Text>
+              <Text style={{ fontSize: 12, color: '#8899BB', marginTop: 2 }}>
+                {yearSemesterText(p.academicYear, p.semester, lang)}
               </Text>
               <Text style={{ fontSize: 12, color: '#8899BB', marginTop: 2 }}>
                 👥 {p.enrolledStudentNames.join(', ') || (lang === 'he' ? 'אין סטודנטים' : 'No students')}

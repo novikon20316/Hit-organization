@@ -128,6 +128,11 @@ export interface InProgressProject {
   facultyId: FacultyId;
   supervisorId?: string;
   supervisorName: string;
+  academicYear?: string | null;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
   status: string;
   createdAt?: string | null;
   // Editable-field snapshot — powers the coordinator's Edit Project control

@@ -69,6 +69,10 @@ export interface MyProject {
   degreeTypes?: string[];
   projectTypes?: string[];
   academicYear: string;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
   /** Set once at enrollment — when the supervisor accepted the student's
    *  application and the project actually started. Used by the data_science
    *  final-grade certificate. */

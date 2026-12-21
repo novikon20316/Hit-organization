@@ -12,6 +12,7 @@ import { isGradeReleasedToStudent } from '../services/milestoneVisibility.js';
 import { enrollStudentInProject } from '../services/projectEnrollment.js';
 import { resolveEffectiveTrack } from '../config/studentTrack.js';
 import { L } from '../utils/localize.js';
+import { projectCardFields } from '../services/projectCardInfo.js';
 
 // Mirrors web/lib/roles.ts's PERMISSION_MAP: view_all_projects (cross-faculty,
 // no ownership needed) vs. view_faculty_projects (same-faculty only) vs.
@@ -139,6 +140,8 @@ export const getStudentProject = async (req: AuthenticatedRequest, res: Response
       id: projectDoc.id,
       ...data,
       supervisorName,
+      // Semester + supervisor names (main first, then secondary).
+      ...(await projectCardFields([data ?? {}]))[0]!,
       // Parse Firestore Timestamp to ISO string if needed by JSON client
       semesterStart: data?.semesterStart ? data.semesterStart.toDate().toISOString() : null,
       overallFinalGrade,

@@ -6,6 +6,7 @@ import { VALID_ROLES } from '../services/userImportExport.js';
 import { hasActionGrant, withinCoordinatorScope, effectiveFacultyIds, facultyIdMatches, type RoleFacultyField } from '../services/scopeAuthorization.js';
 import { ADMIN_TIER_ROLES, DELEGATE_ADMIN_ROLES, holdsAdminTierRole } from '../config/permissionScopes.js';
 import { L } from '../utils/localize.js';
+import { projectCardFields } from '../services/projectCardInfo.js';
 import { blockSignIn, allowSignInUnlessLocked } from '../services/accountSignIn.js';
 import { logAuditEvent } from '../services/auditLog.js';
 
@@ -82,6 +83,10 @@ export const getAdminDashboardData = async (req: AuthenticatedRequest, res: Resp
       }
       projects.push({ id: pDoc.id, ...pData, supervisorName });
     }
+    // Semester + supervisor names (main first, then secondary) for the cards.
+    const knownNames = Object.fromEntries(users.map((u) => [u.id, u.displayName ?? '']));
+    const cardFields = await projectCardFields(projects, knownNames);
+    projects.forEach((p, i) => Object.assign(p, cardFields[i]));
 
     return res.status(200).json({
       facultyId: adminFacultyId,

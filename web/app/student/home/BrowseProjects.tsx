@@ -15,6 +15,7 @@ import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { APPLY_PROJECT_FIELD_GUIDE, APPLY_PROJECT_GUIDE_KEY } from './fieldGuide';
 import { translateApplyError } from '@/lib/applyErrorMessages';
+import { yearSemesterText } from '@/lib/projectCardInfo';
 
 function applyGuideEntry(key: string) {
   return APPLY_PROJECT_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -312,6 +313,7 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
 
                   <button type="button" onClick={() => setExpandedId(isExpanded ? null : p.id)} className="mt-2 w-full text-start">
                     <p className="text-sm font-semibold text-student-on-surface">{lang === 'he' ? p.titleHe : p.titleEn}</p>
+                    <p className="mt-1 text-xs text-student-on-surface-variant">{yearSemesterText(p.academicYear, p.semester, lang)}</p>
                     <p className={`mt-1.5 text-xs text-student-on-surface-variant ${isExpanded ? '' : 'line-clamp-3'}`}>
                       {lang === 'he' ? p.descriptionHe : p.descriptionEn}
                     </p>
@@ -328,11 +330,6 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
 
                   {isExpanded && (
                     <div className="mt-2 grid gap-1.5 border-t border-student-outline-variant pt-2.5">
-                      {p.academicYear && (
-                        <p className="text-xs text-student-on-surface-variant">
-                          📅 {lang === 'he' ? 'שנה"ל:' : 'Academic year:'} {p.academicYear}
-                        </p>
-                      )}
                       <p className="text-xs text-student-on-surface-variant">
                         👥 {lang === 'he' ? 'מקסימום סטודנטים:' : 'Max students:'} {p.NumberOfStudents ?? 1}
                       </p>
@@ -368,8 +365,14 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
                         {initials}
                       </span>
                       <div>
-                        <p className="text-xs font-medium text-student-on-surface">{p.supervisorName || (lang === 'he' ? 'לא צוין' : 'Not specified')}</p>
-                        <p className="text-[11px] text-student-on-surface-variant">{lang === 'he' ? 'מנחה' : 'Supervisor'}</p>
+                        {(p.supervisorNames?.length ? p.supervisorNames : [p.supervisorName || (lang === 'he' ? 'לא צוין' : 'Not specified')]).map((name, i, all) => (
+                          <p key={i} className="text-xs font-medium text-student-on-surface">
+                            {name}{' '}
+                            <span className="text-[11px] font-normal text-student-on-surface-variant">
+                              · {all.length > 1 ? (i === 0 ? (lang === 'he' ? 'מנחה ראשי' : 'Main supervisor') : (lang === 'he' ? 'מנחה משני' : 'Secondary supervisor')) : (lang === 'he' ? 'מנחה' : 'Supervisor')}
+                            </span>
+                          </p>
+                        ))}
                       </div>
                     </div>
                     {alreadyApplied ? (

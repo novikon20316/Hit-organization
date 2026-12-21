@@ -24,6 +24,7 @@ import { MilestoneTimeline, type MilestoneData } from '@/components/MilestoneTim
 import { ProjectRecordTimeline } from '@/components/ProjectRecordTimeline';
 import { SubmitMilestoneModal } from '@/app/student/home/SubmitMilestoneModal';
 import { resolveMilestoneOrder, type ActiveProject, type Milestone } from '@/app/student/home/types';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 const STUDENT_ROLES: AppRole[] = ['student'];
 
@@ -106,10 +107,10 @@ export default function StudentProjectDetailPage() {
           <div className="rounded-[var(--radius)] border border-line bg-surface p-5">
             <p className="text-base font-semibold text-ink">📁 {project ? (lang === 'he' ? project.titleHe : project.titleEn) : '—'}</p>
             {project && (
-              <p className="mt-1 text-sm text-muted">
-                👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No Supervisor')}
-                {project.academicYear ? ` · ${project.academicYear}` : ''}
-              </p>
+              <>
+                <p className="mt-1 text-sm text-muted">{supervisorsText(project.supervisorNames, project.supervisorName, lang)}</p>
+                <p className="mt-0.5 text-sm text-muted">{yearSemesterText(project.academicYear, project.semester, lang)}</p>
+              </>
             )}
             {project && (project.descriptionHe || project.descriptionEn) ? (
               <p className="mt-3 text-sm text-muted">{lang === 'he' ? project.descriptionHe : project.descriptionEn}</p>

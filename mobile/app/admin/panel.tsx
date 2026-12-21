@@ -58,6 +58,7 @@ import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { ArchivedProjectsSection } from '@/components/ArchivedProjectsSection';
 import { isCompletedStatus } from '@/components/MilestoneRoadmap';
 import { useScreenLang } from '@/hooks/useScreenLang';
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 
 // Mirrors server/src/services/studentRoster.ts's importApprovedStudentsFromBuffer
 // column parsing exactly — keep in sync if that function's expected columns change.
@@ -1834,7 +1835,10 @@ export default function PanelScreen() {
                 </Text>
 
                 <Text style={styles.projectMeta}>
-                  👨‍🏫 {p.supervisorName || 'No Supervisor'}
+                  {supervisorsText(p.supervisorNames, p.supervisorName === 'Unassigned' ? null : p.supervisorName, lang)}
+                </Text>
+                <Text style={styles.projectMeta}>
+                  {yearSemesterText(p.academicYear, p.semester, lang)}
                 </Text>
 
                 <Text style={styles.projectMeta}>

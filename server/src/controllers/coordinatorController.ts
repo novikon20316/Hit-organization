@@ -33,6 +33,7 @@ import { resolveCommitteeForProject } from './committeeController.js';
 import { notifyUser, clearStaleMilestoneNotifications } from '../services/notify.js';
 import { targetScreenFor } from '../services/notificationTargets.js';
 import { L } from '../utils/localize.js';
+import { projectCardFields } from '../services/projectCardInfo.js';
 import { isCsPilotMajor } from '../config/csPilot.js';
 import { onSeminarChainComplete, seminarHandoffFields } from '../services/seminarScheduling.js';
 import { formRef as proposalFormRef, isProposalApprovalMilestone, isSectionRole, prepareSignedSection, recordReturnToSupervisor } from '../services/proposalApprovalForm.js';
@@ -752,11 +753,14 @@ export const getCoordinatorDashboard = async (req: AuthenticatedRequest, res: Re
     });
 
     // ── Build final projects list (same as before, now using cached data) ──
-    const projects = activeProjectDocs.map((doc) => {
+    // Semester + supervisor names (main first) for each project card.
+    const cardFields = await projectCardFields(activeProjectDocs.map((d) => d.data()), usersById);
+    const projects = activeProjectDocs.map((doc, docIndex) => {
       const data = doc.data() as ProjectDocument;
       return {
         id:                 doc.id,
         academicYear:       data.academicYear,
+        ...cardFields[docIndex]!,
         applicationIds:     data.applicationIds,
         createdAt:          data.createdAt,
         degreeType:         data.degreeType,

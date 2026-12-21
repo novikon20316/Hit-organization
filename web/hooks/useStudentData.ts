@@ -247,7 +247,12 @@ export function useStudentData() {
             return types.length === 0 || types.includes(effectiveTrack);
           });
 
-        const supervisorIds = [...new Set(rawProjects.filter((p) => p.supervisorId && !p.supervisorName).map((p) => p.supervisorId))];
+        // Main supervisor (when the doc has no name) and the secondary one —
+        // the cards list both, main first.
+        const supervisorIds = [...new Set(rawProjects.flatMap((p) => [
+          p.supervisorId && !p.supervisorName ? p.supervisorId : null,
+          p.secondarySupervisorId ?? null,
+        ]).filter((id): id is string => !!id))];
 
         const nameMap: Record<string, string> = {};
         if (supervisorIds.length > 0) {
@@ -264,7 +269,11 @@ export function useStudentData() {
           });
         }
 
-        setProposals(rawProjects.map((p) => ({ ...p, supervisorName: p.supervisorName || nameMap[p.supervisorId] || '' })));
+        setProposals(rawProjects.map((p) => {
+          const supervisorName = p.supervisorName || nameMap[p.supervisorId] || '';
+          const secondaryName = p.secondarySupervisorId && p.secondarySupervisorId !== p.supervisorId ? nameMap[p.secondarySupervisorId] || '' : '';
+          return { ...p, supervisorName, supervisorNames: [supervisorName, secondaryName].filter(Boolean) };
+        }));
       },
       (err) => {
         if ((err as { code?: string }).code === 'permission-denied') return;

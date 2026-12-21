@@ -18,6 +18,7 @@ import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
 import { FieldGuideTarget } from '@/components/guidance/FieldGuideTarget';
 import { APPLY_PROJECT_FIELD_GUIDE, APPLY_PROJECT_GUIDE_KEY } from '@/constants/studentFieldGuide';
 import { translateApplyError } from '@/constants/applyErrorMessages';
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 
 function applyGuideEntry(key: string) {
   return APPLY_PROJECT_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -406,10 +407,15 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
                     {/* Supervisor */}
                     <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
                       <Text style={{ fontSize: 13, color: '#2E86FF', fontWeight: '700' }}>👨‍🏫</Text>
-                      <Text style={{ fontSize: 13, color: '#445', fontWeight: '600' }}>
-                        {p.supervisorName || (lang === 'he' ? 'לא צוין' : 'Not specified')}
+                      <Text style={{ fontSize: 13, color: '#445', fontWeight: '600', flexShrink: 1, textAlign: isRtl ? 'right' : 'left' }}>
+                        {supervisorsText(p.supervisorNames, p.supervisorName, lang).replace(/^👨‍🏫 /, '')}
                       </Text>
                     </View>
+
+                    {/* Academic year + semester */}
+                    <Text style={[{ fontSize: 13, color: '#8899BB' }, isRtl && styles.textRight]}>
+                      {yearSemesterText(p.academicYear, p.semester, lang)}
+                    </Text>
 
                     {/* Faculty */}
                     <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
@@ -466,13 +472,6 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
                           {lang === 'he' ? p.descriptionHe : p.descriptionEn}
                         </Text>
                       ) : null}
-
-                      {/* Academic year */}
-                      {p.academicYear && (
-                        <Text style={[styles.cardSupervisor, isRtl && styles.textRight]}>
-                          📅 {lang === 'he' ? 'שנה"ל:' : 'Academic Year:'} {p.academicYear}
-                        </Text>
-                      )}
 
                       {/* Max students */}
                       <Text style={[styles.cardSupervisor, isRtl && styles.textRight]}>

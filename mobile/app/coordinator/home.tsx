@@ -71,6 +71,7 @@ import {
   STUDENTS_REPORT_TAB_FIELD_GUIDE, STUDENTS_REPORT_TAB_GUIDE_KEY,
 } from '@/constants/administrativeCoordinatorFieldGuide';
 import { useScreenLang } from '@/hooks/useScreenLang';
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 
 function assignGuideEntry(key: string) {
   return ASSIGN_EXAMINERS_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -2082,7 +2083,10 @@ export default function CoordinatorHome() {
                 : (lang === 'he' ? 'אין סטודנטים' : 'No students')}
           </Text>
           <Text style={[styles.cardMeta, !isRtl && styles.textRight]}>
-            👨‍🏫 {lang === 'he' ? 'מנחה:' : 'Supervisor:'} {p.supervisorName}
+            {supervisorsText(p.supervisorNames, p.supervisorName, lang)}
+          </Text>
+          <Text style={[styles.cardMeta, !isRtl && styles.textRight]}>
+            {yearSemesterText(p.academicYear, p.semester, lang)}
           </Text>
           {!!p.projectStartDate && !p.startDateMissing && (
             <Text style={[styles.cardMeta, !isRtl && styles.textRight]}>

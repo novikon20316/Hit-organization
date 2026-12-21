@@ -4,6 +4,7 @@
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getFacultyColor } from '@/lib/facultyColors';
 import type { FacultyAdminProjectRecord } from './types';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 interface ProjectCardProps {
   project: FacultyAdminProjectRecord;
@@ -28,7 +29,10 @@ export function ProjectCard({ project: p, onEnroll }: ProjectCardProps) {
       <p className="mt-2 text-sm font-semibold text-faculty-admin-on-surface">{lang === 'he' ? p.titleHe : p.titleEn}</p>
       <div className="mt-2 grid gap-1">
         <p className="flex items-center gap-1.5 text-xs text-faculty-admin-on-surface-variant">
-          👨‍🏫 {p.supervisorName || (lang === 'he' ? 'לא משויך' : 'Unassigned')}
+          {supervisorsText(p.supervisorNames, p.supervisorName, lang)}
+        </p>
+        <p className="flex items-center gap-1.5 text-xs text-faculty-admin-on-surface-variant">
+          {yearSemesterText(p.academicYear, p.semester, lang)}
         </p>
         <p className="flex items-center gap-1.5 text-xs text-faculty-admin-on-surface-variant">
           🎓 {p.degreeType === 'bachelors' ? t('bachelors') : t('masters')}

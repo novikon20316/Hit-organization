@@ -57,6 +57,7 @@ import { MILESTONE_LABEL as MILESTONE_TYPE_LABEL } from '@/app/coordinator/home/
 import { milestoneDisplayName } from '@/lib/milestoneLabel';
 import { STATUS_CONFIG, STATUS_LABEL, type MilestoneStatus } from '@/app/student/home/types';
 import { nameMatches, contactMatches } from '@/lib/personName';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 const ADMIN_COORDINATOR_ROLES: AppRole[] = ['administrative_secretary', 'system_admin'];
 
@@ -602,7 +603,8 @@ function AdministrativeCoordinatorDashboardContent() {
                   <p className="text-sm font-semibold text-ink">{group.projectTitle}</p>
                   {group.isOverdue && <span className="shrink-0 rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">⚠️ {t('overdue')}</span>}
                 </div>
-                <p className="mt-1 text-xs text-muted">👨‍🏫 {group.supervisorName}</p>
+                <p className="mt-1 text-xs text-muted">{supervisorsText(group.supervisorNames, group.supervisorName === 'Unassigned' ? null : group.supervisorName, lang)}</p>
+                <p className="mt-0.5 text-xs text-muted">{yearSemesterText(group.academicYear, group.semester, lang)}</p>
                 <div className="mt-1 grid gap-1">
                   {group.members.map((m) => (
                     <div key={m.uid} className="grid gap-1.5 rounded-lg bg-paper p-2">

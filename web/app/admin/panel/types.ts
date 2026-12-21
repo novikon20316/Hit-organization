@@ -110,6 +110,10 @@ export interface AdminProjectRecord {
    *  getAdminDashboardSummary. */
   enrolledStudentNames?: string[];
   academicYear?: string;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
   createdAt?: string;
   // Defense logistics mirrored onto the project by assignDefense (raw doc
   // spread, so the date arrives as a serialized Admin-SDK Timestamp).

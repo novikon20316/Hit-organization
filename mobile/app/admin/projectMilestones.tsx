@@ -22,6 +22,7 @@ import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRef
 import { MilestoneRoadmap, type RoadmapMilestone, type RoutingStage } from '@/components/MilestoneRoadmap';
 import { milestonePalette as p, milestoneRadius as radius, milestoneSpacing as spacing } from '@/constants/milestoneTheme';
 import { facultyLabel, type FacultyId } from '@/components/i18n';
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 
 interface AdminProject {
   id: string;
@@ -30,6 +31,9 @@ interface AdminProject {
   facultyId?: string;
   status?: string;
   supervisorName?: string;
+  supervisorNames?: string[];
+  academicYear?: string | null;
+  semester?: string | null;
   enrolledStudentIds?: string[];
   descriptionHe?: string;
   descriptionEn?: string;
@@ -188,9 +192,12 @@ export default function ProjectMilestonesScreen() {
                   </Text>
                   <Text style={{ fontSize: 17, fontWeight: '700', color: p.onSurface, marginTop: 4 }}>{title || '—'}</Text>
                   <Text style={{ fontSize: 12, color: p.onSurfaceVariant, marginTop: 4 }}>
-                    👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No Supervisor')}
+                    {supervisorsText(project.supervisorNames, project.supervisorName === 'Unassigned' ? null : project.supervisorName, lang)}
                     {'  ·  '}
                     👥 {project.enrolledStudentIds?.length ?? 0} {lang === 'he' ? 'סטודנטים' : 'students'}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: p.onSurfaceVariant, marginTop: 2 }}>
+                    {yearSemesterText(project.academicYear, project.semester, lang)}
                   </Text>
                   {(project.descriptionHe || project.descriptionEn) && (
                     <Text style={{ fontSize: 12, color: p.onSurfaceVariant, marginTop: 6 }}>

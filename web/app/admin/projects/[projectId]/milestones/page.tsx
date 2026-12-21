@@ -30,6 +30,7 @@ import type { AppRole } from '@/lib/roles';
 import { MilestoneTimeline, type MilestoneData, type RoutingStage } from '@/components/MilestoneTimeline';
 import { resolveMilestoneOrder, isDefenseDateConfirmed, type MilestoneType, type MilestoneStatus } from '@/app/student/home/types';
 import type { AdminProjectRecord } from '@/app/admin/panel/types';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 const ADMIN_ROLES: AppRole[] = ['system_admin'];
 
@@ -185,10 +186,11 @@ export default function AdminProjectMilestonesPage() {
                 </div>
                 <p className="mt-2 text-lg font-semibold text-ink">{title || '—'}</p>
                 <p className="mt-1 text-sm text-muted">
-                  👨‍🏫 {project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No Supervisor')}
+                  {supervisorsText(project.supervisorNames, project.supervisorName === 'Unassigned' ? null : project.supervisorName, lang)}
                   {' · '}
                   👥 {project.enrolledStudentIds?.length ?? 0} {lang === 'he' ? 'סטודנטים' : 'students'}
                 </p>
+                <p className="mt-0.5 text-sm text-muted">{yearSemesterText(project.academicYear, project.semester, lang)}</p>
                 {project.enrolledStudentNames?.length ? (
                   <ul className="mt-2 flex flex-wrap gap-1.5">
                     {project.enrolledStudentNames.map((name, i) => (

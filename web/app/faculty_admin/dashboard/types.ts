@@ -54,6 +54,11 @@ export interface FacultyAdminProjectRecord {
   enrolledStudentIds: string[];
   NumberOfStudents?: number;
   maxStudents?: number;
+  academicYear?: string | null;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
 }
 
 /** Shape returned by GET /api/admin/supervisors — scoped to the faculty

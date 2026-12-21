@@ -23,6 +23,7 @@ import { DefenseDatePicksPanel } from '@/components/DefenseDatePicksPanel';
 import CompareApplicantsModal, { comparableProjects } from '@/components/modals/CompareApplicantsModal';
 import type { PrerequisiteSpec } from '@/components/Prerequisites';
 import { AppUser, MyProject, Application, isThesisExamStep, type OpenMilestoneRequest } from '@/types'
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 import { getProgramByKey } from '../../constants/faculties';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { milestonePalette } from '@/constants/milestoneTheme';
@@ -463,6 +464,7 @@ export default function SupervisorHome() {
         degreeTypes:        data.degreeTypes        ?? undefined,
         projectTypes:       data.projectTypes       ?? undefined,
         academicYear:       data.academicYear       ?? '',
+        semester:           data.semester           ?? null,
         projectStartDate:   data.projectStartDate?.toDate?.()?.toISOString() ?? null,
         importedFromRoster: data.importedFromRoster === true,
         titleIsPlaceholder: data.titleIsPlaceholder === true,
@@ -496,6 +498,8 @@ export default function SupervisorHome() {
           ...p,
           currentMilestone: p.currentMilestone ?? prevById.get(p.id)?.currentMilestone ?? null,
           thesisClosingForm: p.thesisClosingForm ?? prevById.get(p.id)?.thesisClosingForm ?? null,
+          // Looked up by the API (main supervisor first), not on the doc.
+          supervisorNames: p.supervisorNames ?? prevById.get(p.id)?.supervisorNames,
         }));
       });
     };
@@ -1280,6 +1284,12 @@ export default function SupervisorHome() {
                       </Text>
                     </View>
 
+                    <Text style={[styles.cardMeta, isRtl && styles.textRight, { marginTop: 4 }]}>
+                      {supervisorsText(p.supervisorNames, null, lang)}
+                    </Text>
+                    <Text style={[styles.cardMeta, isRtl && styles.textRight, { marginTop: 4 }]}>
+                      {yearSemesterText(p.academicYear, p.semester, lang)}
+                    </Text>
                     {!!p.projectStartDate && !p.startDateMissing && (
                       <Text style={[styles.cardMeta, isRtl && styles.textRight, { marginTop: 4 }]}>
                         📅 {lang === 'he' ? 'תאריך התחלה:' : 'Started:'} {new Date(p.projectStartDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB')}

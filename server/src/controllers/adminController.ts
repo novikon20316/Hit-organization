@@ -8,6 +8,7 @@ import { AuthenticatedRequest, hasAnyRole, getUserRoles, forgetTokensValidAfter 
 import { enrollStudentInProject } from '../services/projectEnrollment.js';
 import { checkDeletionEligibility, purgeAccount, getEffectiveRoles } from '../services/accountDeletion.js';
 import { L } from '../utils/localize.js';
+import { validateProjectSemester, projectCardFields } from '../services/projectCardInfo.js';
 import { clientMessage } from '../utils/clientError.js';
 import { VALID_ROLES, generateTempPassword, setTempPasswordHash, activatePlaceholderStaff } from '../services/userImportExport.js';
 import { blockSignIn } from '../services/accountSignIn.js';
@@ -125,13 +126,16 @@ export const getAdminDashboardSummary = async (req: AuthenticatedRequest, res: R
     // Archived projects (services/projectErasure.ts) belong in the Archived
     // tab, not the normal project list — filtered in-memory since Firestore
     // can't match `isArchived == false` against docs that predate the field.
-    const projects = projectsSnap.docs
-      .filter((d) => !d.data().isArchived)
-      .map((d) => {
+    const liveProjectDocs = projectsSnap.docs.filter((d) => !d.data().isArchived);
+    // Semester + supervisor names (main first) — names come from usersById.
+    const cardFields = await projectCardFields(liveProjectDocs.map((d) => d.data()), usersById);
+    const projects = liveProjectDocs
+      .map((d, i) => {
         const data = d.data();
         return {
           id: d.id,
           ...data,
+          ...cardFields[i]!,
           supervisorName: data.supervisorId ? (usersById[data.supervisorId] ?? 'Unknown') : 'Unassigned',
           // Same free lookup — the project cards used to show only a count.
           enrolledStudentNames: ((data.enrolledStudentIds ?? []) as string[]).map((sid) => usersById[sid] ?? 'Unknown'),
@@ -704,8 +708,12 @@ export const createAdminProject = async (req: AuthenticatedRequest, res: Respons
       supervisorId: _omitSupervisorId, supervisorIds: _omitSupervisorIds,
       prerequisites: _omitPrerequisites,
       minAverageGrade: _omitMinAverageGrade, minCreditPoints: _omitMinCreditPoints,
+      semester: _omitSemester,
       ...sharedFields
     } = projectData;
+    // Fall / spring / summer only (services/projectCardInfo.ts).
+    const semester = validateProjectSemester(projectData.semester ?? null);
+    if (!semester.ok) return res.status(400).json({ message: L(req, 'Semester must be fall, spring or summer.', 'הסמסטר חייב להיות סתיו, אביב או קיץ.') });
     // Pulled out of the spread and normalized explicitly (courses a student
     // must have completed, optionally with a minimum grade — see
     // services/prerequisites.ts) rather than trusted as raw client input,
@@ -745,6 +753,7 @@ export const createAdminProject = async (req: AuthenticatedRequest, res: Respons
         supervisorId: supervisorIds[0]!,
         secondarySupervisorId: supervisorIds[1] ?? null,
         supervisorIds,
+        ...(semester.value ? { semester: semester.value } : {}),
         prerequisites,
         minAverageGrade,
         minCreditPoints,

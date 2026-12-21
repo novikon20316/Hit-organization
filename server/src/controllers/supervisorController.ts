@@ -28,6 +28,7 @@ import { WEBSITE_URL } from '../config/links.js';
 import { nextFormSignoffRole, notifyFormSignoffDue } from '../services/formSignoffs.js';
 import { L } from '../utils/localize.js';
 import { academicYearOf } from '../services/hebrewYear.js';
+import { validateProjectSemester, projectCardFields } from '../services/projectCardInfo.js';
 import { uploadPrivateMilestoneFile } from '../services/milestoneFiles.js';
 import { THESIS_CLOSING_COLLECTION, isElectricalThesisProject } from '../services/thesisClosingForm.js';
 
@@ -189,7 +190,9 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
         .filter((snap) => snap.exists).map((snap) => snap.id)
       : []);
 
-    const myProjects = projectDocs.map(doc => {
+    // Semester + supervisor names (main first) for each card.
+    const cardFields = await projectCardFields(projectDocs.map((d) => d.data()));
+    const myProjects = projectDocs.map((doc, docIndex) => {
       const data = doc.data();
       const projectMilestones = (milestonesByProjectId[doc.id] ?? [])
         .slice()
@@ -247,6 +250,7 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
         degreeTypes:        data.degreeTypes        ?? (data.degreeType ? [data.degreeType] : []),
         projectTypes:       data.projectTypes       ?? (data.projectType ? [data.projectType] : []),
         academicYear:       data.academicYear       ?? '',
+        ...cardFields[docIndex]!,
         // Set once at enrollment (see projectEnrollment.ts) — the date the
         // supervisor accepted the student's application and the project
         // actually started. Used by the data_science final-grade certificate.
@@ -714,11 +718,14 @@ export const createSupervisorProject = async (req: AuthenticatedRequest, res: Re
       minAverageGrade, // ← optional whole-transcript minimum average requirement
       minCreditPoints, // ← optional minimum accumulated credit-points requirement
       major, // ← optional; omitted means open to every major in the faculty
+      semester, // ← optional; fall / spring / summer
     } = req.body;
 
     if (!titleHe?.trim() || !titleEn?.trim()) {
       return res.status(400).json({ message: L(req, 'Title in both languages is required.', 'יש להזין כותרת בשתי השפות.') });
     }
+    const sem = validateProjectSemester(semester ?? null);
+    if (!sem.ok) return res.status(400).json({ message: L(req, 'Semester must be fall, spring or summer.', 'הסמסטר חייב להיות סתיו, אביב או קיץ.') });
 
     // Backward-compatible input shape: accept either the new array fields or
     // the old scalar ones (wrapped into a single-item array).
@@ -790,6 +797,7 @@ export const createSupervisorProject = async (req: AuthenticatedRequest, res: Re
       minCreditPoints:    normalizeMinCreditPoints(minCreditPoints),
       facultyId:          resolvedFacultyId,
       ...(major ? { major } : {}),
+      ...(sem.value ? { semester: sem.value } : {}),
       supervisorId,
       projectId:          newProjectRef.id,
       enrolledStudentIds: [],
@@ -1210,6 +1218,12 @@ export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Re
   if (req.body?.prerequisites !== undefined) updateData.prerequisites = normalizePrerequisites(req.body.prerequisites);
   if (req.body?.minAverageGrade !== undefined) updateData.minAverageGrade = normalizeMinAverageGrade(req.body.minAverageGrade);
   if (req.body?.minCreditPoints !== undefined) updateData.minCreditPoints = normalizeMinCreditPoints(req.body.minCreditPoints);
+  // Fall / spring / summer only; '' or null clears it.
+  if (req.body?.semester !== undefined) {
+    const sem = validateProjectSemester(req.body.semester);
+    if (!sem.ok) return res.status(400).json({ message: L(req, 'Semester must be fall, spring or summer.', 'הסמסטר חייב להיות סתיו, אביב או קיץ.') });
+    updateData.semester = sem.value ?? admin.firestore.FieldValue.delete();
+  }
 
   if (!requesterId) return res.status(401).json({ message: L(req, 'Unauthorized.', 'גישה לא מורשית.') });
   if (!projectId || typeof projectId !== 'string')

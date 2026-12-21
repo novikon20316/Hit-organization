@@ -24,6 +24,11 @@ export interface ProjectGroup {
   projectTitle: string;
   supervisorId: string | null;
   supervisorName: string;
+  academicYear?: string | null;
+  /** fall / spring / summer — null until it's filled in. */
+  semester?: string | null;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames?: string[];
   facultyId: string;
   major: string | null;
   trackType: 'bachelor_project' | 'masters_project';

@@ -32,6 +32,7 @@ import { formatExamSlot } from '@/components/thesisExam/shared';
 import { waitingText } from '@/utils/milestoneWaiting';
 import { underADayLeftLabel } from '@/utils/timeLeft';
 import { SubmissionHistory } from '@/components/SubmissionHistory';
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 
 // ─── Milestone type labels ──────────────────────────────────────────────────
 // Duplicated locally rather than imported from Activedashboard.tsx/
@@ -163,7 +164,10 @@ export default function StudentMilestones() {
                     {lang === 'he' ? project.titleHe : project.titleEn}
                   </Text>
                   <Text style={[mt.projectSub, isRtl && styles.textRight]}>
-                    {project.supervisorName} · {project.academicYear}
+                    {supervisorsText(project.supervisorNames, project.supervisorName, lang)}
+                  </Text>
+                  <Text style={[mt.projectSub, isRtl && styles.textRight]}>
+                    {yearSemesterText(project.academicYear, project.semester, lang)}
                   </Text>
                   <View style={mt.progressTrack}>
                     <View style={[mt.progressFill, { width: `${progress}%` }]} />

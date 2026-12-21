@@ -22,6 +22,7 @@ import { majorLabel, PersonalDetailsCard, useReportDirty, type StudentPerson } f
 import { confirmDiscard, confirmSave } from '@/utils/confirmChanges';
 import { ap } from '@/constants/theme';
 import { auth } from '@/src/firebase/firebase';
+import { supervisorsText, semesterText } from '@/utils/projectCardInfo';
 
 interface StudentDetail {
   /** The viewer sees and edits personal details in the students list, so this
@@ -43,7 +44,7 @@ interface StudentDetail {
     yearOfStudyDerived?: boolean;
     thesisEligibility: { eligible: boolean; reason?: string | null; decidedAt?: string | null } | null;
   };
-  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; kind?: 'thesis' | 'project'; prerequisites?: { subject: string; minGrade?: number }[] } | null;
+  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; supervisorNames?: string[]; semester?: string | null; academicYear: string | null; projectStartDate?: string | null; kind?: 'thesis' | 'project'; prerequisites?: { subject: string; minGrade?: number }[] } | null;
   currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
   milestones: Array<{
     id: string;
@@ -302,9 +303,9 @@ export default function StudentDetailScreen() {
                       {(lang === 'he' ? project.titleHe : project.titleEn) || '—'}
                     </Text>
                     {([
-                      ['👨‍🏫', lang === 'he' ? 'מנחה' : 'Supervisor', project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')],
+                      ['👨‍🏫', (project.supervisorNames?.length ?? 0) > 1 ? (lang === 'he' ? 'מנחים' : 'Supervisors') : (lang === 'he' ? 'מנחה' : 'Supervisor'), supervisorsText(project.supervisorNames, project.supervisorName, lang).replace(/^👨‍🏫 [^:]+: /, '')],
                       ['🎓', lang === 'he' ? 'שנת לימודים' : 'Year of study', student.yearOfStudy != null ? `${student.yearOfStudy}${student.yearOfStudyDerived ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}` : '—'],
-                      ['📆', lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)', academicYearText(project.academicYear, lang)],
+                      ['📆', lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)', `${academicYearText(project.academicYear, lang)} · ${semesterText(project.semester, lang)}`],
                       ['📅', lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date', formatDate(project.projectStartDate ?? null, lang)],
                     ] as const).map(([icon, label, value]) => (
                       <View key={label} style={{ flexDirection: isRtl ? 'row-reverse' : 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 3 }}>

@@ -51,6 +51,7 @@ import {
   OVERRIDES_TAB_FIELD_GUIDE, OVERRIDES_TAB_GUIDE_KEY,
 } from '@/constants/administrativeCoordinatorFieldGuide';
 import { useScreenLang } from '@/hooks/useScreenLang';
+import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
 
 function sendExaminerGuideEntry(key: string) {
   return SEND_EXAMINER_FIELD_GUIDE.find((s) => s.key === key)!;
@@ -66,6 +67,9 @@ interface ProjectGroup {
   projectTitle:    string;
   supervisorId:    string | null;
   supervisorName:  string;
+  academicYear?:   string | null;
+  semester?:       string | null;
+  supervisorNames?: string[];
   facultyId:       string;
   trackType:       'bachelor_project' | 'masters_project';
   members:         Array<{ uid: string; name: string; email: string; phoneNumber: string | null }>;
@@ -1663,7 +1667,8 @@ export default function ProjectCoordinatorDashboard() {
               </View>
 
               {/* Supervisor */}
-              <Text style={s.cardSub}>👨‍🏫 {group.supervisorName}</Text>
+              <Text style={s.cardSub}>{supervisorsText(group.supervisorNames, group.supervisorName === 'Unassigned' ? null : group.supervisorName, lang)}</Text>
+              <Text style={s.cardSub}>{yearSemesterText(group.academicYear, group.semester, lang)}</Text>
 
               {/* Members */}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>

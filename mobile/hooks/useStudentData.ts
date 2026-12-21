@@ -255,10 +255,12 @@ export function useStudentData() {
           return types.length === 0 || types.includes(effectiveTrack);
         });
 
+        // Main supervisor (when the doc has no name) and the secondary one —
+        // the cards list both, main first.
         const supervisorIds = [...new Set(
           rawProjects
-            .filter(p => p.supervisorId && !p.supervisorName)
-            .map(p => p.supervisorId)
+            .flatMap(p => [p.supervisorId && !p.supervisorName ? p.supervisorId : null, p.secondarySupervisorId ?? null])
+            .filter((id): id is string => !!id)
         )];
 
         const cache = supervisorNameCacheRef.current;
@@ -279,10 +281,11 @@ export function useStudentData() {
           );
         }
 
-        setProposals(rawProjects.map(p => ({
-          ...p,
-          supervisorName: p.supervisorName || cache.get(p.supervisorId) || '',
-        })));
+        setProposals(rawProjects.map(p => {
+          const supervisorName = p.supervisorName || cache.get(p.supervisorId) || '';
+          const secondaryName = p.secondarySupervisorId && p.secondarySupervisorId !== p.supervisorId ? cache.get(p.secondarySupervisorId) || '' : '';
+          return { ...p, supervisorName, supervisorNames: [supervisorName, secondaryName].filter(Boolean) };
+        }));
       },
       (error) => {
         // Ignore permission errors — this fires during logout when auth is revoked

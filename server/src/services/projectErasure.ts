@@ -16,6 +16,7 @@ import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import { logAuditEvent } from './auditLog.js';
 import { logProjectRecordEntry } from './projectRecords.js';
+import { projectCardFields } from './projectCardInfo.js';
 
 export interface ProjectErasureRequest {
   id: string;
@@ -356,6 +357,11 @@ export interface ArchivedProject {
   facultyId: string;
   supervisorId: string;
   supervisorName: string;
+  /** Main supervisor first, then the secondary one. */
+  supervisorNames: string[];
+  academicYear: string | null;
+  /** fall / spring / summer — null until it's filled in. */
+  semester: string | null;
   enrolledStudentIds: string[];
   enrolledStudentNames: string[];
   deletedAt: string | null;
@@ -390,8 +396,11 @@ export async function listArchivedProjects(effectiveFacultyIds: string[] | 'all'
     if (snap.exists) namesById[snap.id] = snap.data()?.displayName ?? 'Unknown';
   });
 
+  const cardFields = await projectCardFields(projects, namesById);
   return projects.map((p, i) => ({
     id: p.id,
+    ...cardFields[i]!,
+    academicYear: p.academicYear ?? null,
     titleHe: p.titleHe ?? '',
     titleEn: p.titleEn ?? '',
     facultyId: p.facultyId ?? '',

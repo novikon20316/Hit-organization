@@ -13,6 +13,7 @@ import { getFacultyColor } from '@/lib/facultyColors';
 import { facultyLabel, type FacultyId } from '@/lib/i18n';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { milestoneDisplayName } from '@/lib/milestoneLabel';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 const MILESTONE_LABEL: Record<string, { he: string; en: string }> = {
   research_proposal: { he: 'הצעת מחקר', en: 'Research Proposal' },
@@ -190,7 +191,8 @@ export function ArchivedProjectsTab() {
                   )}
                 </div>
                 <p className="mt-2 text-sm font-semibold text-ink">{lang === 'he' ? p.titleHe : p.titleEn}</p>
-                <p className="mt-1 text-xs text-muted">👨‍🏫 {p.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No Supervisor')}</p>
+                <p className="mt-1 text-xs text-muted">{supervisorsText(p.supervisorNames, p.supervisorName, lang)}</p>
+                <p className="mt-1 text-xs text-muted">{yearSemesterText(p.academicYear, p.semester, lang)}</p>
                 <p className="mt-1 text-xs text-muted">👥 {p.enrolledStudentNames.join(', ') || (lang === 'he' ? 'אין סטודנטים' : 'No students')}</p>
 
                 <button

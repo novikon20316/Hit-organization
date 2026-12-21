@@ -25,6 +25,7 @@ import { majorCellText } from './studentCells';
 import { PersonalDetailsCard } from './PersonalDetailsCard';
 import { StudentEditModal } from './StudentEditModal';
 import { ChatConversation } from '@/components/ChatConversation';
+import { supervisorsText, semesterText } from '@/lib/projectCardInfo';
 
 // Grade-average entry is narrower than the page's own role guard — originally
 // confirmed with the user as exactly program_head/administrative_secretary/
@@ -318,8 +319,8 @@ export function StudentDetailView({ studentId, back }: {
                   <p className="mt-0.5 text-base font-semibold text-administrative-coordinator-on-surface">{(lang === 'he' ? project.titleHe : project.titleEn) || '—'}</p>
                   <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
                     <div>
-                      <dt className="text-xs text-administrative-coordinator-on-surface-variant">👨‍🏫 {lang === 'he' ? 'מנחה' : 'Supervisor'}</dt>
-                      <dd className="font-medium text-administrative-coordinator-on-surface">{project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')}</dd>
+                      <dt className="text-xs text-administrative-coordinator-on-surface-variant">👨‍🏫 {(project.supervisorNames?.length ?? 0) > 1 ? (lang === 'he' ? 'מנחים' : 'Supervisors') : (lang === 'he' ? 'מנחה' : 'Supervisor')}</dt>
+                      <dd className="font-medium text-administrative-coordinator-on-surface">{supervisorsText(project.supervisorNames, project.supervisorName, lang).replace(/^👨‍🏫 [^:]+: /, '')}</dd>
                     </div>
                     <div>
                       <dt className="text-xs text-administrative-coordinator-on-surface-variant">🎓 {lang === 'he' ? 'שנת לימודים' : 'Year of study'}</dt>
@@ -329,7 +330,7 @@ export function StudentDetailView({ studentId, back }: {
                     </div>
                     <div>
                       <dt className="text-xs text-administrative-coordinator-on-surface-variant">📆 {lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)'}</dt>
-                      <dd className="font-medium text-administrative-coordinator-on-surface">{academicYearLabel(project.academicYear, lang)}</dd>
+                      <dd className="font-medium text-administrative-coordinator-on-surface">{academicYearLabel(project.academicYear, lang)} · {semesterText(project.semester, lang)}</dd>
                     </div>
                     <div>
                       <dt className="text-xs text-administrative-coordinator-on-surface-variant">📅 {lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date'}</dt>

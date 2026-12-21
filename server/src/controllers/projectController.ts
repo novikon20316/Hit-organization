@@ -31,6 +31,7 @@ import { notifyExaminersOfResubmission } from '../services/examinerOpinion.js';
 import { resolveEffectiveTrack } from '../config/studentTrack.js';
 import { notifyMilestoneApprovalComplete } from './coordinatorController.js';
 import { uploadPrivateMilestoneFile } from '../services/milestoneFiles.js';
+import { projectCardFields } from '../services/projectCardInfo.js';
 
 const db = admin.firestore();
 
@@ -1999,6 +2000,12 @@ export const getProjects = async (req: AuthenticatedRequest, res: Response) => {
       });
     }
 
+    // Semester + supervisor names (main first, then secondary) for the cards.
+    const withCardFields = async <T extends { supervisorId?: string | null; secondarySupervisorId?: string | null; semester?: unknown }>(list: T[]) => {
+      const fields = await projectCardFields(list);
+      return list.map((p, i) => ({ ...p, ...fields[i]! }));
+    };
+
     if (!canSeeAllStatuses) {
       // Students get only the browse-card fields (web/app/student/home/types.ts's
       // ProjectProposal) — never the internal fields of a full project doc.
@@ -2006,8 +2013,9 @@ export const getProjects = async (req: AuthenticatedRequest, res: Response) => {
         'id', 'titleHe', 'titleEn', 'descriptionHe', 'descriptionEn', 'supervisorId', 'supervisorName',
         'facultyId', 'major', 'degreeType', 'degreeTypes', 'projectType', 'projectTypes', 'NumberOfStudents',
         'requiredSkills', 'prerequisites', 'status', 'academicYear', 'projectFileUrl',
+        'semester', 'supervisorNames',
       ];
-      const browse = projects.map((p: any) => Object.fromEntries(BROWSE_FIELDS.filter((f) => p[f] !== undefined).map((f) => [f, p[f]])));
+      const browse = (await withCardFields(projects as any[])).map((p: any) => Object.fromEntries(BROWSE_FIELDS.filter((f) => p[f] !== undefined).map((f) => [f, p[f]])));
       return res.status(200).json({ projects: browse });
     }
 
@@ -2031,7 +2039,7 @@ export const getProjects = async (req: AuthenticatedRequest, res: Response) => {
     });
 
     // Return the data exactly how the frontend expects it: { projects: [...] }
-    return res.status(200).json({ projects });
+    return res.status(200).json({ projects: await withCardFields(projects as any[]) });
 
   } catch (error: any) {
     console.error('Error fetching projects list:', error);
@@ -2203,6 +2211,9 @@ export const getActiveProjects = async(req: AuthenticatedRequest, res: Response)
         facultyId: project.facultyId || '',
         supervisorId: project.supervisorId || '',
         supervisorName,
+        // Semester + supervisor names (main first) for the card.
+        academicYear: project.academicYear ?? null,
+        ...(await projectCardFields([project]))[0]!,
         status: project.status,
         createdAt: project.createdAt?.toDate?.()?.toISOString() ?? null,
         // Editable-field snapshot for the coordinator's "fix a human error"

@@ -19,6 +19,7 @@ import { EditProjectModal } from './EditProjectModal';
 import { underADayLeftLabel } from '@/lib/timeLeft';
 import { ImportedProjectPills } from '@/components/ImportedProjectFixes';
 import { StaffMilestoneFilesButton } from '@/components/StaffMilestoneFilesButton';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 interface InProgressTabProps {
   projects: InProgressProject[];
@@ -129,8 +130,9 @@ export function InProgressTab({ projects, onChanged }: InProgressTabProps) {
                   👤 {p.students?.length > 0 ? (lang === 'he' ? `${p.students.length} סטודנטים` : `${p.students.length} students`) : lang === 'he' ? 'אין סטודנטים' : 'No students'}
                 </p>
                 <p className="text-xs text-coordinator-on-surface-variant">
-                  👨‍🏫 {lang === 'he' ? 'מנחה:' : 'Supervisor:'} {p.supervisorName}
+                  {supervisorsText(p.supervisorNames, p.supervisorName, lang)}
                 </p>
+                <p className="text-xs text-coordinator-on-surface-variant">{yearSemesterText(p.academicYear, p.semester, lang)}</p>
                 {p.projectStartDate && !p.startDateMissing && (
                   <p className="text-xs text-coordinator-on-surface-variant">
                     📅 {lang === 'he' ? 'תאריך התחלה:' : 'Started:'} {new Date(p.projectStartDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB')}

@@ -27,6 +27,7 @@ import { normalizeCompletedCourses, normalizePrerequisites } from '../services/p
 import { effectiveName } from '../services/profileFields.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { L } from '../utils/localize.js';
+import { projectCardFields } from '../services/projectCardInfo.js';
 import { academicYearOf, yearOfStudyFrom } from '../services/hebrewYear.js';
 import { studentStart } from '../services/reports.js';
 import { notifyUser } from '../services/notify.js';
@@ -234,7 +235,9 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
     let scheduledDefenses = 0;
     let overdueGroups = 0;
 
-    const groups = projectDocs.map((doc) => {
+    // Semester + supervisor names (main first, then secondary) for the cards.
+    const cardFields = await projectCardFields(projectDocs.map((d) => d.data()), usersById);
+    const groups = projectDocs.map((doc, docIndex) => {
       const data = doc.data();
       const projectMilestones = (milestonesByProject[doc.id] ?? [])
         .slice()
@@ -300,6 +303,8 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         // display name) instead of grouping on the name string itself.
         supervisorId: data.supervisorId ?? null,
         supervisorName: data.supervisorId ? (usersById[data.supervisorId] ?? 'Unknown') : 'Unassigned',
+        academicYear: data.academicYear ?? null,
+        ...cardFields[docIndex]!,
         facultyId: data.facultyId,
         major: data.major ?? null,
         trackType: data.degreeType === 'masters' ? 'masters_project' : 'bachelor_project',
@@ -795,7 +800,7 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
     }
 
     const activeProjectId: string | null = studentData.hasActiveProject ? (studentData.activeProjectId ?? null) : null;
-    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate: string | null; kind: 'thesis' | 'project'; prerequisites: ReturnType<typeof normalizePrerequisites> } | null = null;
+    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; supervisorNames: string[]; semester: string | null; academicYear: string | null; projectStartDate: string | null; kind: 'thesis' | 'project'; prerequisites: ReturnType<typeof normalizePrerequisites> } | null = null;
     let projectDataForStart: FirebaseFirestore.DocumentData = {};
     let milestoneRows: any[] = [];
     let currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null = null;
@@ -814,6 +819,8 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
           titleHe: projectData.titleHe || projectData.titleEn || '',
           titleEn: projectData.titleEn || projectData.titleHe || '',
           supervisorName,
+          // Semester + supervisor names (main first, then secondary).
+          ...(await projectCardFields([projectData]))[0]!,
           // The academic year the project/enrollment started — "study year"
           // as opposed to the student's own yearOfStudy below.
           // Most creation paths don't set it — then from the start date.

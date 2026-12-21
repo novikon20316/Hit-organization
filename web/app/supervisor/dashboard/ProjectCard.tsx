@@ -10,6 +10,7 @@ import { facultyLabel } from '@/lib/i18n';
 import { ProjectWorkflowSection } from './ProjectWorkflowSection';
 import { RequestErasureModal } from './RequestErasureModal';
 import type { FacultyId } from '@/lib/i18n';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 import type { MyProject, SupervisorPendingMilestone, OpenMilestoneRequest } from './types';
 import { underADayLeftLabel } from '@/lib/timeLeft';
 import { ImportedProjectPills } from '@/components/ImportedProjectFixes';
@@ -140,6 +141,8 @@ export function ProjectCard({ project: p, onEdit, onChanged, pendingGrades, onGr
             ? `👤 ${p.enrolledStudents!.map((s) => s.name || (lang === 'he' ? 'שם לא זמין' : 'Name unavailable')).join(', ')}`
             : lang === 'he' ? 'אין סטודנטים רשומים עדיין' : 'No students enrolled yet'}
         </p>
+        <p className="mt-1 text-xs text-supervisor-on-surface-variant">{supervisorsText(p.supervisorNames, null, lang)}</p>
+        <p className="mt-1 text-xs text-supervisor-on-surface-variant">{yearSemesterText(p.academicYear, p.semester, lang)}</p>
         {p.projectStartDate && !p.startDateMissing && (
           <p className="mt-1 text-xs text-supervisor-on-surface-variant">
             📅 {lang === 'he' ? 'תאריך התחלה:' : 'Started:'} {new Date(p.projectStartDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB')}

@@ -1241,6 +1241,7 @@ export const apiClient = {
       id: string; titleHe: string; titleEn: string; facultyId: string;
       supervisorId: string; supervisorName: string; enrolledStudentIds: string[];
       enrolledStudentNames: string[];
+      supervisorNames?: string[]; academicYear?: string | null; semester?: string | null;
       deletedAt: string | null; erasedBy: string | null; milestones: any[];
     }> }>(`/api/projects/archived`, { method: 'GET' });
   },
@@ -3025,7 +3026,7 @@ export const apiClient = {
           computedScore?: number | null;
         } | null;
       };
-      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; kind?: 'thesis' | 'project'; prerequisites?: { subject: string; minGrade?: number }[] } | null;
+      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; supervisorNames?: string[]; semester?: string | null; academicYear: string | null; projectStartDate?: string | null; kind?: 'thesis' | 'project'; prerequisites?: { subject: string; minGrade?: number }[] } | null;
       /** Withdrew / stopped studies (studentWithdrawalController.ts). */
       withdrawal?: { kind: 'withdrew' | 'stopped_studies'; reason: string | null; at: string | null; byName: string | null; projectFrozen: boolean } | null;
       canSetWithdrawal?: boolean;

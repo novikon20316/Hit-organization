@@ -18,6 +18,7 @@ import { ScheduleDefenseModal } from './ScheduleDefenseModal';
 import { isCompletedStatus } from '@/components/MilestoneTimeline';
 import type { MilestoneStatus } from '@/app/student/home/types';
 import type { AdminMilestoneRecord, AdminProjectRecord, AdminUserRecord } from './types';
+import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 const DISPLAYED_FACULTIES = VALID_FACULTY_IDS.filter((id) => id !== 'all');
 
@@ -148,8 +149,9 @@ export function ProjectsTab({ projects, milestones, users, onChanged }: Projects
 
               <div className="mt-2 grid gap-1">
                 <p className="text-xs text-admin-on-surface-variant">
-                  👨‍🏫 {p.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No Supervisor')}
+                  {supervisorsText(p.supervisorNames, p.supervisorName === 'Unassigned' ? null : p.supervisorName, lang)}
                 </p>
+                <p className="text-xs text-admin-on-surface-variant">{yearSemesterText(p.academicYear, p.semester, lang)}</p>
                 <p className="text-xs text-admin-on-surface-variant">
                   👥 {p.enrolledStudentIds?.length ?? 0} {lang === 'he' ? 'סטודנטים' : 'students'}
                   {p.enrolledStudentNames?.length ? `: ${p.enrolledStudentNames.join(', ')}` : ''}
