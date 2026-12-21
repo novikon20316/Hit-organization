@@ -11,11 +11,13 @@ import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/apiClient';
 import { getHomeRoute, type AppRole } from '@/lib/roles';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { LanguageToggle } from '@/components/LanguageToggle';
 
 export default function Setup2FAPage() {
   const router = useRouter();
   const { lang } = useLanguage();
+  const { markTwoFactorVerified } = useAuth();
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [token, setToken] = useState('');
   const [done, setDone] = useState(false);
@@ -49,6 +51,7 @@ export default function Setup2FAPage() {
     setError('');
     try {
       await apiClient.post('/api/auth/2fa/verify', { token: code });
+      markTwoFactorVerified();
       setDone(true);
       const me = await apiClient.get<{ role: string }>('/api/users/me');
       setTimeout(() => router.replace(getHomeRoute(me.role as AppRole)), 1500);

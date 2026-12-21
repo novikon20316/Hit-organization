@@ -1,6 +1,6 @@
 import express from 'express';
 import {
-  setup2FA, verify2FA, login2FA,
+  setup2FA, verify2FA, login2FA, twoFactorSessionStatus,
   requestTotpRecoveryCode, verifyTotpRecoveryCode,
   requestBiometricSetupCode, verifyBiometricSetupCode, reportBiometricExhaustedAttempt,
   registerBiometricDevice, unregisterBiometricDevice, biometricLoginHandler, reportBiometricDeviceExhausted,
@@ -10,6 +10,7 @@ import { totpLimiter, biometricLoginLimiter, biometricDeviceExhaustedLimiter } f
 
 const router = express.Router();
 
+router.get('/2fa/session-status', verifyToken, twoFactorSessionStatus);
 router.post('/2fa/setup', verifyToken, totpLimiter, setup2FA);
 router.post('/2fa/verify', verifyToken, totpLimiter, verify2FA);
 router.post('/2fa/validate', verifyToken, totpLimiter, login2FA); // called during login step 2

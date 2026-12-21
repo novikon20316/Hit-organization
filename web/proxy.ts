@@ -54,7 +54,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const signedIn = request.cookies.get(SESSION_COOKIE)?.value === '1';
+  // '2' = the browser-session cookie (AuthContext.tsx); the old 30-day '1'
+  // cookie no longer counts.
+  const signedIn = request.cookies.get(SESSION_COOKIE)?.value === '2';
   if (!signedIn) {
     return NextResponse.redirect(new URL('/login', request.url));
   }

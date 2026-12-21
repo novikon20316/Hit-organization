@@ -15,7 +15,7 @@ import { RecoveryModal } from './RecoveryModal';
 
 export default function Verify2FAPage() {
   const router = useRouter();
-  const { logout } = useAuth();
+  const { logout, markTwoFactorVerified } = useAuth();
   const { lang } = useLanguage();
   const checkMaintenance = useMaintenanceCheck();
 
@@ -48,6 +48,7 @@ export default function Verify2FAPage() {
     setError('');
     try {
       await apiClient.post('/api/auth/2fa/validate', { token: code });
+      markTwoFactorVerified();
       await completeLoginAfter2FA();
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'קוד שגוי. אנא נסה שוב.' : 'Invalid code. Please try again.');
@@ -129,6 +130,7 @@ export default function Verify2FAPage() {
               router.replace('/login');
               return;
             }
+            markTwoFactorVerified();
             completeLoginAfter2FA();
           }}
         />

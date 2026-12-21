@@ -8,7 +8,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { sendNotificationEmail } from '../services/emailService.js';
 import { reportBiometricExhausted } from '../services/loginSecurity.js';
 import { L } from '../utils/localize.js';
-import { markSessionVerified } from '../services/twoFactorSessions.js';
+import { markSessionVerified, isSessionVerified } from '../services/twoFactorSessions.js';
 import {
   registerDevice, removeDevice, removeAllDevices, biometricLogin, removeDeviceByReportKey, isValidDeviceId,
 } from '../services/biometricDevices.js';
@@ -169,6 +169,23 @@ export const verify2FA = async (req: AuthenticatedRequest, res: Response) => {
 };
 
 // Step 3: During login — validate the 6-digit code
+/** GET /api/auth/2fa/session-status — has THIS sign-in session (its
+ *  auth_time) entered its 2FA code? Lets the web app keep a password-only
+ *  session on the code screen instead of rendering dashboards from direct
+ *  Firestore reads (the API itself already refuses such a session). */
+export const twoFactorSessionStatus = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.user!;
+    const snap = await db.collection('users').doc(user.uid).get();
+    const totpEnabled = snap.data()?.totp_enabled === true;
+    const verified = !totpEnabled || (await isSessionVerified(user.uid, user.authTime));
+    return res.status(200).json({ totpEnabled, verified });
+  } catch (error) {
+    console.error('twoFactorSessionStatus error:', error);
+    return res.status(500).json({ error: L(req, 'Could not check the 2FA status.', 'בדיקת מצב האימות הדו-שלבי נכשלה.') });
+  }
+};
+
 export const login2FA = async (req: AuthenticatedRequest, res: Response) => {
   const user = req.user;
   if (!user) return res.status(401).json({ error: L(req, 'Unauthorized.', 'אין הרשאה.') }); // ← fix 1: guard

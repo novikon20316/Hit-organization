@@ -68,6 +68,7 @@ const TWO_FACTOR_SESSION_ALLOWED_PATHS = new Set([
   '/api/users/me',
   '/api/users/profile',
   '/api/system/maintenance-status',
+  '/api/auth/2fa/session-status',
   '/api/auth/2fa/setup',
   '/api/auth/2fa/verify',
   '/api/auth/2fa/validate',
@@ -77,6 +78,7 @@ const TWO_FACTOR_SESSION_ALLOWED_PATHS = new Set([
 
 const TWO_FACTOR_ALLOWED_PATHS = new Set([
   ...PASSWORD_CHANGE_ALLOWED_PATHS,
+  '/api/auth/2fa/session-status',
   '/api/auth/2fa/setup',
   '/api/auth/2fa/verify',
   '/api/auth/2fa/validate',

@@ -19,7 +19,7 @@ const CHOOSE_TRACK_PATH = '/choose-track';
 export function useRequireRole(allowedRoles: AppRole[]) {
   const router = useRouter();
   const pathname = usePathname();
-  const { firebaseUser, userData, loading } = useAuth();
+  const { firebaseUser, userData, loading, twoFactorPending } = useAuth();
 
   const roles = userData ? [userData.role, ...(userData.roles ?? [])] : [];
   const isAllowed = roles.some((r) => allowedRoles.includes(r));
@@ -61,6 +61,10 @@ export function useRequireRole(allowedRoles: AppRole[]) {
       router.replace('/login');
       return;
     }
+    if (twoFactorPending) {
+      router.replace('/verify-2fa');
+      return;
+    }
     if (mustChangePassword && pathname !== CHANGE_PASSWORD_PATH) {
       router.replace(CHANGE_PASSWORD_PATH);
       return;
@@ -76,13 +80,14 @@ export function useRequireRole(allowedRoles: AppRole[]) {
     if (!isAllowed) {
       router.replace(getHomeRoute(resolveActiveRole(userData)));
     }
-  }, [loading, firebaseUser, userData, isAllowed, mustChangePassword, pendingDeletion, pendingTrackChoice, pathname, router, allowedRoles]);
+  }, [loading, firebaseUser, userData, twoFactorPending, isAllowed, mustChangePassword, pendingDeletion, pendingTrackChoice, pathname, router, allowedRoles]);
 
   const showAsLoading =
     loading ||
     (!!firebaseUser &&
       !!userData &&
-      ((mustChangePassword && pathname !== CHANGE_PASSWORD_PATH) ||
+      (twoFactorPending ||
+        (mustChangePassword && pathname !== CHANGE_PASSWORD_PATH) ||
         (pendingDeletion && pathname !== ACCOUNT_DELETION_PENDING_PATH) ||
         (pendingTrackChoice && pathname !== CHOOSE_TRACK_PATH) ||
         !isAllowed));

@@ -9,8 +9,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { auth, db } from '@/lib/firebase';
+import { apiClient } from '@/lib/apiClient';
 import { getUserRoles, resolveActiveRole, isValidRole, type AppRole, type UserDoc } from '@/lib/roles';
 import { resolveTrackPolicy } from '@/lib/studentTrack';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
@@ -77,6 +78,11 @@ interface AuthContextValue {
   /** Same reasoning as markOnboardingTourSeen above, but per-guideKey — see
    *  components/guidance/FieldGuideOverlay.tsx. */
   markFieldGuideSeen: (guideKey: string) => void;
+  /** 2FA is on and this sign-in session hasn't entered its code yet —
+   *  useRequireRole keeps it on /verify-2fa. */
+  twoFactorPending: boolean;
+  /** Called by the code screens right after the server accepted a code. */
+  markTwoFactorVerified: () => void;
 }
 
 const ACTIVE_ROLE_STORAGE_PREFIX = 'activeRole:';
@@ -93,7 +99,24 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 // https://firebase.google.com/docs/hosting/manage-cache#using_cookies
 const SESSION_COOKIE = '__session';
 const LEGACY_SESSION_COOKIE = 'session_active';
-const SESSION_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60; // matches the "stay signed in" intent of browserLocalPersistence below
+// A sign-in lasts until the browser is closed (2026-12-21: a system admin's
+// and the grad school head's computers opened straight into the dashboard
+// days after their last login). The cookie has no max-age, so the browser
+// drops it on close; Firebase itself still remembers the user (local
+// persistence, so new tabs stay signed in), and the first auth callback
+// below signs that remembered user out when the cookie is gone. Value '2'
+// marks this browser-session cookie — the old 30-day '1' cookies don't
+// count, so every existing remembered login has to sign in once more.
+const SESSION_COOKIE_VALUE = '2';
+
+// Screens a signed-in-but-not-yet-finished login sits on: no inactivity
+// popup there (it told people mid-2FA that they'd been logged out).
+const AUTH_FLOW_PATHS = ['/login', '/signup', '/verify-2fa', '/setup-2fa', '/change-password', '/reset-password', '/complete-profile'];
+
+function hasSessionCookie(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.cookie.split(';').some((c) => c.trim() === `${SESSION_COOKIE}=${SESSION_COOKIE_VALUE}`);
+}
 
 // Exported so a fresh sign-in can set this cookie itself immediately,
 // instead of only ever relying on the onAuthStateChanged listener below —
@@ -104,7 +127,7 @@ const SESSION_COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60; // matches the "stay signed 
 export function setSessionCookie() {
   if (typeof document === 'undefined') return;
   const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${SESSION_COOKIE}=1; path=/; max-age=${SESSION_COOKIE_MAX_AGE_S}; SameSite=Lax${secure}`;
+  document.cookie = `${SESSION_COOKIE}=${SESSION_COOKIE_VALUE}; path=/; SameSite=Lax${secure}`;
 }
 
 function clearSessionCookie() {
@@ -115,7 +138,11 @@ function clearSessionCookie() {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  // Has this sign-in session entered its 2FA code? null = not checked yet.
+  // Only meaningful for accounts with 2FA on (see the effect below).
+  const [twoFactorVerified, setTwoFactorVerified] = useState<boolean | null>(null);
   const [userData, setUserData] = useState<UserDoc | null>(null);
   const [authResolved, setAuthResolved] = useState(false);
   const [profileResolved, setProfileResolved] = useState(false);
@@ -161,8 +188,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const activeRole = activeRoleOverride ?? mainRole;
 
   useEffect(() => {
+    let first = true;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
+      // Page load with a remembered Firebase user but no browser-session
+      // cookie → the browser was closed since that login. End it; the
+      // resulting null callback resolves the state as signed out.
+      if (first) {
+        first = false;
+        if (user && !hasSessionCookie()) {
+          signOut(auth).catch(() => {
+            setFirebaseUser(null);
+            setUserData(null);
+            setAuthResolved(true);
+            setProfileResolved(true);
+          });
+          return;
+        }
+      }
       setFirebaseUser(user);
+      setTwoFactorVerified(null);
       setAuthResolved(true);
       if (!user) {
         setUserData(null);
@@ -196,6 +240,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribe;
   }, [firebaseUser]);
 
+  // A password-only session (2FA on, code not entered yet) must not see any
+  // page: the API already refuses it, but pages also read Firestore
+  // directly. Ask the server whether THIS session passed the code;
+  // useRequireRole sends an unverified one to /verify-2fa. A failed check
+  // doesn't lock anyone out — the server stays the real gate.
+  const totpEnabled = !!(userData as { totp_enabled?: boolean } | null)?.totp_enabled;
+  useEffect(() => {
+    if (!firebaseUser || !totpEnabled || twoFactorVerified === true) return;
+    let cancelled = false;
+    apiClient
+      .get<{ verified: boolean }>('/api/auth/2fa/session-status')
+      .then((r) => { if (!cancelled) setTwoFactorVerified(r.verified !== false); })
+      .catch(() => { if (!cancelled) setTwoFactorVerified(true); });
+    return () => { cancelled = true; };
+  }, [firebaseUser, totpEnabled, twoFactorVerified]);
+  const markTwoFactorVerified = () => setTwoFactorVerified(true);
+  const twoFactorPending = !!firebaseUser && totpEnabled && twoFactorVerified === false;
+  const twoFactorChecking = !!firebaseUser && totpEnabled && twoFactorVerified === null;
+
   const markOnboardingTourSeen = () => {
     setUserData((prev) => (prev ? { ...prev, hasSeenOnboardingTour: true } : prev));
   };
@@ -228,7 +291,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Only watch for idle time once a user is actually signed in — no point
   // arming this on /login itself.
-  useIdleTimer(() => setSessionExpired(true), IDLE_TIMEOUT_MS, !!firebaseUser);
+  const onAuthFlowPage = AUTH_FLOW_PATHS.some((p) => pathname === p || pathname?.startsWith(`${p}/`));
+  useIdleTimer(() => setSessionExpired(true), IDLE_TIMEOUT_MS, !!firebaseUser && !onAuthFlowPage);
 
   const handleSessionExpiredConfirm = () => {
     // Deliberately not `await logout()` here: signOut() can hang on a
@@ -252,7 +316,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         firebaseUser,
         userData,
-        loading: !authResolved || !profileResolved,
+        loading: !authResolved || !profileResolved || twoFactorChecking,
+        twoFactorPending,
+        markTwoFactorVerified,
         logout,
         registerBeforeSignOut,
         roles: getUserRoles(userData),
