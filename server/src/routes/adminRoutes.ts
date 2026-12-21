@@ -7,6 +7,7 @@ import {
   listManagedStaff,
 } from '../controllers/facultyAdminController.js';
 import { getMenuUsageAdmin } from '../controllers/menuUsageController.js';
+import { overrideMilestoneByAdmin } from '../controllers/adminMilestoneOverrideController.js';
 import { getExternalExaminers } from '../controllers/externalExaminersController.js';
 import {
   getAdminDashboardSummary,
@@ -93,6 +94,8 @@ router.get('/external-examiners', verifyToken, getExternalExaminers);
 // (admin/panel.tsx) actually sends. A second, unfiltered registration used to
 // shadow this one; it silently ignored the projectId filter for every caller.
 router.get('/milestones', verifyToken, getAdminProjectMilestones)
+// System admin only: move any milestone's date / mark it accomplished or not.
+router.post('/milestones/:milestoneId/override', verifyToken, overrideMilestoneByAdmin);
 router.get('/dashboard-summary', verifyToken, getAdminDashboardSummary);
 router.get('/users/export', verifyToken, exportUsersAdmin);
 // system_admin only — missing profile details (controllers/profileFieldsController.ts).

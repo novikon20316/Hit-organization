@@ -52,7 +52,8 @@ export type RecordEntryType =
   | 'seminar_date_set'
   | 'seminar_performed'
   | 'seminar_not_performed'
-  | 'thesis_exam_step';
+  | 'thesis_exam_step'
+  | 'milestone_status_overridden';
 
 export interface ProjectRecordEntry {
   projectId: string;

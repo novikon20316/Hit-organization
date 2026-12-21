@@ -1261,6 +1261,12 @@ export const apiClient = {
 
   /** GET /api/admin/milestones?projectId= — note the controller returns the
    *  bare array, not wrapped in an object. */
+  /** System admin only: move a milestone's due date (any status) and/or mark
+   *  it accomplished / not accomplished. `reason` is required. */
+  async adminOverrideMilestone(milestoneId: string, body: { reason: string; dueDate?: string; completed?: boolean }) {
+    return request<{ success: boolean }>(`/api/admin/milestones/${encodeURIComponent(milestoneId)}/override`, { method: 'POST', body });
+  },
+
   async getAdminProjectMilestones(projectId: string) {
     return request<Array<Record<string, unknown> & { id: string; projectId: string }>>('/api/admin/milestones', {
       method: 'GET',

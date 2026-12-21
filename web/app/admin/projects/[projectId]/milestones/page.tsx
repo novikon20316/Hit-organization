@@ -27,7 +27,7 @@ import { apiClient } from '@/lib/apiClient';
 import { getFacultyColor } from '@/lib/facultyColors';
 import { facultyLabel, type FacultyId } from '@/lib/i18n';
 import type { AppRole } from '@/lib/roles';
-import { MilestoneTimeline, type MilestoneData, type RoutingStage } from '@/components/MilestoneTimeline';
+import { MilestoneTimeline, isCompletedStatus, type MilestoneData, type RoutingStage } from '@/components/MilestoneTimeline';
 import { resolveMilestoneOrder, isDefenseDateConfirmed, type MilestoneType, type MilestoneStatus } from '@/app/student/home/types';
 import type { AdminProjectRecord } from '@/app/admin/panel/types';
 import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
@@ -90,7 +90,8 @@ function toMilestoneData(raw: Record<string, unknown> & { id: string }): Milesto
 }
 
 export default function AdminProjectMilestonesPage() {
-  const { loading: guardLoading, isAllowed } = useRequireRole(ADMIN_ROLES);
+  const { loading: guardLoading, isAllowed, userData } = useRequireRole(ADMIN_ROLES);
+  const isSystemAdmin = userData?.role === 'system_admin' || (userData?.roles ?? []).includes('system_admin');
   const { lang } = useLanguage();
   const params = useParams<{ projectId: string }>();
   const projectId = params.projectId;
@@ -213,6 +214,10 @@ export default function AdminProjectMilestonesPage() {
             <p className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{actionError}</p>
           )}
 
+          {isSystemAdmin && milestones.length > 0 && (
+            <AdminMilestoneCorrections milestones={milestones} onSaved={() => fetchMilestones().catch(() => {})} />
+          )}
+
           <div className="mt-5">
             <MilestoneTimeline
               milestones={milestones}
@@ -227,5 +232,121 @@ export default function AdminProjectMilestonesPage() {
         </>
       )}
     </DashboardShell>
+  );
+}
+
+/** System admin only: correct a student's place in the project by hand —
+ *  any milestone's due date, and whether it is accomplished. Every change
+ *  needs a reason and is logged (POST /api/admin/milestones/:id/override). */
+function AdminMilestoneCorrections({ milestones, onSaved }: { milestones: MilestoneData[]; onSaved: () => void }) {
+  const { lang } = useLanguage();
+  const he = lang === 'he';
+  const [editing, setEditing] = useState<{ m: MilestoneData; kind: 'date' | 'status' } | null>(null);
+  const [date, setDate] = useState('');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const toInput = (iso: string | null | undefined) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  };
+  const showDate = (iso: string | null | undefined) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString(he ? 'he-IL' : 'en-GB', { timeZone: 'Asia/Jerusalem' });
+  };
+  const open = (m: MilestoneData, kind: 'date' | 'status') => {
+    setEditing({ m, kind }); setDate(toInput(m.dueDate)); setReason(''); setError(''); setNotice('');
+  };
+  const save = async () => {
+    if (!editing) return;
+    const { m, kind } = editing;
+    const done = isCompletedStatus(m.status);
+    if (kind === 'date' && !date) { setError(he ? 'יש לבחור תאריך.' : 'Pick a date.'); return; }
+    if (!reason.trim()) { setError(he ? 'יש לכתוב סיבה לשינוי.' : 'Please write a reason for the change.'); return; }
+    setSaving(true); setError('');
+    try {
+      await apiClient.adminOverrideMilestone(m.id, kind === 'date'
+        ? { reason: reason.trim(), dueDate: `${date}T12:00:00` }
+        : { reason: reason.trim(), completed: !done });
+      setNotice(kind === 'date'
+        ? (he ? 'תאריך היעד עודכן.' : 'The due date was updated.')
+        : !done ? (he ? 'אבן הדרך סומנה כהושלמה.' : 'The milestone was marked accomplished.') : (he ? 'אבן הדרך סומנה כלא הושלמה — הסטודנט/ית חוזר/ת אליה.' : 'The milestone was marked not accomplished — the student is back on it.'));
+      setEditing(null);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : he ? 'השמירה נכשלה.' : 'Save failed.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-5 rounded-[var(--radius)] border border-amber-300 bg-amber-50/40 p-5">
+      <p className="text-sm font-semibold text-ink">🛠️ {he ? 'תיקון ידני של אבני הדרך (מנהל מערכת בלבד)' : 'Manual milestone corrections (system admin only)'}</p>
+      <p className="mt-1 text-xs text-muted">
+        {he
+          ? 'שינוי תאריך יעד של כל אבן דרך, וסימון אבן דרך כהושלמה או כלא הושלמה. סימון כהושלמה מעביר את הסטודנט/ית לאבן הדרך הבאה; סימון כלא הושלמה מחזיר אליה. כל שינוי דורש סיבה ונרשם ביומן.'
+          : "Change any milestone's due date, and mark a milestone accomplished or not. Accomplished moves the student to the next milestone; not accomplished brings them back to it. Every change needs a reason and is logged."}
+      </p>
+      {notice && <p className="mt-2 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">{notice}</p>}
+      <ul className="mt-3 divide-y divide-line">
+        {milestones.map((m) => {
+          const done = isCompletedStatus(m.status);
+          const name = (he ? m.nameHe : m.nameEn) || m.nameHe || m.nameEn || m.type;
+          const isEditing = editing?.m.id === m.id;
+          return (
+            <li key={m.id} className="py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm text-ink">
+                  {done ? '✅' : '⏳'} {name}
+                  <span className="ms-2 text-xs text-muted">{m.status} · {he ? 'יעד:' : 'Due:'} {showDate(m.dueDate)}</span>
+                </span>
+                <span className="flex gap-2">
+                  <button type="button" onClick={() => open(m, 'date')} className="rounded-md border border-line px-2 py-0.5 text-xs hover:border-primary">
+                    📅 {he ? 'שינוי תאריך' : 'Change date'}
+                  </button>
+                  <button type="button" onClick={() => open(m, 'status')} className="rounded-md border border-line px-2 py-0.5 text-xs hover:border-primary">
+                    {done ? (he ? '↩️ סימון כלא הושלמה' : '↩️ Mark not accomplished') : (he ? '✅ סימון כהושלמה' : '✅ Mark accomplished')}
+                  </button>
+                </span>
+              </div>
+              {isEditing && (
+                <div className="mt-2 grid gap-2 rounded-lg bg-surface p-3">
+                  {editing.kind === 'date' ? (
+                    <label className="text-xs font-medium">
+                      {he ? 'תאריך יעד חדש' : 'New due date'}
+                      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 block rounded-md border border-line bg-paper px-2 py-1 text-sm" />
+                    </label>
+                  ) : (
+                    <p className="text-sm text-ink">
+                      {done
+                        ? (he ? `"${name}" תסומן כלא הושלמה והסטודנט/ית יחזור/תחזור להגיש אותה.` : `"${name}" will be marked not accomplished and the student goes back to submit it.`)
+                        : (he ? `"${name}" תסומן כהושלמה והסטודנט/ית יעבור/תעבור לאבן הדרך הבאה.` : `"${name}" will be marked accomplished and the student moves to the next milestone.`)}
+                    </p>
+                  )}
+                  <label className="text-xs font-medium">
+                    {he ? 'סיבה (חובה)' : 'Reason (required)'}
+                    <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="mt-1 block w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
+                  </label>
+                  {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+                  <div className="flex gap-2">
+                    <button type="button" disabled={saving} onClick={save} className="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-ink disabled:opacity-60">
+                      {saving ? '…' : he ? 'שמירה' : 'Save'}
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => setEditing(null)} className="rounded-lg border border-line px-3 py-1.5 text-sm">
+                      {he ? 'ביטול' : 'Cancel'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

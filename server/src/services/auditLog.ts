@@ -24,6 +24,7 @@ export type AuditAction =
   | 'milestone_approved'
   | 'milestone_rejected'
   | 'deadline_overridden'
+  | 'milestone_status_overridden'
   | 'template_proposal_approved'
   | 'template_proposal_rejected'
   | 'final_grade_approved'

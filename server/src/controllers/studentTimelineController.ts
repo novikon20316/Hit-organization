@@ -52,6 +52,7 @@ const RECORD_LABELS: Record<string, Label> = {
   seminar_performed: { he: 'הסמינר התקיים', en: 'Seminar held' },
   seminar_not_performed: { he: 'הסמינר לא התקיים', en: 'Seminar not held' },
   thesis_exam_step: { he: 'שלב בבחינת התזה', en: 'Thesis exam step' },
+  milestone_status_overridden: { he: 'סטטוס אבן דרך שונה ע״י מנהל מערכת', en: 'Milestone status changed by system admin' },
 };
 
 /** auditLog actions the project record does not already hold. */
