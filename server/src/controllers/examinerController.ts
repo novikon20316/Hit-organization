@@ -10,6 +10,7 @@ import { isStaffMember } from '../services/twoFactorEnforcement.js';
 import { loadOpinions, opinionPanel } from '../services/examinerOpinion.js';
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
+import { effectiveFacultyIds } from '../services/scopeAuthorization.js';
 
 const db = admin.firestore();
 
@@ -320,7 +321,23 @@ export const getList = async (req: AuthenticatedRequest, res: Response) => {
     // spreading the raw doc — this previously leaked phoneNumber,
     // expoPushToken, coordinatorScopes, and every other profile field to
     // every caller.
-    const examiners = examinersSnap.docs.map((doc) => {
+    // ?for=coordinator (the coordinator's defenses screen): only examiners
+    // who may examine in one of the caller's own faculties — their own
+    // facultyId or an extra internalExaminerFacultyIds grant. Other
+    // faculties' examiners never appear there. A caller with no real
+    // faculty scope (e.g. system admin) still gets everyone.
+    const callerFaculties = req.query.for === 'coordinator'
+      ? [...new Set((req.user?.coordinatorScopes ?? []).length > 0
+          ? req.user!.coordinatorScopes.map((s) => s.facultyId)
+          : req.user?.facultyId && req.user.facultyId !== 'all' ? [req.user.facultyId] : [])]
+        .filter((f) => f && f !== 'all')
+      : [];
+    const inCallerFaculties = (data: FirebaseFirestore.DocumentData) => {
+      if (callerFaculties.length === 0) return true;
+      const eff = effectiveFacultyIds(data, 'internalExaminerFacultyIds');
+      return eff === 'all' || eff.some((f) => callerFaculties.includes(f));
+    };
+    const examiners = examinersSnap.docs.filter((doc) => inCallerFaculties(doc.data())).map((doc) => {
       const data = doc.data();
       return {
         id: doc.id,

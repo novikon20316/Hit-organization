@@ -632,7 +632,7 @@ export default function CoordinatorHome() {
       const [profileRes, dashboardRes, examinersRes] = await Promise.all([
         apiClient.get('/api/users/profile'),
         apiClient.get('/api/coordinator/dashboard'),
-        apiClient.get('/api/examiner/get-list'),
+        apiClient.get('/api/examiner/get-list?for=coordinator'),
         
       ]);     
       const ActiveProjects = await apiClient.get('/api/projects/ActiveProjects')

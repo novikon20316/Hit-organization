@@ -1433,8 +1433,9 @@ export const apiClient = {
     }>('/api/coordinator/dashboard', { method: 'GET' });
   },
 
-  async getInternalExaminerList() {
-    return request<Array<Record<string, unknown> & { id: string }>>('/api/examiner/get-list', { method: 'GET' });
+  /** `forCoordinator`: only examiners of the caller's own faculties. */
+  async getInternalExaminerList(forCoordinator = false) {
+    return request<Array<Record<string, unknown> & { id: string }>>(`/api/examiner/get-list${forCoordinator ? '?for=coordinator' : ''}`, { method: 'GET' });
   },
 
   async getCoordinatorExaminerRecommendations() {

@@ -122,7 +122,7 @@ function CoordinatorHomeContent() {
     try {
       const [dashboard, examinerList] = await Promise.all([
         apiClient.getCoordinatorDashboard(),
-        apiClient.getInternalExaminerList(),
+        apiClient.getInternalExaminerList(true),
       ]);
       setAllMilestones((dashboard.pendingMilestones ?? []) as unknown as CoordinatorPendingMilestone[]);
       setProjects((dashboard.projects ?? []) as unknown as Project[]);
