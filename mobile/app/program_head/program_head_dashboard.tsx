@@ -3,6 +3,7 @@
 // Scope: one faculty / program. Shows students in their program,
 // pending faculty-level approvals, template management, supervisor load.
 
+import SupervisorsOverviewSection from '@/components/SupervisorsOverviewSection';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, Pressable,
@@ -48,6 +49,7 @@ interface StudentRow {
   primaryStatus:    string;
   subStatus:        string;
   daysInStage:      number;
+  daysInProject?:   number | null;
   deadline:         string | null;
   isOverdue:        boolean;
   facultyId:        string;
@@ -342,6 +344,7 @@ export default function ProgramHeadDashboard() {
                   ) },
                   { key: 'stage', title: lang === 'he' ? 'שלב נוכחי' : 'Current stage', width: 140, render: st => <Cell isRtl={lang === 'he'}>{(lang === 'he' && st.currentMilestoneHe) || st.currentMilestone || '—'}</Cell> },
                   { key: 'days', title: lang === 'he' ? 'ימים בשלב' : 'Days in stage', width: 80, render: st => <Cell isRtl={lang === 'he'}>{st.daysInStage}</Cell> },
+                  { key: 'daysThesis', title: lang === 'he' ? 'ימים בתזה' : 'Days in thesis', width: 80, render: st => <Cell isRtl={lang === 'he'}>{st.daysInProject ?? '—'}</Cell> },
                   { key: 'deadline', title: tx('deadline', lang), width: 100, render: st => <Cell isRtl={lang === 'he'}>{st.deadline ? new Date(st.deadline).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB') : '—'}</Cell> },
                   { key: 'supervisor', title: lang === 'he' ? 'מנחה' : 'Supervisor', width: 130, render: st => <Cell isRtl={lang === 'he'}>{st.supervisorName}</Cell> },
                   { key: 'track', title: lang === 'he' ? 'מסלול' : 'Track', width: 100, render: st => <Cell isRtl={lang === 'he'}>{st.trackType === 'thesis' ? tx('trackThesis', lang) : tx('trackMastersProject', lang)}</Cell> },
@@ -457,22 +460,7 @@ export default function ProgramHeadDashboard() {
         {activeTab === 'supervisors' && (
           <>
             <FieldGuideOverlay guideKey={SUPERVISORS_TAB_GUIDE_KEY} steps={SUPERVISORS_TAB_FIELD_GUIDE} />
-            {(data?.supervisorLoads.length ?? 0) === 0 ? (
-              <EmptyState emoji="👨‍🏫" text={lang === 'he' ? 'אין מנחים' : 'No supervisors'} />
-            ) : (
-              data!.supervisorLoads.map((sv, i) => (
-                <View key={i} style={[s.card, { borderLeftColor: fc.primary }]}>
-                  <Text style={s.cardTitle}>👨‍🏫 {sv.supervisorName}</Text>
-                  <Text style={s.cardSub}>{sv.supervisorEmail}</Text>
-                  <View style={s.statsRow}>
-                    <View style={s.miniStat}>
-                      <Text style={[s.miniStatValue, { color: fc.primary }]}>{sv.activeStudents}</Text>
-                      <Text style={s.miniStatLabel}>{lang === 'he' ? 'מונחים פעילים' : 'Active advisees'}</Text>
-                    </View>
-                  </View>
-                </View>
-              ))
-            )}
+            <SupervisorsOverviewSection lang={lang} isRtl={lang === 'he'} />
           </>
         )}
 

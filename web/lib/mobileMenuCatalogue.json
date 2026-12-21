@@ -1148,6 +1148,14 @@
      }
     },
     {
+     "key": "supervisors",
+     "icon": "👨‍🏫",
+     "label": {
+      "he": "רשימת מנחים",
+      "en": "Supervisors List"
+     }
+    },
+    {
      "key": "grades",
      "icon": "🏅",
      "label": {

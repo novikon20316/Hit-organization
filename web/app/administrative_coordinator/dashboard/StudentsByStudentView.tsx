@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { ProjectGroup } from './types';
+import { compareByLastName } from '@/lib/personName';
 
 interface StudentRow {
   uid: string;
@@ -23,9 +24,10 @@ interface StudentRow {
 
 type SortKey = 'name' | 'supervisor' | 'project' | 'milestone';
 
-export function StudentsByStudentView({ groups, onEdit }: {
+export function StudentsByStudentView({ groups, onEdit, studentHref }: {
   groups: ProjectGroup[];
   onEdit: (studentId: string) => void;
+  studentHref?: (studentId: string) => string;
 }) {
   const { lang, t } = useLanguage();
   const he = lang === 'he';
@@ -57,7 +59,7 @@ export function StudentsByStudentView({ groups, onEdit }: {
     return rows
       .filter((r) => !onlyOverdue || r.isOverdue)
       .filter((r) => !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.supervisorName.toLowerCase().includes(q) || r.projectTitle.toLowerCase().includes(q))
-      .sort((a, b) => sign * value(a).localeCompare(value(b), 'he', { sensitivity: 'base' }) || a.name.localeCompare(b.name, 'he'));
+      .sort((a, b) => (sort.key === 'name' ? sign * compareByLastName(a.name, b.name) : sign * value(a).localeCompare(value(b), 'he', { sensitivity: 'base' }) || compareByLastName(a.name, b.name)));
   }, [rows, search, onlyOverdue, sort]);
 
   const onSort = (key: SortKey) => setSort((p) => (p.key === key ? { key, dir: p.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
@@ -112,7 +114,7 @@ export function StudentsByStudentView({ groups, onEdit }: {
               {shown.map((r) => (
                 <tr key={r.uid} className="hover:bg-paper">
                   <td className={`${td} font-semibold`}>
-                    <Link href={`/administrative_coordinator/dashboard/students/${r.uid}`} className="text-primary hover:underline">{r.name}</Link>
+                    <Link href={studentHref ? studentHref(r.uid) : `/administrative_coordinator/dashboard/students/${r.uid}`} className="text-primary hover:underline">{r.name}</Link>
                     {r.isOverdue && <span className="ms-2 rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">⚠️ {t('overdue')}</span>}
                   </td>
                   <td className={`${td} text-muted`}>{r.supervisorName || '—'}</td>

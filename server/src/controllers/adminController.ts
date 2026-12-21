@@ -1460,6 +1460,14 @@ export const toggleUserStatusAdmin = async (req: AuthenticatedRequest, res: Resp
       await blockSignIn(userId);
     }
 
+    await logAuditEvent({
+      userId: req.user!.uid,
+      userRole: req.user!.role,
+      action: 'user_active_toggled',
+      entityType: 'user',
+      entityId: userId,
+      newValue: { isActive },
+    });
     return res.status(200).json({ success: true, message: `User status updated to ${isActive ? 'Active' : 'Suspended'}.` });
   } catch (error: any) {
     console.error('toggleUserStatusAdmin Error:', error);

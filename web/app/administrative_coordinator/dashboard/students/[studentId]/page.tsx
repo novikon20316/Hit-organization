@@ -6,7 +6,8 @@
 // dashboard. The content is ../../StudentDetailView.tsx, which the Reports
 // screen also opens (app/reports/ProjectFirstReportsFlow.tsx).
 
-import { useParams } from 'next/navigation';
+import { Suspense } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useRequireRole } from '@/hooks/useRequireRole';
 import { useAuth } from '@/contexts/AuthContext';
 import type { AppRole } from '@/lib/roles';
@@ -28,11 +29,31 @@ import { StudentDetailView } from '../../StudentDetailView';
 const ADMIN_COORDINATOR_ROLES: AppRole[] = ['administrative_secretary', 'coordinator', 'program_head', 'grad_school_head', 'faculty_admin', 'system_admin'];
 
 export default function StudentDetailPage() {
+  return (
+    <Suspense fallback={null}>
+      <StudentDetailPageInner />
+    </Suspense>
+  );
+}
+
+/** `?from=` — the exact list this page was opened from (e.g. one
+ *  supervisor's students), with `fromLabel` naming it. Only same-site paths. */
+function safeFrom(from: string | null): string | null {
+  return from && from.startsWith('/') && !from.startsWith('//') ? from : null;
+}
+
+function StudentDetailPageInner() {
   const { loading: guardLoading, isAllowed } = useRequireRole(ADMIN_COORDINATOR_ROLES);
   const { activeRole } = useAuth();
   const { studentId } = useParams<{ studentId: string }>();
-  // Back goes to whichever portal's list opened this page.
-  const back =
+  const searchParams = useSearchParams();
+  const from = safeFrom(searchParams.get('from'));
+  const fromLabel = (searchParams.get('fromLabel') ?? '').slice(0, 80);
+  // Back goes to the exact list that opened this page when it said so,
+  // otherwise to whichever portal's list.
+  const back = from
+    ? { href: from, he: `← חזרה${fromLabel ? ` ל${fromLabel}` : ''}`, en: `← Back${fromLabel ? ` to ${fromLabel}` : ''}` }
+    :
     activeRole === 'grad_school_head'
       ? { href: '/grad_school_head/dashboard?tab=students', he: '← חזרה לרשימת הסטודנטים', en: '← Back to Students List' }
       : activeRole === 'program_head'

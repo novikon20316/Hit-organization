@@ -220,6 +220,8 @@ export async function sendMilestoneDeadlineReminders(): Promise<void> {
     if (data.dueDateWaitsForPrevious) continue;
     // Student hasn't signed up yet: their time isn't running.
     if (data.dueDatePausedUntilSignup) continue;
+    // Frozen: the student withdrew / stopped studies (studentWithdrawalController.ts).
+    if (data.frozenByWithdrawal) continue;
 
     const studentIds: string[] = data.studentIds ?? [];
     if (studentIds.length === 0) continue;
@@ -330,6 +332,7 @@ export async function sendSupervisorPendingReviewReminders(): Promise<void> {
 
   for (const doc of snap.docs) {
     const data = doc.data();
+    if (data.frozenByWithdrawal) continue;
     const supervisorId: string | undefined = data.supervisorId;
     const submittedAt: Date | null = data.submittedAt?.toDate?.() ?? null;
     if (!supervisorId || !submittedAt) continue;

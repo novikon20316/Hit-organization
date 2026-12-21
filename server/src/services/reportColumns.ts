@@ -175,8 +175,18 @@ const ENGAGEMENT_COLUMNS: ReportColumn[] = [
   { key: 'currentStatus', he: 'סטטוס אבן הדרך הנוכחית', en: 'Current Milestone Status', type: 'text', group: GROUP.progress, labels: MILESTONE_STATUS },
   { key: 'currentDueDate', he: 'תאריך יעד נוכחי', en: 'Current Due Date', type: 'date', group: GROUP.progress },
   { key: 'daysUntilDue', he: 'ימים עד תאריך היעד', en: 'Days Until Due', type: 'number', group: GROUP.progress },
+  // Since the previous milestone was finished (or the project started).
   { key: 'daysInStage', he: 'ימים בשלב', en: 'Days in Stage', type: 'number', group: GROUP.progress },
+  { key: 'daysInProject', he: 'ימים בתזה/בפרויקט', en: 'Days in Thesis/Project', type: 'number', group: GROUP.progress },
   { key: 'isOverdue', he: 'חריגה', en: 'Overdue', type: 'boolean', group: GROUP.progress },
+  // The project is frozen because its student left (studentWithdrawalController.ts).
+  {
+    key: 'projectFrozen', he: 'פרויקט מוקפא', en: 'Project frozen', type: 'text', group: GROUP.progress,
+    labels: {
+      withdrew: { he: 'מוקפא — הסטודנט/ית פרש/ה', en: 'Frozen — student withdrew' },
+      stopped_studies: { he: 'מוקפא — הסטודנט/ית הפסיק/ה לימודים', en: 'Frozen — student stopped studies' },
+    },
+  },
   { key: 'isStuck', he: 'תקוע', en: 'Stuck', type: 'boolean', group: GROUP.progress },
   { key: 'milestonesDone', he: 'אבני דרך שהושלמו', en: 'Milestones Done', type: 'number', group: GROUP.progress },
   { key: 'milestonesTotal', he: 'סך אבני הדרך', en: 'Total Milestones', type: 'number', group: GROUP.progress },
@@ -226,13 +236,15 @@ const STUDENT_STATUS_COLUMN: ReportColumn = {
     completed: { he: 'סיים', en: 'Completed' },
     inactive: { he: 'לא פעיל', en: 'Inactive' },
     no_project: { he: 'טרם בחר מנחה/פרויקט/תזה', en: 'No supervisor/project yet' },
+    withdrew: { he: 'פרש', en: 'Withdrew' },
+    stopped_studies: { he: 'הפסיק לימודים', en: 'Stopped studies' },
   },
 };
 
 const LAYOUTS: Record<string, ReportLayout> = {
   'full-status': {
     columns: ENGAGEMENT_COLUMNS.flatMap((c) => (c.key === 'studentName' ? [c, STUDENT_STATUS_COLUMN] : [c])),
-    defaults: ['studentName', 'studentStatus', 'faculty', 'advisorName', 'project', 'milestone', 'daysInStage', 'isOverdue'],
+    defaults: ['studentName', 'studentStatus', 'faculty', 'advisorName', 'project', 'milestone', 'daysInStage', 'daysInProject', 'isOverdue'],
   },
   'no-advisor': {
     columns: ENGAGEMENT_COLUMNS,

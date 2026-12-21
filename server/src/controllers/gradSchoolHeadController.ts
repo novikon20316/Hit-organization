@@ -15,7 +15,7 @@ import { Response } from 'express';
 import { db } from '../config/firebase.js';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import {
-  computeMilestoneProgress,
+  computeMilestoneProgress, computeProjectProgress,
   facultyName,
   trackTypeOf,
   urgencyFromAge,
@@ -134,7 +134,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
       supervisorName: string;
       facultyId: string;
       currentMilestone: string;
-      daysInStage: number;
+      daysInStage: number; daysInProject: number | null;
       trackType: string;
     }> = [];
     // One row per master's project, carrying the same per-category flags the
@@ -157,7 +157,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
       trackType: string;
       currentMilestone: string;
       currentMilestoneHe: string;
-      daysInStage: number;
+      daysInStage: number; daysInProject: number | null;
       active: boolean;
       stuck: boolean;
       completed: boolean;
@@ -177,7 +177,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
       summary.total++;
 
       const projectMilestones = milestonesByProject[doc.id] ?? [];
-      const progress = computeMilestoneProgress(projectMilestones);
+      const progress = computeProjectProgress(projectMilestones, data);
 
       if (data.status === 'active' || data.status === 'in_progress') summary.active++;
       if (progress.isStuck) summary.stuck++;
@@ -206,6 +206,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
         currentMilestone: progress.current?.nameEn ?? progress.current?.type ?? '',
         currentMilestoneHe: progress.current?.nameHe ?? progress.current?.nameEn ?? progress.current?.type ?? '',
         daysInStage: progress.daysInStage,
+        daysInProject: progress.daysInProject,
         active: isActive,
         stuck: progress.isStuck,
         completed: isCompleted,
@@ -221,6 +222,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
             facultyId,
             currentMilestone: progress.current?.nameEn ?? progress.current?.type ?? '',
             daysInStage: progress.daysInStage,
+            daysInProject: progress.daysInProject,
             trackType: trackTypeOf(data.projectType),
           });
         });

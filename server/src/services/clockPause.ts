@@ -71,6 +71,10 @@ export async function resumeProjectClock(
 
   const active: ClockPause | undefined = project.activeClockPause ?? undefined;
   if (!active) throw new Error('The deadline clock is not currently paused for this project.');
+  // Frozen because the student left — undone only from the student page.
+  if (active.reason === 'withdrew' || active.reason === 'stopped_studies') {
+    throw new Error('This project is frozen because its student left. Undo that on the student page.');
+  }
 
   const resumed: ClockPause = {
     ...active,

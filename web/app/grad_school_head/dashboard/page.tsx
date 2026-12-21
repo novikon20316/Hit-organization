@@ -18,6 +18,8 @@
 import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/components/ImportedProjectFixes';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { compareByLastName } from '@/lib/personName';
+import { SupervisorsOverviewTab } from '@/components/staff/SupervisorsOverviewTab';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useRequireRole } from '@/hooks/useRequireRole';
@@ -48,8 +50,8 @@ import type { AdminUserRecord } from '@/app/admin/panel/types';
 
 const GRAD_SCHOOL_HEAD_ROLES: AppRole[] = ['grad_school_head', 'system_admin'];
 
-type GradSchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'staff' | 'students' | 'ungraded';
-const GRAD_SCHOOL_HEAD_TABS: GradSchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'staff', 'students', 'ungraded'];
+type GradSchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'staff' | 'students' | 'supervisors' | 'ungraded';
+const GRAD_SCHOOL_HEAD_TABS: GradSchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'staff', 'students', 'supervisors', 'ungraded'];
 const isGradSchoolHeadTab = (v: string | null): v is GradSchoolHeadTab => !!v && (GRAD_SCHOOL_HEAD_TABS as string[]).includes(v);
 
 type ApprovalType = 'supervisor' | 'proposal' | 'thesis' | 'examiners' | 'final_grade' | 'template';
@@ -87,6 +89,7 @@ interface FacultyProject {
   currentMilestone: string;
   currentMilestoneHe: string;
   daysInStage: number;
+  daysInProject?: number | null;
   active: boolean;
   stuck: boolean;
   completed: boolean;
@@ -122,6 +125,7 @@ interface StuckStudent {
   supervisorName: string;
   currentMilestone: string;
   daysInStage: number;
+  daysInProject?: number | null;
 }
 interface ExaminerLoad {
   examinerName: string;
@@ -158,10 +162,11 @@ const TAB_SUBTITLE: Record<GradSchoolHeadTab, { he: string; en: string }> = {
   grades: { he: 'ציונים סופיים שאושרו', en: 'Approved final grades' },
   staff: { he: 'חשבונות סגל', en: 'Staff accounts' },
   students: { he: 'רשימת הסטודנטים', en: 'The students list' },
+  supervisors: { he: 'המנחים — מי מנחה כעת ובעבר, וכמה', en: 'Supervisors — who supervises now and before, and how many' },
   ungraded: { he: 'סטודנטים ללא ציון ממוצע', en: 'Students without a grade average' },
 };
 // Tabs about people, not project progress: no progress tiles over them.
-const TABS_WITHOUT_SUMMARY: GradSchoolHeadTab[] = ['staff', 'students', 'ungraded'];
+const TABS_WITHOUT_SUMMARY: GradSchoolHeadTab[] = ['staff', 'students', 'supervisors', 'ungraded'];
 
 const URGENCY_COLOR: Record<PendingApproval['urgency'], string> = {
   high: 'var(--danger)',
@@ -694,6 +699,8 @@ function GradSchoolHeadDashboardContent() {
             studentDetailHref={(id) => `/administrative_coordinator/dashboard/students/${id}`}
           />
         </div>
+      ) : tab === 'supervisors' ? (
+        <SupervisorsOverviewTab backHref="/grad_school_head/dashboard?tab=supervisors" />
       ) : tab === 'ungraded' ? (
         <div data-field-guide-id="ungradedList">
           <FieldGuideOverlay guideKey={UNGRADED_TAB_GUIDE_KEY} steps={UNGRADED_TAB_FIELD_GUIDE} />
@@ -772,7 +779,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
   const titleOf = (p: FacultyProject) => (lang === 'he' ? p.titleHe : p.titleEn);
   // Stuck/overdue lists read best longest-waiting first; the rest by student name.
   const sorted = [...rows].sort((a, b) =>
-    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : (a.studentNames[0] ?? '').localeCompare(b.studentNames[0] ?? ''),
+    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : compareByLastName(a.studentNames[0], b.studentNames[0]),
   );
   const facultyLabel = summary ? (lang === 'he' ? summary.facultyNameHe : summary.facultyNameEn) : facultyId;
 
@@ -818,6 +825,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מנחה' : 'Supervisor'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שלב נוכחי' : 'Current stage'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'ימים בשלב' : 'Days in stage'}</th>
+                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'ימים בתזה' : 'Days in thesis'}</th>
                 <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מצב' : 'Status'}</th>
               </tr>
             </thead>
@@ -848,6 +856,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, record
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.supervisorName || '—'}</td>
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{stage || '—'}</td>
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.daysInStage}</td>
+                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.daysInProject ?? '—'}</td>
                     <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
                       <div className="flex flex-wrap gap-1.5">
                         {p.stuck && <span className="rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">{lang === 'he' ? 'תקוע' : 'Stuck'}</span>}

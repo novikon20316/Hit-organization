@@ -12,6 +12,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { SupervisorsOverviewTab } from '@/components/staff/SupervisorsOverviewTab';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useRequireRole } from '@/hooks/useRequireRole';
@@ -53,6 +54,7 @@ interface StudentRow {
   currentMilestone: string;
   currentMilestoneHe?: string;
   daysInStage: number;
+  daysInProject?: number | null;
   deadline: string | null;
   isOverdue: boolean;
   isActivelyPaused: boolean;
@@ -97,7 +99,7 @@ function ProgramHeadDashboardContent() {
   const [facultyId, setFacultyId] = useState('');
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const [supervisorLoads, setSupervisorLoads] = useState<SupervisorLoad[]>([]);
+  const [, setSupervisorLoads] = useState<SupervisorLoad[]>([]);
   const [stats, setStats] = useState({ totalStudents: 0, activeStudents: 0, overdueCount: 0, pendingCount: 0 });
   const [staff, setStaff] = useState<AdminUserRecord[]>([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -379,8 +381,8 @@ function ProgramHeadDashboardContent() {
                 <thead>
                   <tr className="bg-program-head-surface-container-low">
                     {(lang === 'he'
-                      ? ['שם הסטודנט', 'מסלול', 'מנחה', 'שלב נוכחי', 'ימים בשלב', 'תאריך יעד', 'מצב', 'פעולות']
-                      : ['Student name', 'Track', 'Supervisor', 'Current stage', 'Days in stage', 'Due date', 'Status', 'Actions']
+                      ? ['שם הסטודנט', 'מסלול', 'מנחה', 'שלב נוכחי', 'ימים בשלב', 'ימים בתזה', 'תאריך יעד', 'מצב', 'פעולות']
+                      : ['Student name', 'Track', 'Supervisor', 'Current stage', 'Days in stage', 'Days in thesis', 'Due date', 'Status', 'Actions']
                     ).map((title) => (
                       <th key={title} scope="col" className="whitespace-nowrap border-b border-program-head-outline-variant px-3 py-2 text-start font-semibold text-program-head-on-surface">{title}</th>
                     ))}
@@ -407,6 +409,7 @@ function ProgramHeadDashboardContent() {
                         <td className={cell}>{st.supervisorName}</td>
                         <td className={cell}>{(lang === 'he' && st.currentMilestoneHe) || st.currentMilestone || '—'}</td>
                         <td className={cell}>{st.daysInStage}</td>
+                        <td className={cell}>{st.daysInProject ?? '—'}</td>
                         <td className={cell}>{st.deadline ? new Date(st.deadline).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-US') : '—'}</td>
                         <td className={cell}>
                           {st.isOverdue
@@ -498,23 +501,9 @@ function ProgramHeadDashboardContent() {
           {approvals.length === 0 && <p className="text-sm text-program-head-on-surface-variant">✅ {lang === 'he' ? 'אין פריטים ממתינים' : 'Nothing pending'}</p>}
         </div>
       ) : tab === 'supervisors' ? (
-        <div data-field-guide-id="supervisorList" className="grid gap-3 sm:grid-cols-2">
+        <div data-field-guide-id="supervisorList">
           <FieldGuideOverlay guideKey={SUPERVISORS_TAB_GUIDE_KEY} steps={SUPERVISORS_TAB_FIELD_GUIDE} />
-          {supervisorLoads.map((sv, i) => (
-            <div key={i} className="role-rail rounded-program-head border border-program-head-outline-variant bg-program-head-surface-container-lowest p-4" style={{ '--rail-color': facultyColor } as React.CSSProperties}>
-              <p className="text-sm font-semibold text-program-head-on-surface">👨‍🏫 {sv.supervisorName}</p>
-              <p className="mt-0.5 text-xs text-program-head-on-surface-variant" dir="ltr">
-                {sv.supervisorEmail}
-              </p>
-              <div className="mt-2">
-                <p className="text-xl font-semibold" style={{ color: facultyColor }}>
-                  {sv.activeStudents}
-                </p>
-                <p className="text-xs text-program-head-on-surface-variant">{lang === 'he' ? 'מונחים פעילים' : 'Active advisees'}</p>
-              </div>
-            </div>
-          ))}
-          {supervisorLoads.length === 0 && <p className="text-sm text-program-head-on-surface-variant">👨‍🏫 {lang === 'he' ? 'אין מנחים' : 'No supervisors'}</p>}
+          <SupervisorsOverviewTab backHref="/program_head/dashboard?tab=supervisors" />
         </div>
       ) : tab === 'staff' ? (
         <div data-field-guide-id="staffList">

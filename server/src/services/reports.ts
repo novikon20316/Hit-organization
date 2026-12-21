@@ -14,6 +14,7 @@ import { academicYearOf, academicYearToHebrew } from './hebrewYear.js';
 import { milestonesOf, reportDetails, studentGrade, toIso, type ReportDetails } from './reportDetails.js';
 import {
   computeMilestoneProgress,
+  computeProjectProgress,
   facultyName,
   MilestoneDoc,
   STUCK_THRESHOLD_DAYS,
@@ -116,6 +117,11 @@ export interface EngagementRecord {
   currentMilestoneOrder: number | null;
   enteredStageAt: string | null;
   daysInStage: number;
+  /** Days since the project/thesis started (clock pauses excluded). */
+  daysInProject: number | null;
+  /** Why the project is frozen, if it is: 'withdrew' | 'stopped_studies'
+   *  (the student left — studentWithdrawalController.ts). */
+  projectFrozen: string | null;
   isOverdue: boolean;
   isStuck: boolean;
   isClosed: boolean;
@@ -208,7 +214,7 @@ export async function gatherEngagements(
   for (const project of projects) {
     const isClosed = CLOSED_STATUSES.has(project.status);
     const projectMilestones = milestonesByProject[project.id] ?? [];
-    const progress = computeMilestoneProgress(projectMilestones);
+    const progress = computeProjectProgress(projectMilestones, project);
     const fname = facultyName(project.facultyId ?? '');
     const advisor = project.supervisorId ? usersById[project.supervisorId] : undefined;
     const secondaryAdvisor = project.secondarySupervisorId ? usersById[project.secondarySupervisorId] : undefined;
@@ -273,6 +279,8 @@ export async function gatherEngagements(
         ),
         enteredStageAt: null,
         daysInStage: progress.daysInStage,
+        daysInProject: progress.daysInProject,
+        projectFrozen: typeof project.frozenReason === 'string' ? project.frozenReason : null,
         isOverdue: progress.isOverdue,
         isStuck: progress.isStuck,
         isClosed,
@@ -298,7 +306,9 @@ export async function fullStatusReport(filters: ReportFilters) {
   const accountActive = await accountActiveById(records.map((r) => r.studentId).filter(Boolean));
   const rows: Record<string, unknown>[] = records.map((r) => ({
     ...r,
-    studentStatus: r.studentId && accountActive[r.studentId] === false ? 'inactive'
+    // Withdrew / stopped studies first: those accounts are also inactive.
+    studentStatus: r.studentId && accountActive[`w:${r.studentId}`] ? accountActive[`w:${r.studentId}`]
+      : r.studentId && accountActive[r.studentId] === false ? 'inactive'
       : r.projectStatus === 'completed' ? 'completed'
       : INACTIVE_PROJECT_STATUSES.has(r.projectStatus) ? 'inactive'
       : 'active',
@@ -306,10 +316,19 @@ export async function fullStatusReport(filters: ReportFilters) {
   return [...rows, ...(await studentsWithoutProject(filters))];
 }
 
-async function accountActiveById(ids: string[]): Promise<Record<string, boolean>> {
+/** id → account active; `w:${id}` → 'withdrew' | 'stopped_studies' when the
+ *  student left (studentWithdrawalController.ts). */
+async function accountActiveById(ids: string[]): Promise<Record<string, any>> {
   const unique = [...new Set(ids)];
   const snaps = unique.length > 0 ? await db.getAll(...unique.map((id) => db.collection('users').doc(id))) : [];
-  return Object.fromEntries(snaps.filter((s) => s.exists).map((s) => [s.id, s.data()!.isActive !== false]));
+  const out: Record<string, any> = {};
+  for (const s of snaps) {
+    if (!s.exists) continue;
+    out[s.id] = s.data()!.isActive !== false;
+    const kind = s.data()!.studentWithdrawal?.kind;
+    if (kind) out[`w:${s.id}`] = kind;
+  }
+  return out;
 }
 
 /** Students in the caller's scope who are on no project at all (any status). */
@@ -341,7 +360,7 @@ async function studentsWithoutProject(filters: ReportFilters): Promise<Record<st
       studentName: u.displayName ?? '',
       studentIdNumber: u.studentId ?? null,
       studentEmail: u.email ?? null,
-      studentStatus: u.isActive === false ? 'inactive' : 'no_project',
+      studentStatus: u.studentWithdrawal?.kind ?? (u.isActive === false ? 'inactive' : 'no_project'),
       facultyId,
       facultyNameHe: fname.he,
       facultyNameEn: fname.en,

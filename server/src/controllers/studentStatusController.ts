@@ -12,6 +12,7 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { getStudentStatusConfig, updateStudentStatusConfig } from '../services/studentStatuses.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { L } from '../utils/localize.js';
+import { logAuditEvent } from '../services/auditLog.js';
 import { clientMessage } from '../utils/clientError.js';
 
 const db = admin.firestore();
@@ -104,6 +105,15 @@ export const setStudentStatus = async (req: AuthenticatedRequest, res: Response)
     }
 
     await db.collection('users').doc(studentId).update(update);
+    await logAuditEvent({
+      userId: req.user!.uid,
+      userRole: req.user!.role,
+      action: 'student_status_changed',
+      entityType: 'user',
+      entityId: studentId,
+      oldValue: { primaryStatus: student.primaryStatus ?? null, secondaryStatus: student.secondaryStatus ?? null },
+      newValue: { primaryStatus: primaryStatus ?? student.primaryStatus ?? null, secondaryStatus: secondaryStatus ?? student.secondaryStatus ?? null },
+    });
     return res.status(200).json({ success: true, message: L(req, 'Status updated.', 'הסטטוס עודכן.') });
   } catch (error: any) {
     console.error('setStudentStatus error:', error);

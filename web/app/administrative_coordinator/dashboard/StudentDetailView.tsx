@@ -259,13 +259,37 @@ export function StudentDetailView({ studentId, back }: {
 
       {!loadingData && !error && student && activeTab === 'overview' && (
         <div className="mt-4 grid gap-4">
+          {data?.withdrawal && (
+            <div role="status" className="rounded-administrative-coordinator border border-danger bg-danger-bg p-4 text-sm text-danger">
+              <p className="font-semibold">⛔ {withdrawalLabel(data.withdrawal.kind, lang)} · {formatDate(data.withdrawal.at, lang)}{data.withdrawal.byName ? ` · ${data.withdrawal.byName}` : ''}</p>
+              <p className="mt-1">
+                {lang === 'he'
+                  ? `הכניסה למערכת חסומה. ${data.withdrawal.projectFrozen ? 'הפרויקט/התזה מוקפאים באבן הדרך הנוכחית — אין תזכורות ואין חריגות.' : 'הפרויקט לא הוקפא (סטודנטים אחרים בקבוצה ממשיכים).'}`
+                  : `Login is blocked. ${data.withdrawal.projectFrozen ? 'The project/thesis is frozen at its current milestone — no reminders, nothing turns overdue.' : 'The project was not frozen (other students in the group continue).'}`}
+              </p>
+              {data.withdrawal.reason && <p className="mt-1 whitespace-pre-wrap text-ink">{data.withdrawal.reason}</p>}
+            </div>
+          )}
           {/* What matters about the student first: the average so far, where
               they are now, and the courses behind their project. Personal
               details are in the Students Report (showPersonal covers staff
               who don't have that list). */}
           <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-lg font-semibold text-administrative-coordinator-on-surface">👤 {student.name}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-lg font-semibold text-administrative-coordinator-on-surface">👤 {student.name}</p>
+                {/* Thesis or project, at a glance. */}
+                {(project?.kind || student.track) && (
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${(project?.kind ?? student.track) === 'thesis' ? 'bg-[#EFEBF6] text-[#6E5A99]' : 'bg-[#E9F0F5] text-[#3E6C8C]'}`}>
+                    {(project?.kind ?? student.track) === 'thesis' ? (lang === 'he' ? '📘 תזה' : '📘 Thesis') : (lang === 'he' ? '🛠️ פרויקט' : '🛠️ Project')}
+                  </span>
+                )}
+                {data?.withdrawal && (
+                  <span className="rounded-full bg-danger-bg px-2.5 py-0.5 text-xs font-semibold text-danger">
+                    {withdrawalLabel(data.withdrawal.kind, lang)}
+                  </span>
+                )}
+              </div>
               {/* Staff who edit details in the Students Report can also edit
                   them here (the card itself is lower down for everyone else). */}
               {!showPersonal && (
@@ -283,7 +307,7 @@ export function StudentDetailView({ studentId, back }: {
                 student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : null,
                 student.degreeType ? (student.degreeType === 'masters' ? (lang === 'he' ? 'תואר שני' : "Master's") : (lang === 'he' ? 'תואר ראשון' : "Bachelor's")) : null,
                 majorCellText(student, lang) === '—' ? null : majorCellText(student, lang),
-                student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}` : null,
+                student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}${student.yearOfStudyDerived ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}` : null,
               ].filter(Boolean).join(' · ')}
             </p>
             {/* The project/thesis, merged into the header on a tinted panel. */}
@@ -299,7 +323,9 @@ export function StudentDetailView({ studentId, back }: {
                     </div>
                     <div>
                       <dt className="text-xs text-administrative-coordinator-on-surface-variant">🎓 {lang === 'he' ? 'שנת לימודים' : 'Year of study'}</dt>
-                      <dd className="font-medium text-administrative-coordinator-on-surface">{student.yearOfStudy ?? '—'}</dd>
+                      <dd className="font-medium text-administrative-coordinator-on-surface" title={student.yearOfStudyDerived ? (lang === 'he' ? 'מחושב לפי שנת ההתחלה' : 'Counted from the start year') : undefined}>
+                        {student.yearOfStudy ?? '—'}{student.yearOfStudyDerived && student.yearOfStudy ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}
+                      </dd>
                     </div>
                     <div>
                       <dt className="text-xs text-administrative-coordinator-on-surface-variant">📆 {lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)'}</dt>
@@ -508,6 +534,14 @@ export function StudentDetailView({ studentId, back }: {
           </div>
           )}
 
+          {/* The latest entries of the event log, so changes are visible
+              without opening the log tab. */}
+          <RecentEventsCard studentId={student.id} onShowAll={() => confirmLeave(() => setActiveTab('log'))} />
+
+          {data?.canSetWithdrawal && (
+            <WithdrawalCard studentId={student.id} withdrawal={data.withdrawal ?? null} onChanged={loadDetail} />
+          )}
+
           {/* Final report link — revoke (e.g. emailed to a wrong address)
               and send the student a fresh one. Only once a link exists. */}
           {data?.finalReport?.hasLink && data.finalReport.canRevoke && (
@@ -567,6 +601,139 @@ export function StudentDetailView({ studentId, back }: {
  *  thread as the Chats tab on /notifications (including messages sent from
  *  the Students Report's "Send message"), embedded instead of linked. */
 type TimelineEvent = Awaited<ReturnType<typeof apiClient.getStudentTimeline>>['events'][number];
+
+function withdrawalLabel(kind: 'withdrew' | 'stopped_studies', lang: 'he' | 'en'): string {
+  return kind === 'withdrew' ? (lang === 'he' ? 'פרש/ה' : 'Withdrew') : (lang === 'he' ? 'הפסיק/ה לימודים' : 'Stopped studies');
+}
+
+/** The 5 newest log events on the overview, with a way into the full log. */
+function RecentEventsCard({ studentId, onShowAll }: { studentId: string; onShowAll: () => void }) {
+  const { lang } = useLanguage();
+  const he = lang === 'he';
+  const [events, setEvents] = useState<TimelineEvent[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.getStudentTimeline(studentId)
+      .then((res) => { if (!cancelled) setEvents(res.events); })
+      .catch(() => { if (!cancelled) setEvents([]); });
+    return () => { cancelled = true; };
+  }, [studentId]);
+  return (
+    <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-administrative-coordinator-on-surface">📜 {he ? 'אירועים ושינויים אחרונים' : 'Latest events and changes'}</p>
+        <button type="button" onClick={onShowAll} className="text-xs font-semibold text-administrative-coordinator-primary hover:underline">
+          {he ? 'ליומן המלא ←' : 'Full log →'}
+        </button>
+      </div>
+      {!events ? (
+        <p className="mt-2 text-sm text-administrative-coordinator-on-surface-variant">{he ? 'טוען…' : 'Loading…'}</p>
+      ) : events.length === 0 ? (
+        <p className="mt-2 text-sm text-administrative-coordinator-on-surface-variant">{he ? 'עדיין אין אירועים בתיק' : 'No events yet'}</p>
+      ) : (
+        <ul className="mt-2 grid gap-1.5">
+          {events.slice(0, 5).map((e) => (
+            <li key={e.id} className="text-sm text-administrative-coordinator-on-surface">
+              <span className="text-xs text-administrative-coordinator-on-surface-variant">{e.at ? new Date(e.at).toLocaleDateString(he ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span>
+              {' · '}<span className="font-semibold">{he ? e.labelHe : e.labelEn}</span>
+              {(he ? e.milestoneNameHe : e.milestoneNameEn) && <span> · {he ? e.milestoneNameHe : e.milestoneNameEn}</span>}
+              {e.change && <span dir="ltr" className="ms-1 text-administrative-coordinator-on-surface-variant">({e.change})</span>}
+              {e.actorName && <span className="text-xs text-administrative-coordinator-on-surface-variant"> · {e.actorName}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Mark the student as withdrew / stopped studies, or undo it — see
+ *  server/src/controllers/studentWithdrawalController.ts. */
+function WithdrawalCard({ studentId, withdrawal, onChanged }: {
+  studentId: string;
+  withdrawal: NonNullable<StudentDetail['withdrawal']> | null;
+  onChanged: () => Promise<void> | void;
+}) {
+  const { lang } = useLanguage();
+  const he = lang === 'he';
+  const [kind, setKind] = useState<'withdrew' | 'stopped_studies'>('withdrew');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const mark = async () => {
+    const ok = window.confirm(he
+      ? `לסמן את הסטודנט/ית כ"${withdrawalLabel(kind, 'he')}"? הכניסה למערכת תיחסם והפרויקט/התזה יוקפאו באבן הדרך הנוכחית. אפשר לבטל בהמשך.`
+      : `Mark the student as "${withdrawalLabel(kind, 'en')}"? Their login will be blocked and the project/thesis frozen at its current milestone. This can be undone.`);
+    if (!ok) return;
+    setBusy(true); setError('');
+    try {
+      await apiClient.setStudentWithdrawal(studentId, kind, reason.trim() || undefined);
+      setReason('');
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : he ? 'העדכון נכשל' : 'Update failed');
+    } finally { setBusy(false); }
+  };
+
+  const undo = async () => {
+    const ok = window.confirm(he
+      ? 'להחזיר את הסטודנט/ית ללימודים? הכניסה תיפתח, הפרויקט ימשיך מאותה אבן דרך ותאריכי היעד הפתוחים יידחו בזמן שהיה מוקפא.'
+      : 'Return the student to studies? Login reopens, the project continues from the same milestone and open due dates move forward by the frozen time.');
+    if (!ok) return;
+    setBusy(true); setError('');
+    try {
+      const res = await apiClient.clearStudentWithdrawal(studentId);
+      if (!res.signInRestored) {
+        alert(he ? 'הסימון בוטל, אך החשבון נעול מסיבת אבטחה — מנהל המערכת צריך לשחרר אותו.' : 'Undone, but the account is locked for a security reason — the system admin must release it.');
+      }
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : he ? 'העדכון נכשל' : 'Update failed');
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="rounded-administrative-coordinator border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
+      <p className="text-sm font-semibold text-administrative-coordinator-on-surface">🚪 {he ? 'סטטוס לימודים' : 'Study status'}</p>
+      {withdrawal ? (
+        <>
+          <p className="mt-1 text-sm text-administrative-coordinator-on-surface-variant">
+            {he ? 'מסומן/ת כ:' : 'Marked as:'} <span className="font-semibold text-danger">{withdrawalLabel(withdrawal.kind, lang)}</span>
+          </p>
+          <button type="button" disabled={busy} onClick={undo} className="mt-3 rounded-lg bg-success px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60">
+            {busy ? '…' : he ? '↩ החזרה ללימודים (ביטול הסימון)' : '↩ Back to studies (undo)'}
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
+            {he ? 'סימון חוסם את הכניסה של הסטודנט/ית ומקפיא את הפרויקט/התזה באבן הדרך הנוכחית. בדוחות יופיע אם פרש/ה או הפסיק/ה לימודים.' : 'Marking blocks the student’s login and freezes the project/thesis at its current milestone. Reports show whether they withdrew or stopped studies.'}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3 text-sm" role="radiogroup" aria-label={he ? 'סיבה' : 'Kind'}>
+            {(['withdrew', 'stopped_studies'] as const).map((k) => (
+              <label key={k} className="inline-flex items-center gap-1.5 text-administrative-coordinator-on-surface">
+                <input type="radio" name="withdrawal-kind" checked={kind === k} onChange={() => setKind(k)} />
+                {withdrawalLabel(k, lang)}
+              </label>
+            ))}
+          </div>
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={2}
+            placeholder={he ? 'הערה / סיבה (לא חובה)' : 'Note / reason (optional)'}
+            className="mt-2 w-full rounded-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-low px-3 py-1.5 text-sm text-administrative-coordinator-on-surface focus:border-administrative-coordinator-primary focus:outline-none"
+          />
+          <button type="button" disabled={busy} onClick={mark} className="mt-2 rounded-lg bg-danger px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60">
+            {busy ? '…' : he ? 'סמן/י' : 'Mark'}
+          </button>
+        </>
+      )}
+      {error && <p className="mt-2 text-sm text-danger" role="alert">{error}</p>}
+    </div>
+  );
+}
 
 const LOG_TONE: Record<string, string> = {
   milestone_rejected: 'bg-danger',

@@ -116,6 +116,17 @@ export const GRAD_SCHOOL_HEAD_NAV_SECTIONS: SidebarSection[] = [
             isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'students',
           },
           {
+            key: 'supervisors',
+            icon: '👨‍🏫',
+            href: '/grad_school_head/dashboard?tab=supervisors',
+            label: { he: 'רשימת מנחים', en: 'Supervisors List' },
+            description: {
+              he: 'כל המנחים: מי מנחה כעת ומי בעבר, כמה ואת מי.',
+              en: 'Every supervisor: who supervises now or before, how many and whom.',
+            },
+            isActive: (pathname, sp) => pathname === '/grad_school_head/dashboard' && sp.get('tab') === 'supervisors',
+          },
+          {
             key: 'grades',
             icon: '🎓',
             href: '/grad_school_head/dashboard?tab=grades',

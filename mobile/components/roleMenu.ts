@@ -260,6 +260,7 @@ const GRAD_SCHOOL_HEAD: NavEntry[] = [
   ]),
   group('students', '🧑‍🎓', STUDENTS, [
     { key: 'students', icon: '🧑‍🎓', href: gradHead('students'), label: { he: 'רשימת סטודנטים', en: 'Students List' } },
+    { key: 'supervisors', icon: '👨‍🏫', href: gradHead('supervisors'), label: { he: 'רשימת מנחים', en: 'Supervisors List' } },
     { key: 'grades', icon: '🏅', href: gradHead('grades'), label: { he: 'ציונים מאושרים', en: 'Approved Grades' } },
   ]),
   group('followUp', '⏳', { he: 'מעקב', en: 'Follow-up' }, [

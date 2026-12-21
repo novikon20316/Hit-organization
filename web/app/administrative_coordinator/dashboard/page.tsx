@@ -291,7 +291,9 @@ function AdministrativeCoordinatorDashboardContent() {
   // supervisorId when present (two supervisors can share a display name);
   // falls back to a name-keyed bucket for legacy/unassigned projects with
   // no supervisorId at all.
-  const [viewingSupervisorKey, setViewingSupervisorKey] = useState<string | null>(null);
+  // Kept in the URL too (view= / supervisor=), so Back from a student page
+  // returns to the same supervisor's list.
+  const [viewingSupervisorKey, setViewingSupervisorKeyState] = useState<string | null>(() => searchParams.get('supervisor'));
   const [supervisorSearch, setSupervisorSearch] = useState('');
 
   const [examinerModalGroup, setExaminerModalGroup] = useState<ProjectGroup | null>(null);
@@ -300,7 +302,23 @@ function AdministrativeCoordinatorDashboardContent() {
   const [showNewProject, setShowNewProject] = useState(false);
   const [contactMember, setContactMember] = useState<ContactMember | null>(null);
   // Landing view: one row per student (default) or browse by supervisor.
-  const [groupsView, setGroupsView] = useState<'students' | 'supervisors'>('students');
+  const [groupsView, setGroupsViewState] = useState<'students' | 'supervisors'>(() => (searchParams.get('view') === 'supervisors' || searchParams.get('supervisor') ? 'supervisors' : 'students'));
+  const syncGroupsUrl = (view: 'students' | 'supervisors', supervisor: string | null) => {
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', 'groups');
+    params.set('view', view);
+    if (supervisor) params.set('supervisor', supervisor); else params.delete('supervisor');
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`);
+  };
+  const setGroupsView = (view: 'students' | 'supervisors') => { setGroupsViewState(view); syncGroupsUrl(view, null); };
+  const setViewingSupervisorKey = (key: string | null) => { setViewingSupervisorKeyState(key); syncGroupsUrl('supervisors', key); };
+  /** Where a student page opened from here goes back to. */
+  const studentReturn = (): { from: string; label: string } => ({
+    from: `${window.location.pathname}${window.location.search}`,
+    label: viewingSupervisorKey
+      ? (lang === 'he' ? `הסטודנטים של ${supervisorSummaries.find((x) => x.key === viewingSupervisorKey)?.name ?? ''}` : `${supervisorSummaries.find((x) => x.key === viewingSupervisorKey)?.name ?? ''}'s students`)
+      : (lang === 'he' ? 'רשימת הסטודנטים' : 'the students list'),
+  });
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [filePreviewFor, setFilePreviewFor] = useState<{ title: string; subtitle: string; submissionNote: string; fileUrls: string[] } | null>(null);
 
@@ -484,7 +502,7 @@ function AdministrativeCoordinatorDashboardContent() {
                 key={key}
                 type="button"
                 aria-pressed={groupsView === key}
-                onClick={() => { setGroupsView(key); setViewingSupervisorKey(null); }}
+                onClick={() => { setGroupsView(key); setViewingSupervisorKeyState(null); }}
                 className={`rounded-full px-3 py-1.5 text-xs font-medium ${groupsView === key ? 'bg-primary text-primary-ink' : 'text-ink'}`}
               >
                 {icon} {lang === 'he' ? heLabel : enLabel}
@@ -493,7 +511,11 @@ function AdministrativeCoordinatorDashboardContent() {
           </div>
 
           {groupsView === 'students' ? (
-            <StudentsByStudentView groups={groups} onEdit={setEditingStudentId} />
+            <StudentsByStudentView
+              groups={groups}
+              onEdit={setEditingStudentId}
+              studentHref={(uid) => `/administrative_coordinator/dashboard/students/${uid}?from=${encodeURIComponent('/administrative_coordinator/dashboard?tab=groups&view=students')}&fromLabel=${encodeURIComponent(lang === 'he' ? 'רשימת הסטודנטים' : 'the students list')}`}
+            />
           ) : !viewingSupervisorKey ? (
             <>
               <input
@@ -748,6 +770,10 @@ function AdministrativeCoordinatorDashboardContent() {
       <NewProjectModal open={showNewProject} onClose={() => setShowNewProject(false)} onCreated={fetchDashboard} />
       <StudentContactModal
         member={contactMember}
+        studentHref={(uid) => {
+          const r = studentReturn();
+          return `/administrative_coordinator/dashboard/students/${uid}?from=${encodeURIComponent(r.from)}&fromLabel=${encodeURIComponent(r.label)}`;
+        }}
         onClose={() => setContactMember(null)}
         onEdit={(uid) => { setContactMember(null); setEditingStudentId(uid); }}
       />

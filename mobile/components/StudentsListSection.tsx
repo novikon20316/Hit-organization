@@ -25,6 +25,7 @@ import { adminPanelStyles } from '../constants/styles';
 import { getDegreeTypeAccent, getTrackAccent } from './shared';
 import AddStudentModal from './modals/AddStudentModal';
 import DeleteStudentButton from './DeleteStudentButton';
+import { lastNameSortKey } from '../utils/personName';
 
 interface StudentRecord {
   id: string;
@@ -40,6 +41,8 @@ interface StudentRecord {
   isActive: boolean;
   /** When the student started (server reports.ts's studentStart) — ISO. */
   startDate?: string | null;
+  /** Counted from startDate when yearOfStudy isn't stored. */
+  derivedYearOfStudy?: number | null;
 }
 
 // Sorting — by default start year (oldest first), then name, as the grad
@@ -49,12 +52,12 @@ const startYearOf = (u: StudentRecord): number | null => (u.startDate ? new Date
 function sortValue(u: StudentRecord, key: SortKey): string | number | null {
   switch (key) {
     case 'start': return startYearOf(u);
-    case 'name': return u.displayName || null;
+    case 'name': return u.displayName ? lastNameSortKey(u.displayName) : null;
     case 'sid': return u.studentId || null;
     case 'email': return u.email || null;
     case 'major': return u.major;
     case 'track': return u.track;
-    case 'year': return u.yearOfStudy;
+    case 'year': return u.yearOfStudy ?? u.derivedYearOfStudy ?? null;
     case 'active': return u.hasActiveProject ? 1 : 0;
   }
 }
@@ -73,7 +76,7 @@ function sortStudents(list: StudentRecord[], key: SortKey, dir: 'asc' | 'desc'):
     const c = va === null || vb === null ? compareValues(va, vb) : compareValues(va, vb) * sign;
     if (c !== 0) return c;
     if (key !== 'name') {
-      const n = compareValues(a.displayName || null, b.displayName || null);
+      const n = compareValues(a.displayName ? lastNameSortKey(a.displayName) : null, b.displayName ? lastNameSortKey(b.displayName) : null);
       if (n !== 0) return n;
     }
     return compareValues(startYearOf(a), startYearOf(b));
@@ -206,7 +209,7 @@ export default function StudentsListSection({ lang, isRtl, canManageStudents = f
               { key: 'email', sortable: true, title: lang === 'he' ? 'אימייל' : 'Email', width: 190, render: (u) => <Cell isRtl={isRtl} muted>{u.email}</Cell> },
               { key: 'major', sortable: true, title: lang === 'he' ? 'חוג' : 'Major', width: 130, render: (u) => <Cell isRtl={isRtl} muted>{majorLabel(u.facultyId, u.major, lang) ?? facultyLabel(u.facultyId as FacultyId, lang)}</Cell> },
               { key: 'track', sortable: true, title: lang === 'he' ? 'מסלול' : 'Track', width: 80, render: (u) => <Cell isRtl={isRtl} muted>{getTrackAccent(u.track)?.label[lang] ?? '—'}</Cell> },
-              { key: 'year', sortable: true, title: lang === 'he' ? 'שנה' : 'Year', width: 55, render: (u) => <Cell isRtl={isRtl} muted>{u.yearOfStudy ?? '—'}</Cell> },
+              { key: 'year', sortable: true, title: lang === 'he' ? 'שנה' : 'Year', width: 55, render: (u) => <Cell isRtl={isRtl} muted>{u.yearOfStudy ?? u.derivedYearOfStudy ?? '—'}</Cell> },
               { key: 'active', sortable: true, title: lang === 'he' ? 'פרויקט פעיל' : 'Active project', width: 90, render: (u) => <Cell isRtl={isRtl} muted>{u.hasActiveProject ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No')}</Cell> },
               ...(canManageStudents ? [{
                 key: 'delete', title: lang === 'he' ? 'פעולות' : 'Actions', width: 110,

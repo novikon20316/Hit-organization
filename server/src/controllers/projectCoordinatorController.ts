@@ -27,7 +27,8 @@ import { normalizeCompletedCourses, normalizePrerequisites } from '../services/p
 import { effectiveName } from '../services/profileFields.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { L } from '../utils/localize.js';
-import { academicYearOf } from '../services/hebrewYear.js';
+import { academicYearOf, yearOfStudyFrom } from '../services/hebrewYear.js';
+import { studentStart } from '../services/reports.js';
 import { notifyUser } from '../services/notify.js';
 import { hasFinalReportLinks } from '../services/finalReport.js';
 import { formSignoffsComplete } from '../services/formSignoffs.js';
@@ -794,7 +795,8 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
     }
 
     const activeProjectId: string | null = studentData.hasActiveProject ? (studentData.activeProjectId ?? null) : null;
-    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate: string | null; prerequisites: ReturnType<typeof normalizePrerequisites> } | null = null;
+    let project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate: string | null; kind: 'thesis' | 'project'; prerequisites: ReturnType<typeof normalizePrerequisites> } | null = null;
+    let projectDataForStart: FirebaseFirestore.DocumentData = {};
     let milestoneRows: any[] = [];
     let currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null = null;
 
@@ -818,10 +820,13 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
           academicYear: projectData.academicYear
             || (projectData.projectStartDate?.toDate ? academicYearOf(projectData.projectStartDate.toDate()) : null),
           projectStartDate: projectData.projectStartDate?.toDate?.()?.toISOString() ?? null,
+          // Thesis or project — shown at the top of the student page.
+          kind: projectData.projectType === 'thesis' ? 'thesis' : 'project',
           // The courses this project required of its applicants.
           prerequisites: normalizePrerequisites(projectData.prerequisites),
         };
 
+        projectDataForStart = projectData;
         const milestonesSnap = await db.collection('milestones')
           .where('projectId', '==', activeProjectId)
           .where('studentIds', 'array-contains', studentId)
@@ -865,6 +870,9 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
       canRevoke: hasAnyRole(req.user, FINAL_REPORT_REVOKE_ROLES),
     };
 
+    const startDate = studentStart(studentData, projectDataForStart).date;
+    const derivedYear = startDate ? yearOfStudyFrom(startDate) : null;
+
     const grades: number[] = milestoneRows
       .map((m) => m.finalGradeByStudent?.[studentId] ?? m.finalGrade)
       .filter((g) => typeof g === 'number' && Number.isFinite(g));
@@ -874,6 +882,18 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
       // Staff who have the Students Report see and edit the personal details
       // there, so the page leaves them out; the other roles have no such list.
       personalDetailsInList: hasAnyRole(req.user, STUDENTS_REPORT_ROLES),
+      // Withdrew / stopped studies (studentWithdrawalController.ts) — shown
+      // at the top of the page; canSetWithdrawal = may mark it or undo it.
+      withdrawal: studentData.studentWithdrawal
+        ? {
+            kind: studentData.studentWithdrawal.kind,
+            reason: studentData.studentWithdrawal.reason ?? null,
+            at: studentData.studentWithdrawal.at?.toDate?.()?.toISOString?.() ?? null,
+            byName: studentData.studentWithdrawal.byName ?? null,
+            projectFrozen: studentData.studentWithdrawal.projectFrozen === true,
+          }
+        : null,
+      canSetWithdrawal: hasAnyRole(req.user, ['administrative_secretary', 'grad_school_head', 'program_head', 'faculty_admin', 'system_admin']),
       // Average of the current project's milestones graded so far.
       averageGrade: computeAverageGrade(grades),
       gradedCount: grades.length,
@@ -900,7 +920,10 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
         prerequisiteSubjects: [...prerequisiteSubjects].sort((a, b) => a.localeCompare(b)),
         email: studentData.email ?? '',
         phoneNumber: studentContact.phoneNumber,
-        yearOfStudy: studentData.yearOfStudy ?? null,
+        // Stored for students who signed up; for roster students who haven't,
+        // counted from their start (yearOfStudyDerived tells which).
+        yearOfStudy: studentData.yearOfStudy ?? derivedYear,
+        yearOfStudyDerived: studentData.yearOfStudy == null && derivedYear != null,
         // Thesis/project track — see config/studentTrack.ts. trackPolicy is
         // re-resolved live (not read off the student's own snapshotted copy)
         // so this always reflects the current config even for a student doc

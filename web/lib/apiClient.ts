@@ -921,6 +921,8 @@ export const apiClient = {
         isActive: boolean;
         /** When the student started (reports.ts's studentStart) — ISO. */
         startDate: string | null;
+        /** Counted from startDate, for students with no stored yearOfStudy. */
+        derivedYearOfStudy?: number | null;
       }>;
     }>('/api/admin/students-list', { method: 'GET' });
   },
@@ -2930,6 +2932,31 @@ export const apiClient = {
     }>('/api/project-coordinator/students-report', { method: 'GET' });
   },
 
+  /** Mark a student as withdrew / stopped studies: login off, project frozen. */
+  async setStudentWithdrawal(studentId: string, kind: 'withdrew' | 'stopped_studies', reason?: string) {
+    return request<{ success: boolean; projectFrozen: boolean }>(`/api/project-coordinator/students/${encodeURIComponent(studentId)}/withdrawal`, { method: 'POST', body: { kind, reason } });
+  },
+
+  /** Undo it: login back on, project unfrozen, open due dates moved forward. */
+  async clearStudentWithdrawal(studentId: string) {
+    return request<{ success: boolean; frozenDays: number; signInRestored: boolean }>(`/api/project-coordinator/students/${encodeURIComponent(studentId)}/withdrawal`, { method: 'DELETE' });
+  },
+
+  /** Supervisors in scope with their current and past students. */
+  async getSupervisorsOverview() {
+    return request<{
+      supervisors: Array<{
+        id: string; name: string; email: string; facultyId: string | null; isActive: boolean;
+        currentCount: number; pastCount: number;
+        students: Array<{
+          id: string; name: string; projectId: string; projectTitleHe: string; projectTitleEn: string;
+          kind: 'thesis' | 'project'; supervisorRole: 'primary' | 'secondary'; current: boolean;
+          left: 'withdrew' | 'stopped_studies' | null;
+        }>;
+      }>;
+    }>('/api/project-coordinator/supervisors-overview', { method: 'GET' });
+  },
+
   /** The student's event log, newest first (studentTimelineController.ts). */
   async getStudentTimeline(studentId: string) {
     return request<{
@@ -2974,6 +3001,8 @@ export const apiClient = {
         email: string;
         phoneNumber: string | null;
         yearOfStudy: number | null;
+        /** yearOfStudy was counted from the start date (not stored). */
+        yearOfStudyDerived?: boolean;
         trackPolicy: 'coordinator_gated' | 'signup_choice' | 'project_only';
         track: 'thesis' | 'project' | null;
         trackLocked: boolean;
@@ -2991,7 +3020,10 @@ export const apiClient = {
           computedScore?: number | null;
         } | null;
       };
-      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; prerequisites?: { subject: string; minGrade?: number }[] } | null;
+      project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; kind?: 'thesis' | 'project'; prerequisites?: { subject: string; minGrade?: number }[] } | null;
+      /** Withdrew / stopped studies (studentWithdrawalController.ts). */
+      withdrawal?: { kind: 'withdrew' | 'stopped_studies'; reason: string | null; at: string | null; byName: string | null; projectFrozen: boolean } | null;
+      canSetWithdrawal?: boolean;
       currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
       milestones: Array<{
         id: string;

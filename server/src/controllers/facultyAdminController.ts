@@ -7,6 +7,7 @@ import { hasActionGrant, withinCoordinatorScope, effectiveFacultyIds, facultyIdM
 import { ADMIN_TIER_ROLES, DELEGATE_ADMIN_ROLES, holdsAdminTierRole } from '../config/permissionScopes.js';
 import { L } from '../utils/localize.js';
 import { blockSignIn, allowSignInUnlessLocked } from '../services/accountSignIn.js';
+import { logAuditEvent } from '../services/auditLog.js';
 
 const FACULTY_ADMIN_ROLES = ['faculty_admin', 'system_admin'];
 
@@ -271,6 +272,15 @@ export const toggleUserActive = async (req: AuthenticatedRequest, res: Response)
     } else {
       await blockSignIn(userId);
     }
+    // Shows in the student's event log (studentTimelineController.ts).
+    await logAuditEvent({
+      userId: req.user!.uid,
+      userRole: req.user!.role,
+      action: 'user_active_toggled',
+      entityType: 'user',
+      entityId: userId,
+      newValue: { isActive },
+    });
 
     return res.status(200).json({
       success: true,

@@ -27,6 +27,9 @@ interface StudentDetail {
   /** The viewer sees and edits personal details in the students list, so this
    *  page leaves them out. */
   personalDetailsInList?: boolean;
+  /** Withdrew / stopped studies (server studentWithdrawalController.ts). */
+  withdrawal?: { kind: 'withdrew' | 'stopped_studies'; reason: string | null; at: string | null; byName: string | null; projectFrozen: boolean } | null;
+  canSetWithdrawal?: boolean;
   /** Average of the project's milestones graded so far. */
   averageGrade?: number | null;
   gradedCount?: number;
@@ -36,9 +39,11 @@ interface StudentDetail {
     trackPolicy: 'coordinator_gated' | 'signup_choice' | 'project_only';
     track: 'thesis' | 'project' | null;
     trackLocked: boolean;
+    /** yearOfStudy counted from the start year (not stored). */
+    yearOfStudyDerived?: boolean;
     thesisEligibility: { eligible: boolean; reason?: string | null; decidedAt?: string | null } | null;
   };
-  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; prerequisites?: { subject: string; minGrade?: number }[] } | null;
+  project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; academicYear: string | null; projectStartDate?: string | null; kind?: 'thesis' | 'project'; prerequisites?: { subject: string; minGrade?: number }[] } | null;
   currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
   milestones: Array<{
     id: string;
@@ -233,13 +238,41 @@ export default function StudentDetailScreen() {
 
         {!loading && !error && student && activeTab === 'overview' && (
           <View style={{ gap: 12 }}>
+            {!!data?.withdrawal && (
+              <View style={{ backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 12, padding: 12 }} accessibilityRole="summary">
+                <Text style={{ color: '#B91C1C', fontWeight: '700', fontSize: 13, textAlign: isRtl ? 'right' : 'left' }}>
+                  ⛔ {withdrawalLabel(data.withdrawal.kind, lang)} · {formatDate(data.withdrawal.at, lang)}{data.withdrawal.byName ? ` · ${data.withdrawal.byName}` : ''}
+                </Text>
+                <Text style={{ color: '#B91C1C', fontSize: 12, marginTop: 4, textAlign: isRtl ? 'right' : 'left' }}>
+                  {lang === 'he'
+                    ? `הכניסה למערכת חסומה. ${data.withdrawal.projectFrozen ? 'הפרויקט/התזה מוקפאים באבן הדרך הנוכחית.' : 'הפרויקט לא הוקפא (סטודנטים אחרים בקבוצה ממשיכים).'}`
+                    : `Login is blocked. ${data.withdrawal.projectFrozen ? 'The project/thesis is frozen at its current milestone.' : 'The project was not frozen (other group students continue).'}`}
+                </Text>
+                {!!data.withdrawal.reason && <Text style={{ color: ap.onSurface, fontSize: 12, marginTop: 4, textAlign: isRtl ? 'right' : 'left' }}>{data.withdrawal.reason}</Text>}
+              </View>
+            )}
             {/* What matters about the student first: the average so far, where
                 they are now, and the courses behind their project. Personal
                 details are in the students list (showPersonal covers staff who
                 don't have it). */}
             <View style={styles.card}>
               <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                <Text style={[styles.cardTitle, { flex: 1, textAlign: isRtl ? 'right' : 'left', marginBottom: 2 }]}>👤 {student.name}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.cardTitle, { textAlign: isRtl ? 'right' : 'left', marginBottom: 2 }]}>👤 {student.name}</Text>
+                  <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {!!(project?.kind || student.track) && (
+                      <Text style={{ fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden',
+                        backgroundColor: (project?.kind ?? student.track) === 'thesis' ? '#F5F3FF' : '#EFF6FF', color: (project?.kind ?? student.track) === 'thesis' ? '#7C3AED' : '#1D4ED8' }}>
+                        {(project?.kind ?? student.track) === 'thesis' ? (lang === 'he' ? '📘 תזה' : '📘 Thesis') : (lang === 'he' ? '🛠️ פרויקט' : '🛠️ Project')}
+                      </Text>
+                    )}
+                    {!!data?.withdrawal && (
+                      <Text style={{ fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden', backgroundColor: '#FEF2F2', color: '#EF4444' }}>
+                        {withdrawalLabel(data.withdrawal.kind, lang)}
+                      </Text>
+                    )}
+                  </View>
+                </View>
                 {/* Staff who edit details in the students list can edit them
                     here too (everyone else has the card lower down). */}
                 {!showPersonal && !editingDetails && (
@@ -257,7 +290,7 @@ export default function StudentDetailScreen() {
                   student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : null,
                   student.degreeType ? (student.degreeType === 'masters' ? (lang === 'he' ? 'תואר שני' : "Master's") : (lang === 'he' ? 'תואר ראשון' : "Bachelor's")) : null,
                   major === '—' ? null : major,
-                  student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}` : null,
+                  student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}${student.yearOfStudyDerived ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}` : null,
                 ].filter(Boolean).join(' · ')}
               </Text>
               {/* The project/thesis, merged into the header on a tinted panel. */}
@@ -270,7 +303,7 @@ export default function StudentDetailScreen() {
                     </Text>
                     {([
                       ['👨‍🏫', lang === 'he' ? 'מנחה' : 'Supervisor', project.supervisorName || (lang === 'he' ? 'ללא מנחה' : 'No supervisor')],
-                      ['🎓', lang === 'he' ? 'שנת לימודים' : 'Year of study', student.yearOfStudy != null ? String(student.yearOfStudy) : '—'],
+                      ['🎓', lang === 'he' ? 'שנת לימודים' : 'Year of study', student.yearOfStudy != null ? `${student.yearOfStudy}${student.yearOfStudyDerived ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}` : '—'],
                       ['📆', lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)', academicYearText(project.academicYear, lang)],
                       ['📅', lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date', formatDate(project.projectStartDate ?? null, lang)],
                     ] as const).map(([icon, label, value]) => (
@@ -430,6 +463,15 @@ export default function StudentDetailScreen() {
                 </Text>
               )}
             </View>
+            )}
+
+            <RecentEventsCard studentId={student.id} lang={lang} isRtl={isRtl} onShowAll={() => {
+              if (hasUnsaved) confirmDiscard(lang, () => setActiveTab('log'));
+              else setActiveTab('log');
+            }} />
+
+            {!!data?.canSetWithdrawal && (
+              <WithdrawalCard studentId={student.id} withdrawal={data.withdrawal ?? null} lang={lang} isRtl={isRtl} onChanged={loadDetail} />
             )}
 
             {showPersonal && (
@@ -668,6 +710,128 @@ interface ChatMessage {
  *  thread as the Chats tab on the notifications screen (including messages
  *  sent from the Students Report's "Send message"). Shown inline here; the
  *  button opens the regular chat screen to reply. */
+function withdrawalLabel(kind: 'withdrew' | 'stopped_studies', lang: 'he' | 'en'): string {
+  return kind === 'withdrew' ? (lang === 'he' ? 'פרש/ה' : 'Withdrew') : (lang === 'he' ? 'הפסיק/ה לימודים' : 'Stopped studies');
+}
+
+/** The 5 newest log events on the overview (mirrors web's RecentEventsCard). */
+function RecentEventsCard({ studentId, lang, isRtl, onShowAll }: { studentId: string; lang: 'he' | 'en'; isRtl: boolean; onShowAll: () => void }) {
+  const he = lang === 'he';
+  const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
+  const [events, setEvents] = useState<TimelineEvent[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.get(`/api/project-coordinator/students/${studentId}/timeline`)
+      .then((res: any) => { if (!cancelled) setEvents(res.data?.events ?? []); })
+      .catch(() => { if (!cancelled) setEvents([]); });
+    return () => { cancelled = true; };
+  }, [studentId]);
+  return (
+    <View style={styles.card}>
+      <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={styles.sectionTitle}>📜 {he ? 'אירועים ושינויים אחרונים' : 'Latest events and changes'}</Text>
+        <Pressable onPress={onShowAll} accessibilityRole="button">
+          <Text style={{ fontSize: 12, fontWeight: '700', color: ap.primary }}>{he ? 'ליומן המלא ←' : 'Full log →'}</Text>
+        </Pressable>
+      </View>
+      {!events ? <ActivityIndicator /> : events.length === 0 ? (
+        <Text style={[styles.cardSub, align]}>{he ? 'עדיין אין אירועים בתיק' : 'No events yet'}</Text>
+      ) : events.slice(0, 5).map((e) => (
+        <Text key={e.id} style={[{ fontSize: 12, color: ap.onSurface, marginTop: 4 }, align]}>
+          <Text style={{ color: ap.onSurfaceVariant }}>{e.at ? new Date(e.at).toLocaleDateString(he ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' }) : '—'}</Text>
+          {' · '}<Text style={{ fontWeight: '700' }}>{he ? e.labelHe : e.labelEn}</Text>
+          {(he ? e.milestoneNameHe : e.milestoneNameEn) ? ` · ${he ? e.milestoneNameHe : e.milestoneNameEn}` : ''}
+          {e.change ? `  (${e.change})` : ''}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/** Mark the student as withdrew / stopped studies, or undo it (web: WithdrawalCard). */
+function WithdrawalCard({ studentId, withdrawal, lang, isRtl, onChanged }: {
+  studentId: string;
+  withdrawal: NonNullable<StudentDetail['withdrawal']> | null;
+  lang: 'he' | 'en';
+  isRtl: boolean;
+  onChanged: () => Promise<void> | void;
+}) {
+  const he = lang === 'he';
+  const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
+  const [kind, setKind] = useState<'withdrew' | 'stopped_studies'>('withdrew');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const fail = (err: any) => Alert.alert(he ? 'שגיאה' : 'Error', err?.response?.data?.message || (he ? 'העדכון נכשל' : 'Update failed'));
+  const mark = () => Alert.alert(
+    he ? 'לסמן?' : 'Mark?',
+    he ? `לסמן את הסטודנט/ית כ"${withdrawalLabel(kind, 'he')}"? הכניסה תיחסם והפרויקט/התזה יוקפאו באבן הדרך הנוכחית. אפשר לבטל בהמשך.`
+      : `Mark as "${withdrawalLabel(kind, 'en')}"? Login is blocked and the project/thesis frozen at its current milestone. This can be undone.`,
+    [
+      { text: he ? 'ביטול' : 'Cancel', style: 'cancel' },
+      { text: he ? 'סמן/י' : 'Mark', style: 'destructive', onPress: async () => {
+        setBusy(true);
+        try { await apiClient.post(`/api/project-coordinator/students/${studentId}/withdrawal`, { kind, reason: reason.trim() || undefined }); setReason(''); await onChanged(); }
+        catch (err) { fail(err); } finally { setBusy(false); }
+      } },
+    ],
+  );
+  const undo = () => Alert.alert(
+    he ? 'החזרה ללימודים' : 'Back to studies',
+    he ? 'הכניסה תיפתח, הפרויקט ימשיך מאותה אבן דרך ותאריכי היעד הפתוחים יידחו בזמן שהיה מוקפא.' : 'Login reopens, the project continues from the same milestone and open due dates move forward by the frozen time.',
+    [
+      { text: he ? 'ביטול' : 'Cancel', style: 'cancel' },
+      { text: he ? 'אישור' : 'Confirm', onPress: async () => {
+        setBusy(true);
+        try {
+          const res: any = await apiClient.delete(`/api/project-coordinator/students/${studentId}/withdrawal`);
+          if (res?.data?.signInRestored === false) Alert.alert(he ? 'שימו לב' : 'Note', he ? 'הסימון בוטל, אך החשבון נעול מסיבת אבטחה — מנהל המערכת צריך לשחרר אותו.' : 'Undone, but the account is locked for a security reason — the system admin must release it.');
+          await onChanged();
+        } catch (err) { fail(err); } finally { setBusy(false); }
+      } },
+    ],
+  );
+
+  return (
+    <View style={styles.card}>
+      <Text style={[styles.sectionTitle, align]}>🚪 {he ? 'סטטוס לימודים' : 'Study status'}</Text>
+      {withdrawal ? (
+        <>
+          <Text style={[styles.cardSub, align]}>{he ? 'מסומן/ת כ:' : 'Marked as:'} {withdrawalLabel(withdrawal.kind, lang)}</Text>
+          <Pressable disabled={busy} onPress={undo} style={{ marginTop: 8, backgroundColor: '#10B981', borderRadius: 8, paddingVertical: 10, alignItems: 'center', opacity: busy ? 0.6 : 1 }} accessibilityRole="button">
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{he ? '↩ החזרה ללימודים (ביטול הסימון)' : '↩ Back to studies (undo)'}</Text>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <Text style={[styles.cardSub, align, { fontSize: 12 }]}>
+            {he ? 'סימון חוסם את הכניסה ומקפיא את הפרויקט/התזה באבן הדרך הנוכחית. בדוחות יופיע אם פרש/ה או הפסיק/ה לימודים.' : 'Marking blocks login and freezes the project/thesis at its current milestone. Reports show which.'}
+          </Text>
+          <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 6, marginTop: 8 }} accessibilityRole="radiogroup">
+            {(['withdrew', 'stopped_studies'] as const).map((k) => (
+              <Pressable key={k} onPress={() => setKind(k)} accessibilityRole="radio" accessibilityState={{ checked: kind === k }}
+                style={{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, borderColor: kind === k ? '#EF4444' : ap.outlineVariant, backgroundColor: kind === k ? '#FEF2F2' : 'transparent' }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: kind === k ? '#B91C1C' : ap.onSurface }}>{withdrawalLabel(k, lang)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            accessibilityLabel={he ? 'הערה / סיבה (לא חובה)' : 'Note / reason (optional)'}
+            value={reason}
+            onChangeText={setReason}
+            placeholder={he ? 'הערה / סיבה (לא חובה)' : 'Note / reason (optional)'}
+            multiline
+            style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, padding: 8, marginTop: 8, fontSize: 13, textAlign: isRtl ? 'right' : 'left' }}
+          />
+          <Pressable disabled={busy} onPress={mark} style={{ marginTop: 8, backgroundColor: '#EF4444', borderRadius: 8, paddingVertical: 10, alignItems: 'center', opacity: busy ? 0.6 : 1 }} accessibilityRole="button">
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{he ? 'סמן/י' : 'Mark'}</Text>
+          </Pressable>
+        </>
+      )}
+    </View>
+  );
+}
+
 interface TimelineEvent {
   id: string; source: 'record' | 'audit'; type: string;
   labelHe: string; labelEn: string; at: string | null;

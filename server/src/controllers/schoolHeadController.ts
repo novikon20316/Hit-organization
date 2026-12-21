@@ -17,7 +17,7 @@ import { Response } from 'express';
 import { db } from '../config/firebase.js';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import {
-  computeMilestoneProgress,
+  computeMilestoneProgress, computeProjectProgress,
   trackTypeOf,
   urgencyFromAge,
   MilestoneDoc,
@@ -149,7 +149,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
     const summariesByMajor: Record<string, { total: number; active: number; stuck: number; completed: number; overdue: number }> = {};
     const stuckStudents: Array<{
       studentName: string; supervisorName: string; major: string;
-      currentMilestone: string; daysInStage: number; trackType: string;
+      currentMilestone: string; daysInStage: number; daysInProject: number | null; trackType: string;
     }> = [];
 
     // One row per project carrying the same flags the per-major counts are
@@ -160,7 +160,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
       active: boolean; stuck: boolean; completed: boolean; overdue: boolean;
       /** ms past the current milestone's due date; 0 when not overdue. */
       overdueMs: number;
-      daysInStage: number;
+      daysInStage: number; daysInProject: number | null;
     }> = [];
 
     let completedThisYear = 0;
@@ -174,7 +174,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
       summary.total++;
 
       const projectMilestones = milestonesByProject[doc.id] ?? [];
-      const progress = computeMilestoneProgress(projectMilestones);
+      const progress = computeProjectProgress(projectMilestones, data);
 
       if (data.status === 'active' || data.status === 'in_progress') summary.active++;
       if (progress.isStuck) summary.stuck++;
@@ -198,6 +198,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
         stuck: progress.isStuck, completed: isCompleted, overdue: progress.isOverdue,
         overdueMs: progress.isOverdue && dueMs ? Math.max(0, Date.now() - dueMs) : 0,
         daysInStage: progress.daysInStage,
+        daysInProject: progress.daysInProject,
       });
 
       if (progress.isStuck) {
@@ -209,6 +210,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
             major,
             currentMilestone: progress.current?.nameEn ?? progress.current?.type ?? '',
             daysInStage: progress.daysInStage,
+            daysInProject: progress.daysInProject,
             trackType: trackTypeOf(data.projectType),
           });
         });

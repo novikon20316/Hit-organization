@@ -4,6 +4,7 @@
 // open groups, assign students, schedule defenses, track submissions.
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { compareByLastName } from '@/utils/personName';
 import ScheduleDefenseModal from '@/components/modals/ScheduleDefenseModal';
 import { SeminarsPanel } from '@/components/SeminarsPanel';
 import { defenseModeIcon, defenseModeLabel, resolveDefenseMode, showsDefensePlace, type DefenseMode, type DefenseZoomMeeting } from '@/utils/defenseDisplay';
@@ -1013,7 +1014,7 @@ export default function ProjectCoordinatorDashboard() {
     const q = studentViewSearch.trim().toLowerCase();
     return out
       .filter((r) => !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.supervisorName.toLowerCase().includes(q) || r.projectTitle.toLowerCase().includes(q))
-      .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+      .sort((a, b) => compareByLastName(a.name, b.name));
   })();
 
   const filteredGroups = (data?.groups ?? [])

@@ -2,6 +2,8 @@
 // Dashboard for ראש בית הספר ללימודי מוסמכים (Graduate School Head).
 // Shows: pending approvals, master's process overview, stuck students, examiner load.
 
+import { compareByLastName } from '@/utils/personName';
+import SupervisorsOverviewSection from '@/components/SupervisorsOverviewSection';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, Pressable,
@@ -79,6 +81,7 @@ interface FacultyProject {
   currentMilestone:   string;
   currentMilestoneHe: string;
   daysInStage:        number;
+  daysInProject?:   number | null;
   active:             boolean;
   stuck:              boolean;
   completed:          boolean;
@@ -110,6 +113,7 @@ interface StuckStudent {
   facultyId:        string;
   currentMilestone: string;
   daysInStage:      number;
+  daysInProject?:   number | null;
   trackType:        string;
 }
 
@@ -177,8 +181,8 @@ export default function GradSchoolHeadDashboard() {
   // Lets a notification's "Go to dashboard" deep-link land on a specific tab
   // (?tab=...) instead of always opening on Approvals — same convention the
   // web dashboard already supports.
-  type GradSchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'staff' | 'students';
-  const GRAD_SCHOOL_HEAD_TABS: GradSchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'staff', 'students'];
+  type GradSchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'staff' | 'students' | 'supervisors';
+  const GRAD_SCHOOL_HEAD_TABS: GradSchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'staff', 'students', 'supervisors'];
   const [activeTab] = useDashboardTab(GRAD_SCHOOL_HEAD_TABS, 'overview');
   // A faculty opened from the overview closes when the user leaves that tab.
   const [facultyDrill, setFacultyDrill] = useState<{ facultyId: string; category: FacultyCategory } | null>(null);
@@ -483,7 +487,7 @@ export default function GradSchoolHeadDashboard() {
     );
   }
 
-  const showsPeople = activeTab === 'staff' || activeTab === 'students';
+  const showsPeople = activeTab === 'staff' || activeTab === 'students' || activeTab === 'supervisors';
   const isRtl = lang === 'he';
 
   return (
@@ -908,6 +912,11 @@ export default function GradSchoolHeadDashboard() {
           </>
         )}
 
+        {/* ── SUPERVISORS TAB ── */}
+        {activeTab === 'supervisors' && (
+          <SupervisorsOverviewSection lang={lang} isRtl={lang === 'he'} />
+        )}
+
         <View style={{ height: 60 }} />
       </ScrollView>
 
@@ -973,7 +982,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChan
   const rows = category === 'all' ? inFaculty : inFaculty.filter(p => p[category]);
   // Stuck/overdue read best longest-waiting first; the rest by student name.
   const sorted = [...rows].sort((a, b) =>
-    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : (a.studentNames[0] ?? '').localeCompare(b.studentNames[0] ?? ''),
+    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : compareByLastName(a.studentNames[0], b.studentNames[0]),
   );
   const facultyLabel = summary ? (lang === 'he' ? summary.facultyNameHe : summary.facultyNameEn) : facultyId;
   const isRtl = lang === 'he';
@@ -1030,6 +1039,7 @@ function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChan
             { key: 'supervisor', title: lang === 'he' ? 'מנחה' : 'Supervisor', width: 120, render: p => <Cell isRtl={isRtl} muted>{p.supervisorName || '—'}</Cell> },
             { key: 'stage', title: lang === 'he' ? 'שלב נוכחי' : 'Current stage', width: 130, render: p => <Cell isRtl={isRtl} muted>{(lang === 'he' ? p.currentMilestoneHe : p.currentMilestone) || '—'}</Cell> },
             { key: 'days', title: lang === 'he' ? 'ימים בשלב' : 'Days', width: 70, render: p => <Cell isRtl={isRtl}>{p.daysInStage}</Cell> },
+            { key: 'daysThesis', title: lang === 'he' ? 'ימים בתזה' : 'Days in thesis', width: 75, render: p => <Cell isRtl={isRtl}>{p.daysInProject ?? '—'}</Cell> },
             {
               key: 'status', title: lang === 'he' ? 'מצב' : 'Status', width: 90,
               render: p => (

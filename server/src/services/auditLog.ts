@@ -175,7 +175,15 @@ export type AuditAction =
   // Extra emails on an account (services/userEmails.ts).
   | 'user_email_added'
   | 'user_email_removed'
-  | 'notification_email_changed';
+  | 'notification_email_changed'
+  // Student marked as withdrew / stopped studies, and the undo
+  // (controllers/studentWithdrawalController.ts).
+  | 'student_withdrawal_set'
+  | 'student_withdrawal_cleared'
+  // A staff delegate switched an account on/off.
+  | 'user_active_toggled'
+  // Student primaryStatus/secondaryStatus set (studentStatusController.ts).
+  | 'student_status_changed';
 
 export interface AuditLogEntry {
   userId: string;

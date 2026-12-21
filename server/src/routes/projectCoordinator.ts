@@ -6,6 +6,8 @@ import {
 import { setStudentThesisEligibility, setStudentThesisAverage, setStudentSpecialization, setStudentCompletedCourses, setStudentGender } from '../controllers/studentTrackController.js';
 import { updateStudentDetailsByStaff } from '../controllers/profileFieldsController.js';
 import { getStudentTimeline } from '../controllers/studentTimelineController.js';
+import { setStudentWithdrawal, clearStudentWithdrawal } from '../controllers/studentWithdrawalController.js';
+import { getSupervisorsOverview } from '../controllers/supervisorsOverviewController.js';
 import { assignDefense, getDefenseZoomStartUrl, getDefenseConfig } from '../controllers/coordinatorController.js';
 import { studentsMessageLimiter } from '../middleware/rateLimit.js';
 import { revokeStudentFinalReportLinks } from '../controllers/finalReportController.js';
@@ -21,6 +23,9 @@ router.post('/students/message', verifyToken, studentsMessageLimiter, sendStuden
 router.get('/students/:studentId/detail', verifyToken, getStudentDetail);
 // GET /api/project-coordinator/students/:studentId/timeline — the student's event log
 router.get('/students/:studentId/timeline', verifyToken, getStudentTimeline);
+// POST/DELETE /api/project-coordinator/students/:studentId/withdrawal — withdrew / stopped studies (and undo)
+router.post('/students/:studentId/withdrawal', verifyToken, setStudentWithdrawal);
+router.delete('/students/:studentId/withdrawal', verifyToken, clearStudentWithdrawal);
 // PUT /api/project-coordinator/students/:studentId/personal-details   { only the changed fields }
 router.put('/students/:studentId/personal-details', verifyToken, updateStudentDetailsByStaff);
 // POST /api/project-coordinator/students/:studentId/final-report/revoke
@@ -34,6 +39,8 @@ router.post('/students/:studentId/specialization', verifyToken, setStudentSpecia
 // PUT /api/project-coordinator/students/:studentId/completed-courses   { completedCourses: { subject, grade }[] }
 router.put('/students/:studentId/completed-courses', verifyToken, setStudentCompletedCourses);
 router.get('/grade-overrides', verifyToken, getPendingGradeOverrides);
+// GET /api/project-coordinator/supervisors-overview — supervisors with their current/past students
+router.get('/supervisors-overview', verifyToken, getSupervisorsOverview);
 router.get('/thesis-opinions', verifyToken, getThesisOpinionQueue);
 // POST /api/project-coordinator/students/:studentId/gender   { gender: 'male' | 'female' | null }
 router.post('/students/:studentId/gender', verifyToken, setStudentGender);

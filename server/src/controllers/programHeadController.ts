@@ -11,7 +11,7 @@
 import { Response } from 'express';
 import { db } from '../config/firebase.js';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
-import { computeMilestoneProgress, trackTypeOf, urgencyFromAge, MilestoneDoc } from '../services/studentProgress.js';
+import { computeMilestoneProgress, computeProjectProgress, trackTypeOf, urgencyFromAge, MilestoneDoc } from '../services/studentProgress.js';
 import { effectiveFacultyIds } from '../services/scopeAuthorization.js';
 import { L } from '../utils/localize.js';
 
@@ -87,7 +87,7 @@ export const getProgramHeadDashboard = async (req: AuthenticatedRequest, res: Re
       currentMilestoneHe: string;
       primaryStatus: string;
       subStatus: string;
-      daysInStage: number;
+      daysInStage: number; daysInProject: number | null;
       deadline: string | null;
       isOverdue: boolean;
       isActivelyPaused: boolean;
@@ -105,7 +105,7 @@ export const getProgramHeadDashboard = async (req: AuthenticatedRequest, res: Re
         ...(data.activeClockPause ? [data.activeClockPause] : []),
         ...(data.clockPauseHistory ?? []),
       ];
-      const progress = computeMilestoneProgress(projectMilestones, clockPauses);
+      const progress = computeProjectProgress(projectMilestones, data);
       const supervisorName = data.supervisorId ? (usersById[data.supervisorId]?.name ?? 'Unknown') : 'Unassigned';
       const isActive = data.status === 'active' || data.status === 'in_progress';
 
@@ -128,6 +128,7 @@ export const getProgramHeadDashboard = async (req: AuthenticatedRequest, res: Re
           primaryStatus: data.status ?? '',
           subStatus: progress.current?.status ?? '',
           daysInStage: progress.daysInStage,
+          daysInProject: progress.daysInProject,
           deadline: progress.current?.dueDate?.toDate?.()?.toISOString?.() ?? null,
           isOverdue: progress.isOverdue,
           isActivelyPaused: progress.isActivelyPaused,

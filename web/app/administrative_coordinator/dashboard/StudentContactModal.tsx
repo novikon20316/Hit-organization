@@ -23,9 +23,11 @@ interface StudentContactModalProps {
   onClose: () => void;
   /** Opens the edit-details window for this student. */
   onEdit?: (uid: string) => void;
+  /** The student page link (with where Back should return to). */
+  studentHref?: (uid: string) => string;
 }
 
-export function StudentContactModal({ member, onClose, onEdit }: StudentContactModalProps) {
+export function StudentContactModal({ member, onClose, onEdit, studentHref }: StudentContactModalProps) {
   const { lang } = useLanguage();
   const modalRef = useRef<HTMLDivElement>(null);
   useModalA11y(modalRef, !!member, onClose);
@@ -78,7 +80,7 @@ export function StudentContactModal({ member, onClose, onEdit }: StudentContactM
         {member.uid && (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-administrative-coordinator-outline-variant pt-3">
             <Link
-              href={`/administrative_coordinator/dashboard/students/${member.uid}`}
+              href={studentHref ? studentHref(member.uid) : `/administrative_coordinator/dashboard/students/${member.uid}`}
               className="rounded-lg bg-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-administrative-coordinator-on-primary hover:opacity-90"
             >
               📄 {lang === 'he' ? 'לדף הסטודנט' : 'Student page'}

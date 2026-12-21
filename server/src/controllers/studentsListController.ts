@@ -21,6 +21,7 @@ import { AuthenticatedRequest } from '../middleware/auth.js';
 import { isStudentWithinStaffScope } from '../services/scopeAuthorization.js';
 import { L } from '../utils/localize.js';
 import { studentStart } from '../services/reports.js';
+import { yearOfStudyFrom } from '../services/hebrewYear.js';
 
 const db = admin.firestore();
 
@@ -61,7 +62,14 @@ export const listStudentsForScope = async (req: AuthenticatedRequest, res: Respo
 
     const students = inScopeDocs
       .map((u: any) => ({
-        startDate: studentStart(u, (u.hasActiveProject && projectsById[u.activeProjectId]) || {}).date?.toISOString() ?? null,
+        ...(() => {
+          const start = studentStart(u, (u.hasActiveProject && projectsById[u.activeProjectId]) || {}).date;
+          return {
+            startDate: start?.toISOString() ?? null,
+            // Roster students who never signed up have no stored year.
+            derivedYearOfStudy: start ? yearOfStudyFrom(start) : null,
+          };
+        })(),
         id: u.id,
         displayName: u.displayName ?? '',
         email: u.email ?? '',

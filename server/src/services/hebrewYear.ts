@@ -91,3 +91,12 @@ export function academicYearOf(date: Date): string {
   const start = m >= 9 ? y : y - 1;
   return `${start}-${start + 1}`;
 }
+
+/** Year of study (1, 2, 3...) counted from when the student started: the
+ *  academic year they started in is year 1. Used where the stored
+ *  yearOfStudy is missing (roster students who never signed up). */
+export function yearOfStudyFrom(start: Date, now: Date = new Date()): number {
+  const startYear = Number(academicYearOf(start).split('-')[0]);
+  const nowYear = Number(academicYearOf(now).split('-')[0]);
+  return Math.max(1, nowYear - startYear + 1);
+}

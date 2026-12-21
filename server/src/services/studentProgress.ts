@@ -51,6 +51,9 @@ export interface MilestoneProgress {
   isOverdue: boolean;
   isStuck: boolean;
   isActivelyPaused: boolean;
+  /** Days since the project/thesis started (projectStartDate), clock pauses
+   *  excluded; null when the start is unknown. */
+  daysInProject: number | null;
 }
 
 const DONE_STATUSES = new Set(['coordinator_approved', 'completed']);
@@ -60,7 +63,9 @@ const DONE_STATUSES = new Set(['coordinator_approved', 'completed']);
 // doc as activeClockPause + clockPauseHistory). Passed in here as a plain
 // array so this function stays a pure calculation with no Firestore reads of
 // its own — same reasoning as the rest of this file.
-export type ClockPauseReason = 'reserve_duty' | 'illness' | 'maternity_paternity' | 'other';
+// withdrew / stopped_studies: the project frozen because its student left
+// (controllers/studentWithdrawalController.ts) — never set by the pause UI.
+export type ClockPauseReason = 'reserve_duty' | 'illness' | 'maternity_paternity' | 'other' | 'withdrew' | 'stopped_studies';
 
 export interface ClockPause {
   id: string;
@@ -102,7 +107,39 @@ export function stageEnteredAt(milestone: MilestoneDoc): FirebaseFirestore.Times
   );
 }
 
-export function computeMilestoneProgress(milestones: MilestoneDoc[], clockPauses: ClockPause[] = []): MilestoneProgress {
+/** When a done milestone was really finished — null for one imported as
+ *  already done (its timestamps are the upload day, not the real date). */
+function completedAt(m: MilestoneDoc): FirebaseFirestore.Timestamp | null {
+  if (m.importedAsDone === true) return null;
+  return m.coordinatorApprovedAt ?? m.gradeApprovedAt ?? m.approvedAt ?? m.gradedAt ?? m.stageEnteredAt ?? null;
+}
+
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+/** computeMilestoneProgress with the project's own clock pauses and start. */
+export function computeProjectProgress(milestones: MilestoneDoc[], project: FirebaseFirestore.DocumentData): MilestoneProgress {
+  const clockPauses: ClockPause[] = [
+    ...(project.activeClockPause ? [project.activeClockPause] : []),
+    ...(Array.isArray(project.clockPauseHistory) ? project.clockPauseHistory : []),
+  ];
+  return computeMilestoneProgress(milestones, clockPauses, asTimestamp(project.projectStartDate) ?? asTimestamp(project.createdAt));
+}
+
+/** A Firestore Timestamp, or an ISO string some older paths stored. */
+function asTimestamp(v: unknown): FirebaseFirestore.Timestamp | null {
+  if (v && typeof (v as any).toDate === 'function') return v as FirebaseFirestore.Timestamp;
+  if (typeof v === 'string') {
+    const d = new Date(v);
+    if (!isNaN(d.getTime())) return { toDate: () => d } as unknown as FirebaseFirestore.Timestamp;
+  }
+  return null;
+}
+
+export function computeMilestoneProgress(
+  milestones: MilestoneDoc[],
+  clockPauses: ClockPause[] = [],
+  projectStart: FirebaseFirestore.Timestamp | null = null,
+): MilestoneProgress {
   const ordered = milestones
     .slice()
     .sort((a, b) => resolveMilestoneOrder(a) - resolveMilestoneOrder(b));
@@ -110,16 +147,34 @@ export function computeMilestoneProgress(milestones: MilestoneDoc[], clockPauses
   const current =
     ordered.find((m) => !DONE_STATUSES.has(m.status)) ?? ordered[ordered.length - 1] ?? null;
 
+  const now = Date.now();
+  const projectStartMs = typeof projectStart?.toDate === 'function' ? projectStart.toDate().getTime() : null;
+  const daysInProject = projectStartMs !== null
+    ? Math.max(0, Math.floor((now - projectStartMs - totalPausedMs(clockPauses, projectStartMs, now)) / DAY_MS))
+    : null;
+
   if (!current) {
-    return { current: null, daysInStage: 0, isOverdue: false, isStuck: false, isActivelyPaused: false };
+    return { current: null, daysInStage: 0, isOverdue: false, isStuck: false, isActivelyPaused: false, daysInProject };
   }
 
-  const now = Date.now();
-  const enteredAt = stageEnteredAt(current);
+  // A milestone not yet submitted has been "current" since the previous one
+  // was finished (or, with none, since the project started) — not since its
+  // document was created: every milestone is created up front at enrollment
+  // or roster import, so its own stageEnteredAt/createdAt is that day.
+  let enteredAt = stageEnteredAt(current);
+  if (current.status === 'pending') {
+    const previousDone = ordered
+      .slice(0, ordered.indexOf(current))
+      .map(completedAt)
+      .filter((t): t is FirebaseFirestore.Timestamp => typeof t?.toDate === 'function')
+      .sort((a, b) => b.toDate().getTime() - a.toDate().getTime())[0];
+    enteredAt = previousDone ?? projectStart ?? enteredAt;
+  }
+  if (enteredAt && typeof enteredAt.toDate !== 'function') enteredAt = asTimestamp(enteredAt);
   const enteredAtMs = enteredAt ? enteredAt.toDate().getTime() : now;
   const pausedMs = totalPausedMs(clockPauses, enteredAtMs, now);
   const daysInStage = enteredAt
-    ? Math.max(0, Math.floor((now - enteredAtMs - pausedMs) / (1000 * 60 * 60 * 24)))
+    ? Math.max(0, Math.floor((now - enteredAtMs - pausedMs) / DAY_MS))
     : 0;
 
   // An unresumed pause freezes the clock outright, regardless of how the
@@ -134,7 +189,7 @@ export function computeMilestoneProgress(milestones: MilestoneDoc[], clockPauses
 
   const isStuck = !isActivelyPaused && daysInStage > STUCK_THRESHOLD_DAYS && !DONE_STATUSES.has(current.status);
 
-  return { current, daysInStage, isOverdue, isStuck, isActivelyPaused };
+  return { current, daysInStage, isOverdue, isStuck, isActivelyPaused, daysInProject };
 }
 
 /**

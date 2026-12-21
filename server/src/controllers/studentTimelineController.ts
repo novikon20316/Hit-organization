@@ -90,6 +90,11 @@ const AUDIT_LABELS: Record<string, Label> = {
   user_email_added: { he: 'נוסף אימייל', en: 'Email added' },
   user_email_removed: { he: 'הוסר אימייל', en: 'Email removed' },
   notification_email_changed: { he: 'אימייל להתראות שונה', en: 'Notification email changed' },
+  student_withdrawal_set: { he: 'סומן/ה כפרש/ה או כהפסיק/ה לימודים', en: 'Marked as withdrew / stopped studies' },
+  student_withdrawal_cleared: { he: 'בוטל סימון הפרישה — חזר/ה ללימודים', en: 'Withdrawal undone — back to studies' },
+  user_active_toggled: { he: 'החשבון הופעל/הושבת', en: 'Account switched on/off' },
+  role_changed: { he: 'שינוי תפקיד', en: 'Role changed' },
+  student_status_changed: { he: 'שינוי סטטוס סטודנט', en: 'Student status changed' },
 };
 
 export interface TimelineEvent {
@@ -240,7 +245,11 @@ export const getStudentTimeline = async (req: AuthenticatedRequest, res: Respons
         milestoneNameEn: names?.en ?? null,
         reason: shortText(a.explanation),
         // Personal details: only that they changed, not the values.
-        change: a.action === 'profile_details_updated' || a.action.startsWith('user_email') || a.action === 'notification_email_changed'
+        change: a.action === 'student_withdrawal_set'
+          ? (a.newValue?.kind === 'withdrew' ? 'פרש/ה' : 'הפסיק/ה לימודים') + (a.newValue?.projectFrozen ? ' · הפרויקט הוקפא' : '')
+          : a.action === 'student_withdrawal_cleared'
+          ? (typeof a.newValue?.frozenDays === 'number' && a.newValue.frozenDays > 0 ? `+${a.newValue.frozenDays} ימים לתאריכי היעד` : null)
+          : a.action === 'profile_details_updated' || a.action.startsWith('user_email') || a.action === 'notification_email_changed'
           ? null : describeChange(a.oldValue, a.newValue),
       });
     }

@@ -29,10 +29,11 @@ import { majorsForFaculty } from '@/lib/permissions';
 import { getDegreeTypeColor, getTrackColor, withAlpha } from '@/lib/facultyColors';
 import { NewUserModal } from '@/app/admin/panel/NewUserModal';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { lastNameSortKey } from '@/lib/personName';
 
 type StudentRecord = Awaited<ReturnType<typeof apiClient.getStudentsList>>['students'][number];
 
-// Sorting — by default start year (oldest first), then name (the order the
+// Sorting — by default start year (oldest first), then last name (the order the
 // grad school head asked for). Clicking a table header sorts by that column;
 // clicking it again reverses it.
 type SortKey = 'start' | 'name' | 'studentId' | 'email' | 'major' | 'degree' | 'track' | 'year' | 'project' | 'status';
@@ -46,13 +47,13 @@ function startYearOf(s: StudentRecord): number | null {
 function sortValue(s: StudentRecord, key: SortKey): string | number | null {
   switch (key) {
     case 'start': return startYearOf(s);
-    case 'name': return s.displayName || null;
+    case 'name': return s.displayName ? lastNameSortKey(s.displayName) : null;
     case 'studentId': return s.studentId || null;
     case 'email': return s.email || null;
     case 'major': return s.major;
     case 'degree': return s.degreeType;
     case 'track': return s.track;
-    case 'year': return s.yearOfStudy;
+    case 'year': return s.yearOfStudy ?? s.derivedYearOfStudy ?? null;
     case 'project': return s.hasActiveProject ? 1 : 0;
     case 'status': return s.isActive === false ? 1 : 0;
   }
@@ -79,9 +80,9 @@ function sortStudents(list: StudentRecord[], sort: StudentSort): StudentRecord[]
       const c = compareValues(va, vb) * sign;
       if (c !== 0) return c;
     }
-    // Ties: by name, then start year.
+    // Ties: by last name, then start year.
     if (sort.key !== 'name') {
-      const c = compareValues(a.displayName || null, b.displayName || null);
+      const c = compareValues(a.displayName ? lastNameSortKey(a.displayName) : null, b.displayName ? lastNameSortKey(b.displayName) : null);
       if (c !== 0) return c;
     }
     return compareValues(startYearOf(a), startYearOf(b));
@@ -367,8 +368,8 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
             className={selectCls}
             aria-label={lang === 'he' ? 'מיון' : 'Sort'}
           >
-            <option value="start">{lang === 'he' ? 'מיון: שנת התחלה, ואז שם' : 'Sort: start year, then name'}</option>
-            <option value="name">{lang === 'he' ? 'מיון: שם' : 'Sort: name'}</option>
+            <option value="start">{lang === 'he' ? 'מיון: שנת התחלה, ואז שם משפחה' : 'Sort: start year, then last name'}</option>
+            <option value="name">{lang === 'he' ? 'מיון: שם משפחה' : 'Sort: last name'}</option>
           </Select>
         )}
         {canManageStudents && (
@@ -439,8 +440,8 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
                   📘 {s.track === 'thesis' ? (lang === 'he' ? 'תזה' : 'Thesis') : lang === 'he' ? 'פרויקט' : 'Project'}
                 </span>
               )}
-              {s.yearOfStudy != null && (
-                <span className="rounded-full bg-paper px-2 py-0.5">{lang === 'he' ? `שנה ${s.yearOfStudy}` : `Year ${s.yearOfStudy}`}</span>
+              {(s.yearOfStudy ?? s.derivedYearOfStudy) != null && (
+                <span className="rounded-full bg-paper px-2 py-0.5">{lang === 'he' ? `שנה ${s.yearOfStudy ?? s.derivedYearOfStudy}` : `Year ${s.yearOfStudy ?? s.derivedYearOfStudy}`}</span>
               )}
               {s.hasActiveProject && (
                 <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">{lang === 'he' ? 'פרויקט פעיל' : 'Active project'}</span>
@@ -543,7 +544,7 @@ function StudentsTable({ students, sort, onSort, enablePasswordReset, canManageS
               <td className={`${td} text-muted`}>
                 {s.track ? (s.track === 'thesis' ? (lang === 'he' ? 'תזה' : 'Thesis') : lang === 'he' ? 'פרויקט' : 'Project') : '—'}
               </td>
-              <td className={`${td} text-muted`}>{s.yearOfStudy ?? '—'}</td>
+              <td className={`${td} text-muted`}>{s.yearOfStudy ?? s.derivedYearOfStudy ?? '—'}</td>
               <td className={`${td} text-muted`}>{s.hasActiveProject ? (lang === 'he' ? 'כן' : 'Yes') : (lang === 'he' ? 'לא' : 'No')}</td>
               <td className={td}>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.isActive === false ? 'bg-danger-bg text-danger' : 'bg-primary/10 text-primary'}`}>
