@@ -676,8 +676,10 @@ export default function ProjectCoordinatorDashboard() {
 
   // Fetched lazily, the first time the tab is opened.
   useEffect(() => {
-    if (activeTab === 'students' && !studentsLoaded) fetchStudentsReport();
-  }, [activeTab, studentsLoaded, fetchStudentsReport]);
+    // The landing's by-student view also lists students with no project
+    // yet, from the same Students Report data.
+    if ((activeTab === 'students' || (activeTab === 'groups' && groupsView === 'students')) && !studentsLoaded) fetchStudentsReport();
+  }, [activeTab, groupsView, studentsLoaded, fetchStudentsReport]);
 
   // A student added/edited/removed anywhere (incl. by a script or another
   // staff member) — reload the report if it's already been opened.
@@ -1014,6 +1016,17 @@ export default function ProjectCoordinatorDashboard() {
         seen.add(m.uid);
         out.push({ uid: m.uid, name: m.name, email: m.email, supervisorName: g.supervisorName, projectTitle: g.projectTitle, currentMilestone: g.currentMilestone, isOverdue: !!g.isOverdue });
       }
+    }
+    // Registered students in scope with no project yet (e.g. no supervisor
+    // on the roster) — otherwise they appear nowhere on the landing page.
+    for (const st of studentsReport) {
+      if (seen.has(st.id) || st.status === 'in_project' || st.status === 'awaiting_defense' || st.status === 'finished') continue;
+      seen.add(st.id);
+      out.push({
+        uid: st.id, name: st.name, email: st.email ?? '', supervisorName: '', projectTitle: '',
+        currentMilestone: st.status === 'applied' ? (lang === 'he' ? 'הגיש/ה בקשה לפרויקט' : 'Applied to a project') : (lang === 'he' ? 'ללא פרויקט' : 'No project yet'),
+        isOverdue: false,
+      });
     }
     const q = studentViewSearch.trim().toLowerCase();
     return out

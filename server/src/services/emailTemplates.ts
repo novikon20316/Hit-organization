@@ -107,6 +107,9 @@ export type NotificationType =
   | 'seminar_date_set'
   | 'seminar_not_performed'
   | 'seminar_contact_request'
+  // Seminar notices to the calendar staff and supervisors — names the
+  // student, supervisor and topic (services/seminarScheduling.ts).
+  | 'seminar_staff_notice'
   // One daily email bundling the non-security notifications a user chose
   // to receive as a digest (see services/emailDigest.ts).
   | 'email_digest'
@@ -912,6 +915,33 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
       <p><strong>${d.date || ''}</strong> at <strong>${d.time || ''}</strong>${d.location ? `, ${d.location}` : ''}.</p>
       ${d.note ? `<p>${d.note}</p>` : ''}
       <p>If this date doesn't work for you, you can contact the administrative coordinator from the milestones screen.</p>
+    `,
+  },
+
+  seminar_staff_notice: {
+    subjectHe: (d) => `📅 ${d.subject || 'עדכון סמינר'}`,
+    subjectEn: (d) => `📅 ${d.subject || 'Seminar update'}`,
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>${d.message || ''}</p>
+      <table style="border-collapse:collapse;margin:8px 0">
+        <tr><td style="padding:2px 12px 2px 0;color:#555">סטודנט/ית:</td><td><strong>${d.studentName || ''}</strong></td></tr>
+        <tr><td style="padding:2px 12px 2px 0;color:#555">מנחה:</td><td>${d.supervisorName || ''}</td></tr>
+        <tr><td style="padding:2px 12px 2px 0;color:#555">נושא:</td><td>${d.projectTitle || ''}</td></tr>
+        ${d.date ? `<tr><td style="padding:2px 12px 2px 0;color:#555">מועד:</td><td><strong>${d.date}</strong> בשעה <strong>${d.time || ''}</strong>${d.location ? `, ${d.location}` : ''}</td></tr>` : ''}
+      </table>
+      ${d.note ? `<p>${d.note}</p>` : ''}
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>${d.message || ''}</p>
+      <table style="border-collapse:collapse;margin:8px 0">
+        <tr><td style="padding:2px 12px 2px 0;color:#555">Student:</td><td><strong>${d.studentName || ''}</strong></td></tr>
+        <tr><td style="padding:2px 12px 2px 0;color:#555">Supervisor:</td><td>${d.supervisorName || ''}</td></tr>
+        <tr><td style="padding:2px 12px 2px 0;color:#555">Topic:</td><td>${d.projectTitle || ''}</td></tr>
+        ${d.date ? `<tr><td style="padding:2px 12px 2px 0;color:#555">When:</td><td><strong>${d.date}</strong> at <strong>${d.time || ''}</strong>${d.location ? `, ${d.location}` : ''}</td></tr>` : ''}
+      </table>
+      ${d.note ? `<p>${d.note}</p>` : ''}
     `,
   },
 

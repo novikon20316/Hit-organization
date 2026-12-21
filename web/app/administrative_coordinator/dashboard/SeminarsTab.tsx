@@ -373,7 +373,8 @@ function SeminarCard({ seminar: s, action }: { seminar: SeminarRow; action: Reac
   );
 }
 
-function SeminarDateModal({
+/** Also opened from the student page (StudentDetailView's SeminarDateCard). */
+export function SeminarDateModal({
   seminar,
   options,
   initialDate,

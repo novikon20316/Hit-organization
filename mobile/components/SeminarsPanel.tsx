@@ -12,7 +12,7 @@ import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
 import { DEFENSE_CALENDAR_COLOR, SEMINAR_COLOR, formatSeminarDay, seminarHasStarted, type SeminarAttempt, type SeminarSlot } from '@/utils/seminar';
 
-interface SeminarRow {
+export interface SeminarRow {
   milestoneId: string;
   projectTitleHe: string;
   projectTitleEn: string;
@@ -278,7 +278,8 @@ export function SeminarsPanel({ lang, isRtl }: { lang: 'he' | 'en'; isRtl: boole
   );
 }
 
-function SeminarDateModal({ seminar, initialDate, lang, isRtl, onClose, onSaved }: {
+/** Also opened from the student page ([studentId].tsx's SeminarDateCard). */
+export function SeminarDateModal({ seminar, initialDate, lang, isRtl, onClose, onSaved }: {
   seminar: SeminarRow;
   initialDate: string;
   lang: 'he' | 'en';

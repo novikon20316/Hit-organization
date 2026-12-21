@@ -23,6 +23,9 @@ import { confirmDiscard, confirmSave } from '@/utils/confirmChanges';
 import { ap } from '@/constants/theme';
 import { auth } from '@/src/firebase/firebase';
 import { supervisorsText, semesterText } from '@/utils/projectCardInfo';
+import { SeminarDateModal, type SeminarRow } from '@/components/SeminarsPanel';
+import { SEMINAR_COLOR, formatSeminarDay } from '@/utils/seminar';
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 
 interface StudentDetail {
   /** The viewer sees and edits personal details in the students list, so this
@@ -181,6 +184,8 @@ export default function StudentDetailScreen() {
   const currentMilestone = data?.currentMilestone ?? null;
   const submittedMilestones = data?.milestones ?? [];
   const milestoneRoadmap = data?.milestoneRoadmap ?? [];
+  const { roles: myRoles } = useActiveRole();
+  const canScheduleSeminar = myRoles.some((r) => r === 'administrative_secretary' || r === 'system_admin');
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: ap.surface }}>
@@ -466,6 +471,24 @@ export default function StudentDetailScreen() {
             </View>
             )}
 
+            {project && canScheduleSeminar && (() => {
+              const seminar = milestoneRoadmap.find((m) => m.seminarScheduling);
+              return seminar ? (
+                <SeminarDateCard
+                  seminar={seminar}
+                  row={{
+                    milestoneId: seminar.id, projectTitleHe: project.titleHe, projectTitleEn: project.titleEn,
+                    status: seminar.status, students: [{ id: student.id, name: student.name }],
+                    supervisorName: project.supervisorName ?? '', schedule: seminar.seminarSchedule ?? null,
+                    attempts: [], contactRequests: [],
+                  }}
+                  lang={lang}
+                  isRtl={isRtl}
+                  onSaved={loadDetail}
+                />
+              ) : null;
+            })()}
+
             <RecentEventsCard studentId={student.id} lang={lang} isRtl={isRtl} onShowAll={() => {
               if (hasUnsaved) confirmDiscard(lang, () => setActiveTab('log'));
               else setActiveTab('log');
@@ -711,6 +734,54 @@ interface ChatMessage {
  *  thread as the Chats tab on the notifications screen (including messages
  *  sent from the Students Report's "Send message"). Shown inline here; the
  *  button opens the regular chat screen to reply. */
+/** The seminar milestone's date, with the seminar calendar's set/change
+ *  dialog (components/SeminarsPanel.tsx). Mirrors web's SeminarDateCard. */
+function SeminarDateCard({ seminar, row, lang, isRtl, onSaved }: {
+  seminar: RoadmapMilestone; row: SeminarRow; lang: 'he' | 'en'; isRtl: boolean; onSaved: () => Promise<void> | void;
+}) {
+  const he = lang === 'he';
+  const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
+  const [open, setOpen] = useState(false);
+  const slot = seminar.seminarSchedule ?? null;
+  const awaiting = seminar.status === 'seminar_awaiting_date';
+  const scheduled = seminar.status === 'seminar_scheduled';
+  const startsAt = slot?.date && slot?.time ? Date.parse(`${slot.date}T${slot.time}:00`) : NaN;
+  const started = scheduled && !isNaN(startsAt) && startsAt <= Date.now();
+  const name = he ? seminar.nameHe : seminar.nameEn;
+  return (
+    <View style={styles.card}>
+      <Text style={[styles.sectionTitle, align]}>📅 {he ? 'מועד סמינר' : 'Seminar date'}{name ? ` — ${name}` : ''}</Text>
+      <Text style={[{ fontSize: 13, color: ap.onSurface }, align]}>
+        {slot?.date ? `${formatSeminarDay(slot.date, lang)} ${he ? 'בשעה' : 'at'} ${slot.time}${slot.location ? ` · ${slot.location}` : ''}` : (he ? 'טרם נקבע מועד' : 'No date set yet')}
+      </Text>
+      {awaiting || (scheduled && !started) ? (
+        <Pressable onPress={() => setOpen(true)} accessibilityRole="button"
+          style={{ marginTop: 8, backgroundColor: SEMINAR_COLOR, borderRadius: 8, paddingVertical: 10, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{awaiting ? (he ? 'קביעת מועד' : 'Set date') : (he ? 'שינוי מועד' : 'Change date')}</Text>
+        </Pressable>
+      ) : (
+        <Text style={[{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 6 }, align]}>
+          {started
+            ? (he ? 'מועד הסמינר כבר התחיל — יש לסמן בלוח הסמינרים אם התקיים, ואז אפשר לקבוע מועד חדש.' : 'The seminar time has started — record in the seminar calendar whether it took place first.')
+            : slot
+              ? (he ? 'הסמינר הושלם.' : 'The seminar is done.')
+              : (he ? 'הסטודנט/ית עוד לא הגיע/ה לשלב קביעת מועד הסמינר (ממתין לאישור המנחה).' : 'Not at the seminar-date stage yet (waiting for the supervisor).')}
+        </Text>
+      )}
+      {open && (
+        <SeminarDateModal
+          seminar={row}
+          initialDate={slot?.date ?? ''}
+          lang={lang}
+          isRtl={isRtl}
+          onClose={() => setOpen(false)}
+          onSaved={() => { setOpen(false); onSaved(); }}
+        />
+      )}
+    </View>
+  );
+}
+
 function withdrawalLabel(kind: 'withdrew' | 'stopped_studies', lang: 'he' | 'en'): string {
   return kind === 'withdrew' ? (lang === 'he' ? 'פרש/ה' : 'Withdrew') : (lang === 'he' ? 'הפסיק/ה לימודים' : 'Stopped studies');
 }

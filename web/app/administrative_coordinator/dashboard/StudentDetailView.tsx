@@ -26,6 +26,9 @@ import { PersonalDetailsCard } from './PersonalDetailsCard';
 import { StudentEditModal } from './StudentEditModal';
 import { ChatConversation } from '@/components/ChatConversation';
 import { supervisorsText, semesterText } from '@/lib/projectCardInfo';
+import { SeminarDateModal } from './SeminarsTab';
+import { SEMINAR_COLOR, formatSeminarDay } from '@/lib/seminar';
+import type { SeminarRow } from '@/lib/apiClient';
 
 // Grade-average entry is narrower than the page's own role guard — originally
 // confirmed with the user as exactly program_head/administrative_secretary/
@@ -539,6 +542,26 @@ export function StudentDetailView({ studentId, back }: {
               without opening the log tab. */}
           <RecentEventsCard studentId={student.id} onShowAll={() => confirmLeave(() => setActiveTab('log'))} />
 
+          {/* Seminar date — set or change it here, not only from the
+              seminar calendar. Administrative coordinator / system admin. */}
+          {project && roles.some((r) => r === 'administrative_secretary' || r === 'system_admin') && (() => {
+            const seminar = (milestoneRoadmap as unknown as RoadmapSeminar[]).find((m) => m.seminarScheduling);
+            return seminar ? (
+              <SeminarDateCard
+                seminar={seminar}
+                row={{
+                  milestoneId: seminar.id, projectId: project.id,
+                  projectTitleHe: project.titleHe, projectTitleEn: project.titleEn,
+                  facultyId: '', major: '', nameHe: seminar.nameHe ?? '', nameEn: seminar.nameEn ?? '',
+                  status: seminar.status, students: [{ id: student.id, name: student.name }],
+                  supervisorName: project.supervisorName ?? '', schedule: seminar.seminarSchedule ?? null,
+                  attempts: [], contactRequests: [],
+                }}
+                onSaved={loadDetail}
+              />
+            ) : null;
+          })()}
+
           {data?.canSetWithdrawal && (
             <WithdrawalCard studentId={student.id} withdrawal={data.withdrawal ?? null} onChanged={loadDetail} />
           )}
@@ -608,6 +631,69 @@ function withdrawalLabel(kind: 'withdrew' | 'stopped_studies', lang: 'he' | 'en'
 }
 
 /** The 5 newest log events on the overview, with a way into the full log. */
+interface RoadmapSeminar {
+  id: string; status: string; nameHe?: string; nameEn?: string;
+  seminarScheduling?: boolean;
+  seminarSchedule?: SeminarRow['schedule'];
+}
+
+/** The seminar milestone's date on the student page, with the same "set /
+ *  change date" dialog the seminar calendar uses (SeminarsTab.tsx). */
+function SeminarDateCard({ seminar, row, onSaved }: { seminar: RoadmapSeminar; row: SeminarRow; onSaved: () => Promise<void> | void }) {
+  const { lang } = useLanguage();
+  const he = lang === 'he';
+  const [open, setOpen] = useState(false);
+  const slot = seminar.seminarSchedule ?? null;
+  const awaiting = seminar.status === 'seminar_awaiting_date';
+  const scheduled = seminar.status === 'seminar_scheduled';
+  const startsAt = slot?.date && slot?.time ? (slot.startsAt ? Date.parse(slot.startsAt) : Date.parse(`${slot.date}T${slot.time}:00`)) : NaN;
+  const started = scheduled && !isNaN(startsAt) && startsAt <= Date.now();
+  const done = !awaiting && !scheduled && !!slot;
+  const name = he ? seminar.nameHe : seminar.nameEn;
+
+  return (
+    <div className="rounded-administrative-coordinator-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
+      <h2 className="mb-2 text-sm font-semibold">📅 {he ? 'מועד סמינר' : 'Seminar date'}{name ? ` — ${name}` : ''}</h2>
+      {slot?.date ? (
+        <p className="text-sm">
+          <strong>{formatSeminarDay(slot.date, lang)}</strong> {he ? 'בשעה' : 'at'} <strong>{slot.time}</strong>
+          {slot.location ? ` · ${slot.location}` : ''}
+        </p>
+      ) : (
+        <p className="text-sm text-administrative-coordinator-on-surface-variant">{he ? 'טרם נקבע מועד' : 'No date set yet'}</p>
+      )}
+      {awaiting || (scheduled && !started) ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="mt-3 rounded-lg px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          style={{ backgroundColor: SEMINAR_COLOR }}
+        >
+          {awaiting ? (he ? 'קביעת מועד' : 'Set date') : (he ? 'שינוי מועד' : 'Change date')}
+        </button>
+      ) : (
+        <p className="mt-2 text-xs text-administrative-coordinator-on-surface-variant">
+          {started
+            ? (he ? 'מועד הסמינר כבר התחיל — יש לסמן בלוח הסמינרים אם התקיים, ואז אפשר לקבוע מועד חדש.' : 'The seminar time has started — record in the seminar calendar whether it took place before setting a new date.')
+            : done
+              ? (he ? 'הסמינר הושלם.' : 'The seminar is done.')
+              : (he ? 'הסטודנט/ית עוד לא הגיע/ה לשלב קביעת מועד הסמינר (ממתין לאישור המנחה).' : 'The student has not reached the seminar-date stage yet (waiting for the supervisor).')}
+        </p>
+      )}
+      {open && (
+        <SeminarDateModal
+          seminar={row}
+          options={[]}
+          initialDate={slot?.date ?? ''}
+          today=""
+          onClose={() => setOpen(false)}
+          onSaved={onSaved}
+        />
+      )}
+    </div>
+  );
+}
+
 function RecentEventsCard({ studentId, onShowAll }: { studentId: string; onShowAll: () => void }) {
   const { lang } = useLanguage();
   const he = lang === 'he';

@@ -2,10 +2,13 @@
 
 // app/administrative_coordinator/dashboard/StudentsByStudentView.tsx
 // The landing page's default view: one row per student (not per supervisor),
-// built from the same dashboard groups. A name opens the student page; the
+// built from the same dashboard groups — plus every student in scope who has
+// no project yet (from the Students Report), so a registered student without
+// a project or supervisor is still listed. A name opens the student page; the
 // pencil edits the student's details in place.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { apiClient } from '@/lib/apiClient';
 import Link from 'next/link';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { ProjectGroup } from './types';
@@ -18,9 +21,11 @@ interface StudentRow {
   email: string;
   supervisorName: string;
   projectTitle: string;
-  trackType: ProjectGroup['trackType'];
+  trackType?: ProjectGroup['trackType'];
   currentMilestone: string;
   isOverdue: boolean;
+  /** No project yet — listed from the Students Report. */
+  noProject?: boolean;
 }
 
 type SortKey = 'name' | 'supervisor' | 'project' | 'milestone';
@@ -35,6 +40,13 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
   const [search, setSearch] = useState('');
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
+  const [onlyNoProject, setOnlyNoProject] = useState(false);
+  const [reportStudents, setReportStudents] = useState<Awaited<ReturnType<typeof apiClient.getStudentsReport>>['students']>([]);
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.getStudentsReport().then((res) => { if (!cancelled) setReportStudents(res.students); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const rows = useMemo(() => {
     const seen = new Set<string>();
@@ -50,8 +62,21 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
         });
       }
     }
+    for (const st of reportStudents) {
+      if (seen.has(st.id) || st.status === 'in_project' || st.status === 'awaiting_defense' || st.status === 'finished') continue;
+      seen.add(st.id);
+      out.push({
+        uid: st.id, name: st.name, email: st.email ?? '',
+        supervisorName: '', projectTitle: '', 
+        currentMilestone: st.status === 'applied'
+          ? (he ? 'הגיש/ה בקשה לפרויקט' : 'Applied to a project')
+          : (he ? 'ללא פרויקט' : 'No project yet'),
+        isOverdue: false,
+        noProject: true,
+      });
+    }
     return out;
-  }, [groups]);
+  }, [groups, reportStudents, he]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -59,9 +84,10 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
     const sign = sort.dir === 'asc' ? 1 : -1;
     return rows
       .filter((r) => !onlyOverdue || r.isOverdue)
+      .filter((r) => !onlyNoProject || r.noProject)
       .filter((r) => !q || nameMatches(r.name, q) || contactMatches(q, r.email) || nameMatches(r.supervisorName, q) || nameMatches(r.projectTitle, q))
       .sort((a, b) => (sort.key === 'name' ? sign * compareByLastName(a.name, b.name) : sign * value(a).localeCompare(value(b), 'he', { sensitivity: 'base' }) || compareByLastName(a.name, b.name)));
-  }, [rows, search, onlyOverdue, sort]);
+  }, [rows, search, onlyOverdue, onlyNoProject, sort]);
 
   const onSort = (key: SortKey) => setSort((p) => (p.key === key ? { key, dir: p.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
   const th = 'border-b border-line px-3 py-2 text-start font-semibold text-ink';
@@ -94,6 +120,14 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
           className={`rounded-full border px-3 py-1.5 text-xs font-medium ${onlyOverdue ? 'border-danger bg-danger text-white' : 'border-line bg-surface text-ink'}`}
         >
           ⚠️ {he ? 'באיחור' : 'Overdue'}
+        </button>
+        <button
+          type="button"
+          aria-pressed={onlyNoProject}
+          onClick={() => setOnlyNoProject((v) => !v)}
+          className={`rounded-full border px-3 py-1.5 text-xs font-medium ${onlyNoProject ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-surface text-ink'}`}
+        >
+          {he ? 'ללא פרויקט' : 'No project'}
         </button>
         <span className="text-xs text-muted">{he ? `${shown.length} סטודנטים` : `${shown.length} students`}</span>
       </div>

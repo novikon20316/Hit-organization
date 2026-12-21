@@ -131,26 +131,83 @@ function milestoneTitle(m: FirebaseFirestore.DocumentData) {
 
 type StaffCopy = { titleHe: string; titleEn: string; bodyHe: string; bodyEn: string };
 
-function seminarStaffNotice(uid: string, milestoneId: string, m: FirebaseFirestore.DocumentData, copy: StaffCopy): NotifyParams {
+/** Whose seminar this is — every staff notice names the student, their
+ *  supervisor(s) and the thesis topic (a bare "seminar date changed" email
+ *  left the reader guessing). */
+interface SeminarWho {
+  student: { he: string; en: string };
+  supervisor: { he: string; en: string };
+  project: { he: string; en: string };
+}
+
+async function seminarWho(m: FirebaseFirestore.DocumentData): Promise<SeminarWho> {
+  const studentIds = ((m.studentIds ?? []) as string[]).filter(Boolean);
+  const supervisorIds = [m.supervisorId, m.secondarySupervisorId].filter(Boolean) as string[];
+  const refs = [...studentIds, ...supervisorIds].map((id) => db.collection('users').doc(id));
+  const [users, projectSnap] = await Promise.all([
+    refs.length ? db.getAll(...refs) : Promise.resolve([] as FirebaseFirestore.DocumentSnapshot[]),
+    m.projectId ? db.collection('projects').doc(m.projectId).get() : Promise.resolve(null),
+  ]);
+  const byId = new Map(users.map((u) => [u.id, u.data() ?? {}]));
+  const names = (ids: string[], lang: 'he' | 'en') => ids
+    .map((id) => { const u = byId.get(id) ?? {}; return (lang === 'he' ? u.displayNameHe : u.displayNameEn) || u.displayName || ''; })
+    .filter(Boolean).join(', ');
+  const project = projectSnap?.data() ?? {};
+  return {
+    student: { he: names(studentIds, 'he') || 'לא ידוע', en: names(studentIds, 'en') || 'unknown' },
+    supervisor: { he: names(supervisorIds, 'he') || '—', en: names(supervisorIds, 'en') || '—' },
+    project: { he: project.titleHe || project.titleEn || '—', en: project.titleEn || project.titleHe || '—' },
+  };
+}
+
+/** One line for the in-app notice: student · supervisor · topic. */
+function whoLine(w: SeminarWho): { he: string; en: string } {
+  return {
+    he: `סטודנט/ית: ${w.student.he} · מנחה: ${w.supervisor.he} · נושא: "${w.project.he}"`,
+    en: `Student: ${w.student.en} · Supervisor: ${w.supervisor.en} · Topic: "${w.project.en}"`,
+  };
+}
+
+/** A staff/supervisor seminar notice: the in-app body carries the who-line,
+ *  the email (template seminar_staff_notice) names the student in the subject
+ *  and lists student, supervisor, topic and — when booked — the date. */
+function seminarNoticeContent(copy: StaffCopy, w: SeminarWho, slot?: { day: string; time: string; location?: string | null; note?: string | null }) {
+  const who = whoLine(w);
+  return {
+    titleHe: `${copy.titleHe} — ${w.student.he}`,
+    titleEn: `${copy.titleEn} — ${w.student.en}`,
+    bodyHe: `${copy.bodyHe} — ${who.he}`,
+    bodyEn: `${copy.bodyEn} — ${who.en}`,
+    emailData: {
+      subject: { he: `${copy.titleHe} — ${w.student.he}`, en: `${copy.titleEn} — ${w.student.en}` },
+      message: { he: copy.bodyHe, en: copy.bodyEn },
+      studentName: w.student,
+      supervisorName: w.supervisor,
+      projectTitle: w.project,
+      ...(slot ? { date: slot.day, time: slot.time, location: slot.location ?? '', note: slot.note ?? '' } : {}),
+    },
+  };
+}
+
+function seminarStaffNotice(uid: string, milestoneId: string, m: FirebaseFirestore.DocumentData, copy: StaffCopy, w: SeminarWho): NotifyParams {
   return {
     recipientId: uid,
-    type: 'general',
+    type: 'seminar_staff_notice',
     inAppType: 'seminar_action_needed',
-    ...copy,
+    ...seminarNoticeContent(copy, w),
     relatedProjectId: m.projectId ?? null,
     relatedMilestoneId: milestoneId,
     taskKind: 'seminar',
     taskRoleCandidates: ['administrative_secretary', 'coordinator'],
-    emailData: { message: { he: copy.bodyHe, en: copy.bodyEn } },
     channels: { sms: false, whatsapp: false },
   };
 }
 
 async function notifySeminarStaff(milestoneId: string, m: FirebaseFirestore.DocumentData, copy: StaffCopy): Promise<void> {
   const resource = (await resolveMilestoneScope(milestoneId)) ?? { facultyId: m.facultyId ?? '' };
-  const staffIds = await seminarStaffIds(resource);
+  const [staffIds, w] = await Promise.all([seminarStaffIds(resource), seminarWho(m)]);
   await Promise.all(staffIds.map((uid) =>
-    notifyUser(seminarStaffNotice(uid, milestoneId, m, copy))
+    notifyUser(seminarStaffNotice(uid, milestoneId, m, copy, w))
       .catch((err) => console.error(`notifySeminarStaff: failed for ${uid} on milestone ${milestoneId}:`, err))
   ));
 }
@@ -251,15 +308,15 @@ export async function notifySeminarDateSet(
     },
   });
   const supervisorIds = [m.supervisorId, m.secondarySupervisorId].filter(Boolean) as string[];
+  const w = supervisorIds.length ? await seminarWho(m) : null;
   await Promise.all(supervisorIds.map((uid) =>
     notifyUser({
       recipientId: uid,
-      type: 'general',
+      type: 'seminar_staff_notice',
       inAppType: 'seminar_date_set',
-      ...copy,
+      ...seminarNoticeContent(copy, w!, { day, time: slot.time, location: slot.location, note: slot.note }),
       relatedProjectId: m.projectId ?? null,
       relatedMilestoneId: milestoneId,
-      emailData: { message: { he: copy.bodyHe, en: copy.bodyEn } },
       channels: { sms: false, whatsapp: false },
     }).catch((err) => console.error(`notifySeminarDateSet: supervisor notify failed for ${uid}:`, err))
   ));
@@ -369,7 +426,7 @@ export async function catchUpSeminarTasks(uid: string): Promise<number> {
     const resource = (await resolveMilestoneScope(doc.id)) ?? { facultyId: m.facultyId ?? '' };
     if (!(await seminarStaffIds(resource)).includes(uid)) continue;
     const copy = m.status === SEMINAR_AWAITING_DATE ? dateNeededCopy(m) : outcomeNeededCopy(m, m.seminarSchedule.date);
-    const notice = seminarStaffNotice(uid, doc.id, m, copy);
+    const notice = seminarStaffNotice(uid, doc.id, m, copy, await seminarWho(m));
     await notifyUser({ ...notice, channels: { email: false, push: false, sms: false, whatsapp: false } });
     created++;
   }
