@@ -86,6 +86,16 @@ const REPORTS: ReportDef[] = [
     enDesc: 'Completed works and their final grades',
   },
   {
+    key: 'milestone-tracking', he: 'מעקב הגשות לפי אבני דרך', en: 'Milestone Submission Tracking',
+    heDesc: 'מי צריך להגיש עכשיו (למשל דוח ביניים או ספר פרויקט), מי לא הגיש בזמן ומי הגיש באיחור',
+    enDesc: 'Who is due to submit now (e.g. an interim report or project book), who missed the deadline and who submitted late',
+  },
+  {
+    key: 'supervision-count', he: 'פרויקטים ותזות לכל מנחה', en: 'Projects and Theses per Supervisor',
+    heDesc: 'כמה פרויקטים ותזות מנחה כל איש סגל. הנחיה משותפת נספרת 0.5 לכל מנחה',
+    enDesc: 'How many projects and theses each staff member supervises; a shared one counts 0.5 for each',
+  },
+  {
     // PLACEHOLDER — name/description not yet supplied by the user (they said
     // they'll provide it separately). Keep in sync with web/app/reports/types.ts.
     key: 'grade-export', he: 'דוח חדש (שם בהמתנה)', en: 'New Report (name pending)',

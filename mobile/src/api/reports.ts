@@ -14,7 +14,9 @@ import { columnsParam, exportRow, type ReportColumn, type ReportLang, type Repor
 export type ReportType =
   | 'full-status' | 'no-advisor' | 'proposal-delay' | 'examiner-tracking'
   | 'missing-closure' | 'stuck-students' | 'statute-exceedance' | 'load' | 'repository'
-  | 'grade-export';
+  | 'grade-export'
+  | 'milestone-tracking'
+  | 'supervision-count';
 
 export interface ReportFilters {
   facultyId?: string;

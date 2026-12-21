@@ -125,6 +125,8 @@ export interface EngagementRecord {
   isOverdue: boolean;
   isStuck: boolean;
   isClosed: boolean;
+  /** The deadline clock is paused right now (leave, reserve duty…). */
+  clockPaused: boolean;
   finalGrade: number | null;
 }
 
@@ -284,6 +286,7 @@ export async function gatherEngagements(
         isOverdue: progress.isOverdue,
         isStuck: progress.isStuck,
         isClosed,
+        clockPaused: progress.isActivelyPaused,
         finalGrade,
       });
     }
@@ -770,4 +773,204 @@ export async function projectListReport(filters: ReportFilters): Promise<Project
     });
   }
   return [...byProject.values()];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 11. Milestone tracking — who is due to submit, who is late, who was late
+// ─────────────────────────────────────────────────────────────────────────────
+// One row per student per milestone that needs attention:
+//   due      — the student's current milestone, not submitted, deadline ahead
+//              (or no deadline set);
+//   overdue  — not submitted and the deadline has passed (any milestone);
+//   late     — submitted, but the first submission came after the deadline.
+// Milestones submitted on time are left out. Deadlines are the milestone's
+// own dueDate, which comes from the faculty's template (workflowTemplates.ts's
+// resolveMilestoneDue), so fixing a template's dates fixes this report.
+
+export type MilestoneTrackingStatus = 'due' | 'overdue' | 'late';
+
+const TRACKING_ORDER: Record<MilestoneTrackingStatus, number> = { overdue: 0, due: 1, late: 2 };
+
+const MILESTONE_FALLBACK_NAME: Record<string, { he: string; en: string }> = {
+  research_proposal: { he: 'הצעת מחקר', en: 'Research Proposal' },
+  progress_report: { he: 'דו"ח התקדמות', en: 'Progress Report' },
+  final_report: { he: 'דו"ח מסכם', en: 'Final Report' },
+  defense: { he: 'הגנה', en: 'Defense' },
+};
+
+function dateOf(v: unknown): Date | null {
+  if (!v) return null;
+  if (typeof (v as { toDate?: unknown }).toDate === 'function') return (v as { toDate: () => Date }).toDate();
+  if (typeof v === 'string') {
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+/** The first time the milestone was ever submitted: a resubmission
+ *  overwrites submittedAt, but each earlier round is kept in revisionHistory
+ *  (milestoneRevisions.ts). */
+export function firstSubmittedAt(m: MilestoneDoc): Date | null {
+  const times = [
+    dateOf(m.submittedAt),
+    ...((Array.isArray(m.revisionHistory) ? m.revisionHistory : []) as { submittedAt?: unknown }[]).map((h) => dateOf(h?.submittedAt)),
+  ].filter((d): d is Date => !!d);
+  return times.length > 0 ? new Date(Math.min(...times.map((d) => d.getTime()))) : null;
+}
+
+export async function milestoneTrackingReport(filters: ReportFilters): Promise<Record<string, unknown>[]> {
+  const records = (await gatherEngagements(filters, { details: true }))
+    // A student who left (frozen project) has nothing left to submit.
+    .filter((r) => !r.isClosed && !r.projectFrozen && r.studentId);
+  const now = Date.now();
+  const rows: Record<string, unknown>[] = [];
+
+  for (const r of records) {
+    const own = milestonesOf(r.milestones, r.studentId);
+    const current = own.find((m) => !MILESTONE_DONE.has(m.status)) ?? null;
+    for (const m of own) {
+      // Imported as already done: its timestamps are the upload day.
+      if (m.importedAsDone === true) continue;
+      const due = dateOf(m.dueDate);
+      const submitted = firstSubmittedAt(m);
+      let status: MilestoneTrackingStatus | null = null;
+      let daysLate: number | null = null;
+      if (submitted) {
+        if (due && submitted.getTime() > due.getTime()) {
+          status = 'late';
+          daysLate = Math.ceil((submitted.getTime() - due.getTime()) / 86_400_000);
+        }
+      } else if (m.status === 'pending') {
+        if (due && due.getTime() < now && !r.clockPaused) {
+          status = 'overdue';
+          daysLate = Math.ceil((now - due.getTime()) / 86_400_000);
+        } else if (m === current) {
+          status = 'due';
+        }
+      }
+      if (!status) continue;
+      const fallback = MILESTONE_FALLBACK_NAME[m.type] ?? { he: m.type, en: m.type };
+      rows.push({
+        ...r,
+        trackedMilestoneHe: m.nameHe || m.nameEn || fallback.he,
+        trackedMilestoneEn: m.nameEn || m.nameHe || fallback.en,
+        trackedMilestoneOrder: resolveMilestoneOrder(m),
+        trackingStatus: status,
+        trackedDueDate: due?.toISOString() ?? null,
+        trackedSubmittedAt: submitted?.toISOString() ?? null,
+        daysLate,
+        daysUntilTrackedDue: status === 'due' && due ? Math.ceil((due.getTime() - now) / 86_400_000) : null,
+      });
+    }
+  }
+
+  return rows.sort((a, b) =>
+    TRACKING_ORDER[a.trackingStatus as MilestoneTrackingStatus] - TRACKING_ORDER[b.trackingStatus as MilestoneTrackingStatus]
+    || ((b.daysLate as number | null) ?? 0) - ((a.daysLate as number | null) ?? 0));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 12. Supervision count — how many projects/theses each staff member supervises
+// ─────────────────────────────────────────────────────────────────────────────
+// Counted per project, not per student (a pair on one project is one
+// project). A project with a main and a secondary supervisor counts 0.5 for
+// each; a project with one supervisor counts 1. "Active" = not closed and
+// not frozen because the student left. Every supervisor in scope gets a row,
+// those with nothing right now included.
+
+export interface SupervisionCountRow {
+  personId: string;
+  personName: string;
+  email: string | null;
+  mscThesisCount: number;
+  mscProjectCount: number;
+  mscTotal: number;
+  bscProjectCount: number;
+  activeTotal: number;
+  asPrimaryCount: number;
+  asSecondaryCount: number;
+  completedTotal: number;
+  activeStudents: string[];
+  [key: string]: unknown;
+}
+
+export async function supervisionCountReport(filters: ReportFilters): Promise<SupervisionCountRow[]> {
+  const records = await gatherEngagements(filters);
+  const byProject = new Map<string, { r: EngagementRecord; students: string[] }>();
+  for (const r of records) {
+    if (!r.studentId) continue; // a proposed project nobody has taken yet
+    const known = byProject.get(r.projectId);
+    if (known) known.students.push(r.studentName);
+    else byProject.set(r.projectId, { r, students: [r.studentName] });
+  }
+
+  const rowsById = new Map<string, SupervisionCountRow>();
+  const rowFor = (id: string, name: string): SupervisionCountRow => {
+    let row = rowsById.get(id);
+    if (!row) {
+      row = {
+        personId: id, personName: name, email: null,
+        mscThesisCount: 0, mscProjectCount: 0, mscTotal: 0, bscProjectCount: 0, activeTotal: 0,
+        asPrimaryCount: 0, asSecondaryCount: 0, completedTotal: 0, activeStudents: [],
+      };
+      rowsById.set(id, row);
+    }
+    return row;
+  };
+
+  for (const { r, students } of byProject.values()) {
+    const supervisors = [
+      ...(r.advisorId ? [{ id: r.advisorId, name: r.advisorName, primary: true }] : []),
+      ...(r.secondaryAdvisorId && r.secondaryAdvisorId !== r.advisorId
+        ? [{ id: r.secondaryAdvisorId, name: r.secondaryAdvisorName ?? '', primary: false }] : []),
+    ];
+    if (supervisors.length === 0) continue;
+    const share = 1 / supervisors.length;
+    const completed = r.projectStatus === 'completed';
+    const active = !r.isClosed && !r.projectFrozen;
+    for (const s of supervisors) {
+      const row = rowFor(s.id, s.name);
+      if (completed) row.completedTotal += share;
+      if (!active) continue;
+      if (s.primary) row.asPrimaryCount++; else row.asSecondaryCount++;
+      row.activeTotal += share;
+      if (r.degreeType === 'masters') {
+        row.mscTotal += share;
+        if (r.projectType === 'thesis') row.mscThesisCount += share; else row.mscProjectCount += share;
+      } else if (r.degreeType === 'bachelors') {
+        row.bscProjectCount += share;
+      }
+      row.activeStudents.push(...students.filter(Boolean));
+    }
+  }
+
+  // Supervisors in scope with nothing to supervise right now still get a row.
+  // Only with no hand-picked projects: then the report is about those projects.
+  if (!filters.projectIds?.length && !filters.projectId && !filters.advisorId) {
+    const [byRole, byRoles] = await Promise.all([
+      db.collection('users').where('role', '==', 'supervisor').get(),
+      db.collection('users').where('roles', 'array-contains', 'supervisor').get(),
+    ]);
+    for (const doc of [...byRole.docs, ...byRoles.docs]) {
+      if (rowsById.has(doc.id)) continue;
+      const u = doc.data();
+      if (u.isActive === false) continue;
+      const facultyId: string = u.facultyId ?? '';
+      if (filters.facultyIds ? !filters.facultyIds.includes(facultyId) : filters.facultyId && facultyId !== filters.facultyId) continue;
+      rowFor(doc.id, u.displayName ?? '');
+    }
+  }
+
+  // Names and emails as they are now.
+  const ids = [...rowsById.keys()];
+  const snaps = ids.length > 0 ? await db.getAll(...ids.map((id) => db.collection('users').doc(id))) : [];
+  for (const s of snaps) {
+    const row = rowsById.get(s.id);
+    if (!row || !s.exists) continue;
+    row.personName = s.data()!.displayName ?? row.personName;
+    row.email = s.data()!.email ?? null;
+  }
+
+  return [...rowsById.values()].sort((a, b) => b.mscTotal - a.mscTotal || b.activeTotal - a.activeTotal || a.personName.localeCompare(b.personName, 'he'));
 }

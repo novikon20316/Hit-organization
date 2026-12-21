@@ -219,6 +219,9 @@ interface ReportLayout {
   columns: ReportColumn[];
   /** Shown until the user picks columns for this report. */
   defaults: string[];
+  /** Rows are about the student, so the administrative coordinator's
+   *  default keeps the student's name too (see defaultsFor). */
+  perStudent?: boolean;
 }
 
 /** ENGAGEMENT_COLUMNS with some headers renamed for one report. */
@@ -359,6 +362,51 @@ const LAYOUTS: Record<string, ReportLayout> = {
     }),
     defaults: ['studentName', 'studentIdNumber', 'project', 'advisorName', 'startYearHebrew', 'projectStatus', 'finalGrade'],
   },
+  // Who is due to submit a milestone, who is late, who submitted late
+  // (reports.ts's milestoneTrackingReport) — one row per student per milestone.
+  'milestone-tracking': {
+    columns: [
+      ...ENGAGEMENT_COLUMNS.filter((c) => c.key === 'studentName'),
+      {
+        key: 'trackedMilestone', he: 'אבן דרך', en: 'Milestone', type: 'text', group: GROUP.report,
+        sources: { he: ['trackedMilestoneHe', 'trackedMilestoneEn'], en: ['trackedMilestoneEn', 'trackedMilestoneHe'] },
+        sortBy: 'trackedMilestoneOrder',
+      },
+      {
+        key: 'trackingStatus', he: 'מצב', en: 'Status', type: 'text', group: GROUP.report,
+        labels: {
+          due: { he: 'צריך/ה להגיש', en: 'Due to submit' },
+          overdue: { he: 'לא הוגש בזמן', en: 'Not submitted on time' },
+          late: { he: 'הוגש באיחור', en: 'Submitted late' },
+        },
+      },
+      { key: 'trackedDueDate', he: 'תאריך יעד', en: 'Due Date', type: 'date', group: GROUP.report },
+      { key: 'trackedSubmittedAt', he: 'הוגש לראשונה', en: 'First Submitted', type: 'date', group: GROUP.report },
+      { key: 'daysLate', he: 'ימי איחור', en: 'Days Late', type: 'number', group: GROUP.report },
+      { key: 'daysUntilTrackedDue', he: 'ימים עד תאריך היעד', en: 'Days Until Due', type: 'number', group: GROUP.report },
+      ...ENGAGEMENT_COLUMNS.filter((c) => c.key !== 'studentName'),
+    ],
+    perStudent: true,
+    defaults: ['studentName', 'degreeType', 'projectType', 'advisorName', 'trackedMilestone', 'trackingStatus', 'trackedDueDate', 'trackedSubmittedAt', 'daysLate'],
+  },
+  // Projects/theses per supervisor, a shared one counting 0.5 each
+  // (reports.ts's supervisionCountReport).
+  'supervision-count': {
+    columns: [
+      { key: 'personName', he: 'מנחה', en: 'Supervisor', type: 'text', group: GROUP.report },
+      { key: 'email', he: 'אימייל', en: 'Email', type: 'text', group: GROUP.report },
+      { key: 'mscThesisCount', he: 'תזות — תואר שני', en: 'Master’s Theses', type: 'number', group: GROUP.report },
+      { key: 'mscProjectCount', he: 'פרויקטים — תואר שני', en: 'Master’s Projects', type: 'number', group: GROUP.report },
+      { key: 'mscTotal', he: 'סה"כ תואר שני', en: 'Master’s Total', type: 'number', group: GROUP.report },
+      { key: 'bscProjectCount', he: 'פרויקטים — תואר ראשון', en: 'Bachelor’s Projects', type: 'number', group: GROUP.report },
+      { key: 'activeTotal', he: 'סה"כ פעילים', en: 'Active Total', type: 'number', group: GROUP.report },
+      { key: 'asPrimaryCount', he: 'כמנחה ראשי', en: 'As Main Supervisor', type: 'number', group: GROUP.report },
+      { key: 'asSecondaryCount', he: 'כמנחה משני', en: 'As Secondary Supervisor', type: 'number', group: GROUP.report },
+      { key: 'completedTotal', he: 'הסתיימו', en: 'Completed', type: 'number', group: GROUP.report },
+      { key: 'activeStudents', he: 'סטודנטים', en: 'Students', type: 'list', group: GROUP.report },
+    ],
+    defaults: ['personName', 'mscThesisCount', 'mscProjectCount', 'mscTotal', 'activeStudents'],
+  },
 };
 
 /** The administrative coordinator manages projects, not single students, so
@@ -366,7 +414,7 @@ const LAYOUTS: Record<string, ReportLayout> = {
  *  group project's students would look like repeated rows). She can still
  *  add the student column herself. */
 function defaultsFor(layout: ReportLayout, role: string): string[] {
-  if (role !== 'administrative_secretary' || !layout.defaults.includes('studentName')) return layout.defaults;
+  if (role !== 'administrative_secretary' || layout.perStudent || !layout.defaults.includes('studentName')) return layout.defaults;
   if (layout.defaults.includes('project')) return layout.defaults.filter((k) => k !== 'studentName');
   return layout.defaults.map((k) => (k === 'studentName' ? 'project' : k));
 }

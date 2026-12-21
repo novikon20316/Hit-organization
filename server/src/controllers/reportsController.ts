@@ -22,6 +22,8 @@ import {
   repositoryReport,
   gradeExportReport,
   projectListReport,
+  milestoneTrackingReport,
+  supervisionCountReport,
 } from '../services/reports.js';
 import { buildReportWorkbook, parseColumnsParam, pickColumns, reportLayoutsFor } from '../services/reportColumns.js';
 import { getReportPreferences, readReportPreferences, saveReportPreferences } from '../services/reportPreferences.js';
@@ -47,7 +49,7 @@ const REPORT_ROLE_FACULTY_FIELD: Record<string, RoleFacultyField> = {
 export const REPORT_TYPES = [
   'full-status', 'no-advisor', 'proposal-delay', 'examiner-tracking',
   'missing-closure', 'stuck-students', 'statute-exceedance', 'load', 'repository',
-  'grade-export',
+  'grade-export', 'milestone-tracking', 'supervision-count',
 ] as const;
 type ReportType = typeof REPORT_TYPES[number];
 
@@ -87,6 +89,8 @@ async function runReport(type: ReportType, filters: ReportFilters) {
     case 'load':               return loadReport(filters);
     case 'repository':         return repositoryReport(filters);
     case 'grade-export':       return gradeExportReport(filters);
+    case 'milestone-tracking': return milestoneTrackingReport(filters);
+    case 'supervision-count':  return supervisionCountReport(filters);
   }
 }
 
@@ -370,6 +374,18 @@ const he = (v: unknown): unknown => (typeof v === 'string' ? HE_LABELS[v] ?? v :
  *  'en' (the default, everyone else's export) keeps the original English-only
  *  behavior byte-for-byte. */
 function flattenForExport(type: ReportType, data: any, lang: 'he' | 'en' = 'en'): Record<string, any>[] {
+  // Newer reports have no fixed-column file: they're only reached from app
+  // versions that send ?columns=, so this is a plain fallback.
+  if (type === 'milestone-tracking') {
+    return (data as any[]).map((r) => lang === 'he'
+      ? { 'סטודנט': r.studentName, 'מנחה': r.advisorName, 'אבן דרך': r.trackedMilestoneHe, 'מצב': r.trackingStatus, 'תאריך יעד': r.trackedDueDate ?? '', 'הוגש לראשונה': r.trackedSubmittedAt ?? '', 'ימי איחור': r.daysLate ?? '' }
+      : { Student: r.studentName, Advisor: r.advisorName, Milestone: r.trackedMilestoneEn, Status: r.trackingStatus, DueDate: r.trackedDueDate ?? '', FirstSubmitted: r.trackedSubmittedAt ?? '', DaysLate: r.daysLate ?? '' });
+  }
+  if (type === 'supervision-count') {
+    return (data as any[]).map((r) => lang === 'he'
+      ? { 'שם': r.personName, 'תזות (ת"ש)': r.mscThesisCount, 'פרויקטים (ת"ש)': r.mscProjectCount, 'סה"כ תואר שני': r.mscTotal, 'פרויקטים (ת"ר)': r.bscProjectCount }
+      : { Name: r.personName, MScTheses: r.mscThesisCount, MScProjects: r.mscProjectCount, MScTotal: r.mscTotal, BScProjects: r.bscProjectCount });
+  }
   if (lang === 'en') {
     switch (type) {
       case 'full-status':
