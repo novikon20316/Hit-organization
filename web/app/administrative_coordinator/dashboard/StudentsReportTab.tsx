@@ -17,7 +17,7 @@ import { saveStudentMessageRecipients } from '@/lib/studentMessageDraft';
 import { UnsavedChangesGuard } from '@/lib/unsavedChanges';
 import { genderText, majorCellText, trackText } from './studentCells';
 import { StudentEditModal } from './StudentEditModal';
-import { nameMatches, contactMatches } from '@/lib/personName';
+import { nameMatches, contactMatches, compareByLastName } from '@/lib/personName';
 
 type StudentStatus = 'not_in_project' | 'applied' | 'in_project' | 'awaiting_defense' | 'finished';
 
@@ -70,6 +70,12 @@ const STATUS_LABEL: Record<StudentStatus, { he: string; en: string }> = {
   awaiting_defense: { he: 'ממתין לבחינת הגנה', en: 'Awaiting defense exam' },
   finished: { he: 'סיים', en: 'Finished' },
 };
+
+const STATUS_ORDER: StudentStatus[] = ['not_in_project', 'applied', 'in_project', 'awaiting_defense', 'finished'];
+
+type SortKey =
+  | 'name' | 'track' | 'gender' | 'phone' | 'email' | 'faculty' | 'major' | 'status' | 'project'
+  | 'supervisor' | 'milestone' | 'days' | 'median' | 'rejections' | 'lastLogin' | 'lastLogout';
 
 const STATUS_COLOR: Record<StudentStatus, string> = {
   not_in_project: '#8899BB',
@@ -164,6 +170,59 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
       return matchesSearch && matchesStatus;
     });
   }, [rows, search, filterStatus]);
+
+  // Sorting: by last name by default; a click on a column header sorts by
+  // it, a second click flips the direction. Empty cells always go last.
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
+  const toggleSort = (key: SortKey) =>
+    setSort((prev) => (prev.key === key ? { key, dir: prev.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const sortedRows = useMemo(() => {
+    const value = (r: StudentReportRow): string | number | null => {
+      switch (sort.key) {
+        case 'track': return r.track ? trackText(r.track, lang) : null;
+        case 'gender': return r.gender ? genderText(r.gender, lang) : null;
+        case 'phone': return r.phoneNumber || null;
+        case 'email': return r.email || null;
+        case 'faculty': return r.facultyId ? facultyLabel(r.facultyId as FacultyId, lang) : null;
+        case 'major': return majorCellText(r, lang) || null;
+        case 'status': return STATUS_ORDER.indexOf(r.status);
+        case 'project': return (lang === 'he' ? r.projectTitleHe : r.projectTitleEn) || r.projectTitleHe || r.projectTitleEn || null;
+        case 'supervisor': return r.supervisorName || null;
+        case 'milestone': return (lang === 'he' ? r.milestoneNameHe : r.milestoneNameEn) || r.milestoneNameHe || r.milestoneNameEn || null;
+        case 'days': return r.days;
+        case 'median': return r.medianGrade;
+        case 'rejections': return r.rejections?.reduce((sum, x) => sum + x.count, 0) ?? 0;
+        case 'lastLogin': return r.lastLoginAt ? Date.parse(r.lastLoginAt) : null;
+        case 'lastLogout': return r.lastLogoutAt ? Date.parse(r.lastLogoutAt) : null;
+        default: return null;
+      }
+    };
+    return [...filteredRows].sort((a, b) => {
+      if (sort.key === 'name') return sort.dir * compareByLastName(a.name, b.name);
+      const va = value(a);
+      const vb = value(b);
+      const aEmpty = va === null || va === '';
+      const bEmpty = vb === null || vb === '';
+      if (aEmpty || bEmpty) return aEmpty === bEmpty ? compareByLastName(a.name, b.name) : aEmpty ? 1 : -1;
+      const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), lang === 'he' ? 'he' : 'en');
+      return c !== 0 ? sort.dir * c : compareByLastName(a.name, b.name);
+    });
+  }, [filteredRows, sort, lang]);
+  // A plain function, not a component, so the header button isn't remounted
+  // (and doesn't lose keyboard focus) on every re-render.
+  const sortTh = (k: SortKey, he: string, en: string) => (
+    <th key={k} className="px-3 py-2 text-start font-medium" aria-sort={sort.key === k ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        onClick={() => toggleSort(k)}
+        className="inline-flex items-center gap-1 whitespace-nowrap hover:underline"
+        title={lang === 'he' ? 'מיון לפי עמודה זו' : 'Sort by this column'}
+      >
+        {lang === 'he' ? he : en}
+        <span aria-hidden className={sort.key === k ? '' : 'opacity-30'}>{sort.key === k ? (sort.dir === 1 ? '▲' : '▼') : '↕'}</span>
+      </button>
+    </th>
+  );
 
   const allVisibleSelected = filteredRows.length > 0 && filteredRows.every((r) => selectedIds.has(r.id));
   const someVisibleSelected = filteredRows.some((r) => selectedIds.has(r.id));
@@ -285,26 +344,26 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
                   />
                 </th>
               )}
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'שם' : 'Name'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'מסלול' : 'Track'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'מגדר' : 'Gender'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'טלפון' : 'Phone'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'אימייל' : 'Email'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'פקולטה' : 'Faculty'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'מגמה' : 'Major'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'סטטוס' : 'Status'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'פרויקט' : 'Project'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'מנחה' : 'Supervisor'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'אבן דרך נוכחית' : 'Current Milestone'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'ימים' : 'Days'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'ציון חציוני' : 'Median Grade'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'דחיות' : 'Rejections'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'כניסה אחרונה' : 'Last Login'}</th>
-              <th className="px-3 py-2 text-start font-medium">{lang === 'he' ? 'יציאה אחרונה' : 'Last Logout'}</th>
+              {sortTh('name', 'שם', 'Name')}
+              {sortTh('track', 'מסלול', 'Track')}
+              {sortTh('gender', 'מגדר', 'Gender')}
+              {sortTh('phone', 'טלפון', 'Phone')}
+              {sortTh('email', 'אימייל', 'Email')}
+              {sortTh('faculty', 'פקולטה', 'Faculty')}
+              {sortTh('major', 'מגמה', 'Major')}
+              {sortTh('status', 'סטטוס', 'Status')}
+              {sortTh('project', 'פרויקט', 'Project')}
+              {sortTh('supervisor', 'מנחה', 'Supervisor')}
+              {sortTh('milestone', 'אבן דרך נוכחית', 'Current Milestone')}
+              {sortTh('days', 'ימים', 'Days')}
+              {sortTh('median', 'ציון חציוני', 'Median Grade')}
+              {sortTh('rejections', 'דחיות', 'Rejections')}
+              {sortTh('lastLogin', 'כניסה אחרונה', 'Last Login')}
+              {sortTh('lastLogout', 'יציאה אחרונה', 'Last Logout')}
             </tr>
           </thead>
           <tbody>
-            {filteredRows.map((r) => {
+            {sortedRows.map((r) => {
               const projectTitle = r.projectTitleHe || r.projectTitleEn ? (lang === 'he' ? r.projectTitleHe : r.projectTitleEn) : null;
               const milestoneName = r.milestoneNameHe || r.milestoneNameEn ? (lang === 'he' ? r.milestoneNameHe : r.milestoneNameEn) : null;
               const daysLabel =

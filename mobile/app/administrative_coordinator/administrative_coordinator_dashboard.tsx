@@ -157,6 +157,16 @@ function formatLastAt(iso: string | null, platform: 'web' | 'mobile' | null, lan
   return platform ? `${dateStr} (${platform})` : dateStr;
 }
 
+const STUDENT_STATUS_ORDER: StudentStatus[] = ['not_in_project', 'applied', 'in_project', 'awaiting_defense', 'finished'];
+type ReportSortKey = 'name' | 'status' | 'supervisor' | 'days' | 'lastLogin';
+const REPORT_SORT_LABEL: Record<ReportSortKey, { he: string; en: string }> = {
+  name: { he: 'שם משפחה', en: 'Last name' },
+  status: { he: 'סטטוס', en: 'Status' },
+  supervisor: { he: 'מנחה', en: 'Supervisor' },
+  days: { he: 'ימים', en: 'Days' },
+  lastLogin: { he: 'כניסה אחרונה', en: 'Last login' },
+};
+
 const STUDENT_STATUS_LABEL: Record<StudentStatus, { he: string; en: string }> = {
   not_in_project:   { he: 'לא נמצא בפרויקט/תזה',  en: 'Not in a project/thesis' },
   applied:          { he: 'הגיש בקשה ל־',          en: 'Submitted application to' },
@@ -730,10 +740,27 @@ export default function ProjectCoordinatorDashboard() {
     );
   };
 
+  // Sorted by last name by default; a sort chip picks another order, and
+  // tapping the chosen chip again flips the direction. Empty values last.
+  const [reportSort, setReportSort] = useState<{ key: ReportSortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
   const filteredStudentsReport = studentsReport.filter((row) => {
     const matchesSearch = studentMatchesSearch(row, reportSearchText);
     const matchesStatus = reportFilterStatus === 'all' || row.status === reportFilterStatus;
     return matchesSearch && matchesStatus;
+  }).sort((a, b) => {
+    if (reportSort.key === 'name') return reportSort.dir * compareByLastName(a.name, b.name);
+    const value = (r: StudentReportRow): string | number | null =>
+      reportSort.key === 'status' ? STUDENT_STATUS_ORDER.indexOf(r.status)
+        : reportSort.key === 'supervisor' ? r.supervisorName || null
+          : reportSort.key === 'days' ? r.days
+            : r.lastLoginAt ? Date.parse(r.lastLoginAt) : null;
+    const va = value(a);
+    const vb = value(b);
+    const aEmpty = va === null || va === '';
+    const bEmpty = vb === null || vb === '';
+    if (aEmpty || bEmpty) return aEmpty === bEmpty ? compareByLastName(a.name, b.name) : aEmpty ? 1 : -1;
+    const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), lang === 'he' ? 'he' : 'en');
+    return c !== 0 ? reportSort.dir * c : compareByLastName(a.name, b.name);
   });
 
   // "Pick students → Send message" (same flow as web's StudentsReportTab).
@@ -1374,6 +1401,26 @@ export default function ProjectCoordinatorDashboard() {
                   </Text>
                 </Pressable>
               ))}
+            </View>
+            <View style={[s.filterRow, { alignItems: 'center' }]}>
+              <Text style={{ fontSize: 12, color: ap.onSurfaceVariant }}>{lang === 'he' ? 'מיון:' : 'Sort:'}</Text>
+              {(Object.keys(REPORT_SORT_LABEL) as ReportSortKey[]).map((key) => {
+                const on = reportSort.key === key;
+                return (
+                  <Pressable
+                    key={key}
+                    style={[s.filterChip, on && { backgroundColor: fc.primary }]}
+                    onPress={() => setReportSort((prev) => (prev.key === key ? { key, dir: prev.dir === 1 ? -1 : 1 } : { key, dir: 1 }))}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${lang === 'he' ? 'מיון לפי' : 'Sort by'} ${REPORT_SORT_LABEL[key][lang]}`}
+                  >
+                    <Text style={[s.filterChipText, on && { color: '#fff' }]}>
+                      {REPORT_SORT_LABEL[key][lang]}{on ? (reportSort.dir === 1 ? ' ▲' : ' ▼') : ''}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
 
             {!studentsNoScope && (
