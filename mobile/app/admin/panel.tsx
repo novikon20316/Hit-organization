@@ -59,6 +59,7 @@ import { ArchivedProjectsSection } from '@/components/ArchivedProjectsSection';
 import { isCompletedStatus } from '@/components/MilestoneRoadmap';
 import { useScreenLang } from '@/hooks/useScreenLang';
 import { supervisorsText, yearSemesterText } from '@/utils/projectCardInfo';
+import { nameMatches } from '@/utils/personName';
 
 // Mirrors server/src/services/studentRoster.ts's importApprovedStudentsFromBuffer
 // column parsing exactly — keep in sync if that function's expected columns change.
@@ -202,6 +203,11 @@ export default function PanelScreen() {
 
   const [userSearch, setUserSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState('all');
+  // Projects tab searches — student / supervisor from the start of a first
+  // or last name, title anywhere (Hebrew or English). Mirrors web's ProjectsTab.
+  const [projectStudentSearch, setProjectStudentSearch] = useState('');
+  const [projectTitleSearch, setProjectTitleSearch] = useState('');
+  const [projectSupervisorSearch, setProjectSupervisorSearch] = useState('');
   const [facultyFilter, setFacultyFilter] = useState('all');
   const [userStaffFilter, setUserStaffFilter] = useState<'all' | 'staff' | 'student'>('all');
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | AppRole>('all');
@@ -1064,7 +1070,12 @@ export default function PanelScreen() {
   const filteredProjects = projects.filter((p) => {
     const statusOk = projectFilter === 'all' || p.status === projectFilter;
     const facultyOk = facultyFilter === 'all' || p.facultyId === facultyFilter;
-    return statusOk && facultyOk;
+    const studentOk = !projectStudentSearch.trim() || (p.enrolledStudentNames ?? []).some((n: string) => nameMatches(n, projectStudentSearch));
+    const t = projectTitleSearch.trim().toLowerCase();
+    const titleOk = !t || `${p.titleHe ?? ''} ${p.titleEn ?? ''}`.toLowerCase().includes(t);
+    const supervisors: string[] = p.supervisorNames?.length ? p.supervisorNames : p.supervisorName ? [p.supervisorName] : [];
+    const supervisorOk = !projectSupervisorSearch.trim() || supervisors.some((n) => nameMatches(n, projectSupervisorSearch));
+    return statusOk && facultyOk && studentOk && titleOk && supervisorOk;
   });
 
   // Same completed/total count the project's milestone roadmap shows
@@ -1805,6 +1816,24 @@ export default function PanelScreen() {
 
         {activeTab === 'projects' && (
           <>
+            {([
+              [projectStudentSearch, setProjectStudentSearch, 'שם סטודנט/ית', 'Student name'],
+              [projectTitleSearch, setProjectTitleSearch, 'שם הפרויקט / התזה', 'Project / thesis title'],
+              [projectSupervisorSearch, setProjectSupervisorSearch, 'שם מנחה', 'Supervisor name'],
+            ] as const).map(([value, setValue, he, en]) => (
+              <View key={en} style={[styles.searchBox, { marginBottom: 6 }]}>
+                <TextInput
+                  accessibilityLabel={lang === 'he' ? `חיפוש לפי ${he}` : `Search by ${en.toLowerCase()}`}
+                  placeholder={lang === 'he' ? he : en}
+                  value={value}
+                  onChangeText={setValue}
+                  style={styles.searchInput}
+                />
+              </View>
+            ))}
+            <Text style={[styles.projectMeta, { marginBottom: 8 }]}>
+              {lang === 'he' ? `${filteredProjects.length} מתוך ${projects.length} פרויקטים` : `${filteredProjects.length} of ${projects.length} projects`}
+            </Text>
             {filteredProjects.length === 0 && (
               <Text style={styles.projectMeta}>
                 {lang === 'he' ? 'לא נמצאו פרויקטים' : 'No projects found'}

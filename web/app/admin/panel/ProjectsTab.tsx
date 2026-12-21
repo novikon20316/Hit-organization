@@ -19,6 +19,7 @@ import { isCompletedStatus } from '@/components/MilestoneTimeline';
 import type { MilestoneStatus } from '@/app/student/home/types';
 import type { AdminMilestoneRecord, AdminProjectRecord, AdminUserRecord } from './types';
 import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
+import { nameMatches } from '@/lib/personName';
 
 const DISPLAYED_FACULTIES = VALID_FACULTY_IDS.filter((id) => id !== 'all');
 
@@ -33,6 +34,12 @@ export function ProjectsTab({ projects, milestones, users, onChanged }: Projects
   const { lang } = useLanguage();
   const [statusFilter, setStatusFilter] = useState('all');
   const [facultyFilter, setFacultyFilter] = useState('all');
+  // Text searches. Student and supervisor names match from the start of a
+  // first or last name (same rule as the students report); the title
+  // matches anywhere in it, Hebrew or English.
+  const [studentSearch, setStudentSearch] = useState('');
+  const [titleSearch, setTitleSearch] = useState('');
+  const [supervisorSearch, setSupervisorSearch] = useState('');
   const [showNewProject, setShowNewProject] = useState(false);
   const [addStudentProject, setAddStudentProject] = useState<AdminProjectRecord | null>(null);
   const [defenseProject, setDefenseProject] = useState<AdminProjectRecord | null>(null);
@@ -44,9 +51,15 @@ export function ProjectsTab({ projects, milestones, users, onChanged }: Projects
     return projects.filter((p) => {
       const statusOk = statusFilter === 'all' || p.status === statusFilter;
       const facultyOk = facultyFilter === 'all' || p.facultyId === facultyFilter;
-      return statusOk && facultyOk;
+      const studentOk = !studentSearch.trim() || (p.enrolledStudentNames ?? []).some((n) => nameMatches(n, studentSearch));
+      const t = titleSearch.trim().toLowerCase();
+      const titleOk = !t || `${p.titleHe ?? ''} ${p.titleEn ?? ''}`.toLowerCase().includes(t);
+      const supervisors = p.supervisorNames?.length ? p.supervisorNames : p.supervisorName ? [p.supervisorName] : [];
+      const supervisorOk = !supervisorSearch.trim() || supervisors.some((n) => nameMatches(n, supervisorSearch));
+      return statusOk && facultyOk && studentOk && titleOk && supervisorOk;
     });
-  }, [projects, statusFilter, facultyFilter]);
+  }, [projects, statusFilter, facultyFilter, studentSearch, titleSearch, supervisorSearch]);
+  const anySearch = !!(studentSearch || titleSearch || supervisorSearch);
 
   // Same completed/total count the project's milestones page shows in its
   // "Project Progress" bar (components/MilestoneTimeline.tsx) — the dashboard
@@ -101,6 +114,42 @@ export function ProjectsTab({ projects, milestones, users, onChanged }: Projects
             </option>
           ))}
         </Select>
+        <input
+          type="search"
+          value={studentSearch}
+          onChange={(e) => setStudentSearch(e.target.value)}
+          placeholder={lang === 'he' ? 'שם סטודנט/ית' : 'Student name'}
+          aria-label={lang === 'he' ? 'חיפוש לפי שם סטודנט/ית' : 'Search by student name'}
+          className={searchCls}
+        />
+        <input
+          type="search"
+          value={titleSearch}
+          onChange={(e) => setTitleSearch(e.target.value)}
+          placeholder={lang === 'he' ? 'שם הפרויקט / התזה' : 'Project / thesis title'}
+          aria-label={lang === 'he' ? 'חיפוש לפי שם הפרויקט או התזה' : 'Search by project or thesis title'}
+          className={`${searchCls} min-w-[14rem]`}
+        />
+        <input
+          type="search"
+          value={supervisorSearch}
+          onChange={(e) => setSupervisorSearch(e.target.value)}
+          placeholder={lang === 'he' ? 'שם מנחה' : 'Supervisor name'}
+          aria-label={lang === 'he' ? 'חיפוש לפי שם מנחה' : 'Search by supervisor name'}
+          className={searchCls}
+        />
+        {anySearch && (
+          <button
+            type="button"
+            onClick={() => { setStudentSearch(''); setTitleSearch(''); setSupervisorSearch(''); }}
+            className="text-sm text-admin-on-surface-variant underline hover:text-admin-on-surface"
+          >
+            {lang === 'he' ? 'ניקוי חיפוש' : 'Clear search'}
+          </button>
+        )}
+        <span className="text-xs text-admin-on-surface-variant">
+          {lang === 'he' ? `${filteredProjects.length} מתוך ${projects.length}` : `${filteredProjects.length} of ${projects.length}`}
+        </span>
       </div>
 
       {error && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
@@ -252,3 +301,4 @@ export function ProjectsTab({ projects, milestones, users, onChanged }: Projects
 }
 
 const selectCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none';
+const searchCls = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-muted focus:border-primary focus:outline-none';
