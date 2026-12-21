@@ -143,7 +143,7 @@ function ReportsFlow({ activeRole }: ProjectFirstReportsFlowProps) {
     rememberCurrentChoices();
     try {
       // No projectIds: every project/thesis the role may see.
-      const res = await apiClient.getReport(activeReport, {});
+      const res = await apiClient.getReport(activeReport, { role: activeRole });
       const data = res.data as ReportRow[] | { students?: ReportRow[]; threshold?: number };
       setOpenReport(Array.isArray(data)
         ? { def, rows: data }

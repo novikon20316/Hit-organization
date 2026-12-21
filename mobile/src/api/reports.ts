@@ -19,6 +19,8 @@ export type ReportType =
   | 'supervision-count';
 
 export interface ReportFilters {
+  /** The role the Reports screen is open as — the server scopes by it. */
+  role?: string;
   facultyId?: string;
   startYear?: number;
   degreeType?: string;

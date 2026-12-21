@@ -47,7 +47,7 @@ const SELECTABLE_FACULTY_IDS = (Object.keys(FACULTY_LABELS) as FacultyId[]).filt
 
 function WorkflowTemplatesContent() {
   const { loading: guardLoading, isAllowed } = useRequireRole(WORKFLOW_TEMPLATE_ROLES);
-  const { userData } = useAuth();
+  const { userData, activeRole } = useAuth();
   const { lang, t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -87,7 +87,10 @@ function WorkflowTemplatesContent() {
   const approvePreviewRef = useRef<HTMLDivElement>(null);
   const duplicatingRef = useRef<HTMLDivElement>(null);
 
-  const role = userData?.role as AppRole | undefined;
+  // The role the user is acting in now (a grad school head switched to the
+  // administrative-coordinator view gets the coordinator's faculties, not a
+  // free choice of every faculty).
+  const role = (activeRole ?? userData?.role) as AppRole | undefined;
   const isCoordinator = role === 'administrative_secretary';
   const isFreeChoiceCrossFaculty = !!role && FREE_CHOICE_CROSS_FACULTY_ROLES.includes(role);
 
@@ -102,6 +105,9 @@ function WorkflowTemplatesContent() {
   // choice: if she holds more than one, she picks among only her own.
   const coordinatorScopes = (userData?.coordinatorScopes ?? []) as { facultyId: string; major?: string }[];
   const coordinatorScope = isCoordinator ? coordinatorScopes[coordinatorScopeIndex] : undefined;
+  const coordinatorFacultyIds = coordinatorScopes.length > 0
+    ? [...new Set(coordinatorScopes.map((s) => s.facultyId))]
+    : userData?.facultyId && userData.facultyId !== 'all' ? [userData.facultyId] : [];
 
   // A single-major faculty (e.g. data_science: one major, named after the
   // faculty itself) has nothing left to narrow with a coordinatorScopes
@@ -825,9 +831,13 @@ function WorkflowTemplatesContent() {
                     className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
                   >
                     <option value="">{lang === 'he' ? 'בחר פקולטה' : 'Select a faculty'}</option>
-                    {SELECTABLE_FACULTY_IDS.map((id) => (
-                      <option key={id} value={id}>{FACULTY_LABELS[id][lang]}</option>
-                    ))}
+                    {/* The administrative coordinator imports only from her own
+                        faculties — other faculties never appear for her. */}
+                    {SELECTABLE_FACULTY_IDS
+                      .filter((id) => !isCoordinator || coordinatorFacultyIds.includes(id))
+                      .map((id) => (
+                        <option key={id} value={id}>{FACULTY_LABELS[id][lang]}</option>
+                      ))}
                   </Select>
                 </label>
                 {duplicateSourceFaculty && (

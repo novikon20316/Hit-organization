@@ -116,7 +116,11 @@ interface ResolvedScope {
 
 /** Resolves the effective facultyId scope, or a 403/400 if the request is out of bounds. */
 function resolveFacultyScope(req: AuthenticatedRequest): ResolvedScope {
-  const role = matchedRole(req.user, REPORT_ROLES);
+  // The role the Reports screen is open as (?role=) decides the scope — a
+  // grad school head acting as administrative coordinator must get the
+  // coordinator's faculties, not every faculty of the grad-head role.
+  // Older clients send no role: then the first report role held, as before.
+  const role = requestedRole(req, req.query.role) ?? matchedRole(req.user, REPORT_ROLES);
   if (!role) {
     return { error: { status: 403, message: L(req, 'You do not have permission to view reports.', 'אין לך הרשאה לצפות בדוחות.') } };
   }

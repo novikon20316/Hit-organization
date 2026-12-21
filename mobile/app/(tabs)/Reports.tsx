@@ -208,7 +208,7 @@ export default function Reports() {
     rememberCurrentChoices();
     try {
       // No projectIds: every project/thesis the role may see.
-      const data = await fetchReport(activeReport, {});
+      const data = await fetchReport(activeReport, { role: activeRole ?? undefined });
       setOpenReport({
         type: def.key,
         title: { he: def.he, en: def.en },
