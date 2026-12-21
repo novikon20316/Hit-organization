@@ -883,6 +883,11 @@ export async function notifyMilestoneApprovalComplete(
         relatedMilestoneId: milestoneId,
         emailData: { milestoneTitle },
         channels: { sms: false },
+        // Same as coordinatorApproveMilestone's supervisor notice: gives the
+        // email its "click to view" link and the in-app one its destination
+        // (the supervisor's projects). Not an action kind — no to-do badge.
+        taskKind: 'grade_published',
+        taskRoleCandidates: ['supervisor', 'secondary_supervisor'],
       });
     } catch (notifyError) {
       console.error(`notifyMilestoneApprovalComplete: supervisor notify failed for ${supervisorId} on milestone ${milestoneId}:`, notifyError);
