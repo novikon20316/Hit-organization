@@ -623,6 +623,11 @@ const UPDATE_MILESTONE_ROLES = ['coordinator', 'faculty_admin', 'administrative_
 // behind its own approval would be circular. supervisor is included here
 // too — even over their own advisee, a deadline push still needs sign-off.
 const EXCEPTIONAL_ACTION_GATED_ROLES = ['coordinator', 'administrative_secretary', 'supervisor'];
+/** Head roles that may move one milestone's due date in their faculties. */
+const HEAD_DUE_DATE_FIELDS: Record<string, 'gradSchoolHeadFacultyIds' | 'programHeadFacultyIds'> = {
+  grad_school_head: 'gradSchoolHeadFacultyIds',
+  program_head: 'programHeadFacultyIds',
+};
 
 export const updateMilestoneByCoordinator = async (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
@@ -635,7 +640,11 @@ export const updateMilestoneByCoordinator = async (req: AuthenticatedRequest, re
 
   const isCoordinatorTier = !!role && (UPDATE_MILESTONE_ROLES.includes(role) || roles.some((r) => UPDATE_MILESTONE_ROLES.includes(r)));
   const isSupervisor = role === 'supervisor' || roles.includes('supervisor');
-  if (!isCoordinatorTier && !isSupervisor) {
+  // Grad school head / program head (from the student page): within their
+  // own faculties, applied directly — they are the ones who approve such
+  // changes anyway.
+  const headRoles = getUserRoles(req.user).filter((r) => r in HEAD_DUE_DATE_FIELDS);
+  if (!isCoordinatorTier && !isSupervisor && headRoles.length === 0) {
     return res.status(403).json({ message: L(req, 'You do not have permission to update this milestone.', 'אין לך הרשאה לעדכן אבן דרך זו.') });
   }
 
@@ -643,6 +652,10 @@ export const updateMilestoneByCoordinator = async (req: AuthenticatedRequest, re
   if (!updateScope) {
     return res.status(404).json({ message: L(req, 'Milestone not found.', 'אבן הדרך לא נמצאה.') });
   }
+  const headRole = headRoles.find((r) => {
+    const fac = effectiveFacultyIds(req.user as unknown as Record<string, unknown>, HEAD_DUE_DATE_FIELDS[r]!);
+    return fac === 'all' || fac.includes(updateScope.facultyId);
+  });
 
   // A supervisor may only ever touch their OWN advisee's milestone — this is
   // an ownership check, not a scope check, so it's resolved independently of
@@ -655,7 +668,14 @@ export const updateMilestoneByCoordinator = async (req: AuthenticatedRequest, re
     isOwnAdvisee = milestoneSnap.exists && (milestoneData?.supervisorId === req.user!.uid || milestoneData?.secondarySupervisorId === req.user!.uid);
   }
 
-  if (!isOwnAdvisee) {
+  // Who may apply directly (no approval request): system admin / faculty
+  // admin in scope, or a grad school / program head of this faculty.
+  const directRole = headRole
+    ?? (isCoordinatorTier && withinCoordinatorScope(req.user, updateScope)
+      ? matchedRole(req.user, ['system_admin', 'faculty_admin'])
+      : undefined);
+
+  if (!isOwnAdvisee && !headRole) {
     if (!isCoordinatorTier) {
       return res.status(403).json({ message: L(req, 'Only this milestone\'s own supervisor, or a coordinator-tier role within scope, may update it.', 'רק המנחה של אבן דרך זו, או בעל תפקיד בדרגת רכז בתחום הסמכות, יכול לעדכן אותה.') });
     }
@@ -673,7 +693,8 @@ export const updateMilestoneByCoordinator = async (req: AuthenticatedRequest, re
   // while its own singular `role` is something outside
   // EXCEPTIONAL_ACTION_GATED_ROLES, which would wrongly skip the mandatory
   // sign-off below (see auth.ts's matchedRole doc comment).
-  const actingRole = isOwnAdvisee && !isCoordinatorTier ? 'supervisor' : (matchedRole(req.user, UPDATE_MILESTONE_ROLES) ?? role!);
+  const actingRole = directRole
+    ?? (isOwnAdvisee && !isCoordinatorTier ? 'supervisor' : (matchedRole(req.user, UPDATE_MILESTONE_ROLES) ?? role!));
 
   const { dueDate, reason } = req.body;
   if (!dueDate) {

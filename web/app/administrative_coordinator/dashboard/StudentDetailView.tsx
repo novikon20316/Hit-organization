@@ -40,6 +40,13 @@ import type { SeminarRow } from '@/lib/apiClient';
 // Mirrors studentTrackController.ts's COMPLETED_COURSES_ROLES. Other roles
 // that can open this page see the list read-only.
 const COMPLETED_COURSES_ROLES: AppRole[] = ['coordinator', 'administrative_secretary', 'system_admin'];
+// Who may change a milestone's due date from this page: the administrative
+// coordinator (her change goes for approval, as everywhere else) and the
+// roles above her, which apply it directly. Mirrors milestoneController.ts's
+// updateMilestoneByCoordinator.
+const DUE_DATE_ROLES: AppRole[] = ['administrative_secretary', 'faculty_admin', 'program_head', 'grad_school_head', 'system_admin'];
+const DUE_DATE_DIRECT_ROLES: AppRole[] = ['faculty_admin', 'program_head', 'grad_school_head', 'system_admin'];
+
 const THESIS_AVERAGE_ROLES: AppRole[] = ['program_head', 'administrative_secretary', 'grad_school_head', 'faculty_admin', 'system_admin'];
 
 type StudentDetail = Awaited<ReturnType<typeof apiClient.getStudentDetail>>;
@@ -562,6 +569,14 @@ export function StudentDetailView({ studentId, back }: {
             ) : null;
           })()}
 
+          {project && roles.some((r) => DUE_DATE_ROLES.includes(r)) && milestoneRoadmap.length > 0 && (
+            <DueDatesCard
+              milestones={milestoneRoadmap as unknown as RoadmapDue[]}
+              needsApproval={!roles.some((r) => DUE_DATE_DIRECT_ROLES.includes(r))}
+              onSaved={loadDetail}
+            />
+          )}
+
           {data?.canSetWithdrawal && (
             <WithdrawalCard studentId={student.id} withdrawal={data.withdrawal ?? null} onChanged={loadDetail} />
           )}
@@ -690,6 +705,113 @@ function SeminarDateCard({ seminar, row, onSaved }: { seminar: RoadmapSeminar; r
           onSaved={onSaved}
         />
       )}
+    </div>
+  );
+}
+
+interface RoadmapDue {
+  id: string; status: string; nameHe?: string | null; nameEn?: string | null;
+  dueDate: string | null; order?: number;
+}
+
+/** The milestones' due dates, each changeable while it still waits on the
+ *  student (not yet submitted, or returned). Same server rules as the
+ *  coordinator's own date edit: the administrative coordinator's change
+ *  needs a reason and goes for approval; higher roles apply it at once. */
+function DueDatesCard({ milestones, needsApproval, onSaved }: { milestones: RoadmapDue[]; needsApproval: boolean; onSaved: () => Promise<void> | void }) {
+  const { lang } = useLanguage();
+  const he = lang === 'he';
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [date, setDate] = useState('');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  useUnsavedChanges(!!editingId && !!date);
+
+  const toInput = (iso: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  };
+  const sorted = [...milestones].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+  const start = (m: RoadmapDue) => {
+    setEditingId(m.id); setDate(toInput(m.dueDate)); setReason(''); setError(''); setNotice('');
+  };
+  const save = async (m: RoadmapDue) => {
+    if (!date) { setError(he ? 'יש לבחור תאריך.' : 'Pick a date.'); return; }
+    if (needsApproval && !reason.trim()) { setError(he ? 'יש לכתוב סיבה לשינוי.' : 'Please write a reason for the change.'); return; }
+    setSaving(true); setError('');
+    try {
+      const res = await apiClient.updateMilestoneDueDate(m.id, { dueDate: `${date}T12:00:00`, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+      setEditingId(null);
+      setNotice(res.pendingApproval
+        ? (he ? 'הבקשה לשינוי התאריך נשלחה לאישור.' : 'The date change was sent for approval.')
+        : (he ? 'תאריך היעד עודכן והסטודנט/ית קיבל/ה הודעה.' : 'The due date was updated and the student was notified.'));
+      await onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : he ? 'עדכון התאריך נכשל.' : 'Could not update the date.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="rounded-administrative-coordinator-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
+      <h2 className="mb-1 text-sm font-semibold">🗓️ {he ? 'תאריכי יעד של אבני הדרך' : 'Milestone due dates'}</h2>
+      <p className="mb-3 text-xs text-administrative-coordinator-on-surface-variant">
+        {needsApproval
+          ? (he ? 'אפשר לשנות תאריך של אבן דרך שעוד לא הוגשה (או הוחזרה). השינוי דורש סיבה ונשלח לאישור.' : 'You can change the date of a milestone not yet submitted (or returned). A reason is required and the change goes for approval.')
+          : (he ? 'אפשר לשנות תאריך של אבן דרך שעוד לא הוגשה (או הוחזרה). השינוי חל מיד.' : 'You can change the date of a milestone not yet submitted (or returned). The change applies at once.')}
+      </p>
+      {notice && <p className="mb-2 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">{notice}</p>}
+      <ul className="divide-y divide-administrative-coordinator-outline-variant">
+        {sorted.map((m) => {
+          const editable = m.status === 'pending' || m.status === 'rejected';
+          const name = (he ? m.nameHe : m.nameEn) || m.nameHe || m.nameEn || '—';
+          return (
+            <li key={m.id} className="py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm">{name}</span>
+                <span className="flex items-center gap-2 text-sm">
+                  <span className="text-administrative-coordinator-on-surface-variant">{formatDate(m.dueDate, lang)}</span>
+                  {editable && editingId !== m.id && (
+                    <button
+                      type="button"
+                      onClick={() => start(m)}
+                      className="rounded-md border border-administrative-coordinator-outline-variant px-2 py-0.5 text-xs hover:border-administrative-coordinator-primary"
+                    >
+                      ✏️ {he ? 'שינוי' : 'Change'}
+                    </button>
+                  )}
+                </span>
+              </div>
+              {editingId === m.id && (
+                <div className="mt-2 grid gap-2 rounded-lg bg-administrative-coordinator-surface-container-low p-3">
+                  <label className="text-xs font-medium">
+                    {he ? 'תאריך יעד חדש' : 'New due date'}
+                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 block rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
+                  </label>
+                  <label className="text-xs font-medium">
+                    {he ? (needsApproval ? 'סיבה (חובה)' : 'סיבה (לא חובה)') : (needsApproval ? 'Reason (required)' : 'Reason (optional)')}
+                    <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="mt-1 block w-full rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
+                  </label>
+                  {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+                  <div className="flex gap-2">
+                    <button type="button" disabled={saving} onClick={() => save(m)} className="rounded-lg bg-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+                      {saving ? '…' : needsApproval ? (he ? 'שליחה לאישור' : 'Send for approval') : (he ? 'שמירה' : 'Save')}
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => setEditingId(null)} className="rounded-lg border border-administrative-coordinator-outline-variant px-3 py-1.5 text-sm">
+                      {he ? 'ביטול' : 'Cancel'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
