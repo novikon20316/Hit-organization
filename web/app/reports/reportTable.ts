@@ -222,6 +222,16 @@ function compare(col: ReportColumn, a: ReportRow, b: ReportRow, sort: ReportSort
   return sign * cellText(col, a, lang).localeCompare(cellText(col, b, lang), lang, { numeric: true });
 }
 
+// The report search matches the start of a word, so "ש" finds "שלי לויאן"
+// and "ספיר שנהב" but not "אחמד מלשוט". Every typed word must start a word
+// of the cell. Same rule as nameMatches in lib/personName.ts (web) /
+// utils/personName.ts (mobile) — this file stays import-free.
+const SEARCH_WORD_SPLIT = /[\s\-־'"׳״().,]+/;
+function startsAWord(text: string, q: string): boolean {
+  const words = text.toLowerCase().split(SEARCH_WORD_SPLIT).filter(Boolean);
+  return q.split(SEARCH_WORD_SPLIT).filter(Boolean).every((part) => words.some((w) => w.startsWith(part)));
+}
+
 /** The rows left on screen after the search, every column's filter, and the
  *  sort — also exactly what gets exported. */
 export function visibleRows(
@@ -235,7 +245,7 @@ export function visibleRows(
       const filter = view.filters[col.key];
       return !isActiveFilter(filter) || matches(col, row, filter);
     })
-    && (!q || columns.some((col) => cellText(col, row, lang).toLowerCase().includes(q)))
+    && (!q || columns.some((col) => startsAWord(cellText(col, row, lang), q)))
   );
   const { sort } = view;
   const sortColumn = sort && columns.find((c) => c.key === sort.key);

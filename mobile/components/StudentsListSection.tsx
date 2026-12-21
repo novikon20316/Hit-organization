@@ -25,7 +25,7 @@ import { adminPanelStyles } from '../constants/styles';
 import { getDegreeTypeAccent, getTrackAccent } from './shared';
 import AddStudentModal from './modals/AddStudentModal';
 import DeleteStudentButton from './DeleteStudentButton';
-import { lastNameSortKey } from '../utils/personName';
+import { lastNameSortKey, nameMatches, contactMatches } from '../utils/personName';
 
 interface StudentRecord {
   id: string;
@@ -135,9 +135,8 @@ export default function StudentsListSection({ lang, isRtl, canManageStudents = f
     return students.filter(
       (u) =>
         !q ||
-        u.displayName?.toLowerCase().includes(q) ||
-        u.email?.toLowerCase().includes(q) ||
-        u.studentId?.toLowerCase().includes(q)
+        nameMatches(u.displayName, q) ||
+        contactMatches(q, u.email, u.studentId)
     );
   }, [students, search]);
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'start', dir: 'asc' });

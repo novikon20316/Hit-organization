@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { ProjectGroup } from './types';
 import { compareByLastName } from '@/lib/personName';
+import { nameMatches, contactMatches } from '@/lib/personName';
 
 interface StudentRow {
   uid: string;
@@ -58,7 +59,7 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
     const sign = sort.dir === 'asc' ? 1 : -1;
     return rows
       .filter((r) => !onlyOverdue || r.isOverdue)
-      .filter((r) => !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.supervisorName.toLowerCase().includes(q) || r.projectTitle.toLowerCase().includes(q))
+      .filter((r) => !q || nameMatches(r.name, q) || contactMatches(q, r.email) || nameMatches(r.supervisorName, q) || nameMatches(r.projectTitle, q))
       .sort((a, b) => (sort.key === 'name' ? sign * compareByLastName(a.name, b.name) : sign * value(a).localeCompare(value(b), 'he', { sensitivity: 'base' }) || compareByLastName(a.name, b.name)));
   }, [rows, search, onlyOverdue, sort]);
 

@@ -23,6 +23,7 @@ import DataTable, { Cell } from './ui/DataTable';
 import NewUserModal from './modals/NewUserModal';
 import EditUserModal from './modals/EditUserModal';
 import { staffFacultyMajorLabel, type ScopeRule, type CoordinatorScope, type ActionType } from '../constants/permissions';
+import { nameMatches, contactMatches } from '@/utils/personName';
 
 export interface ManagedStaffScope {
   selectableRoles: string[];
@@ -181,7 +182,7 @@ export default function ManagedStaffSection({ staff, onRefresh, scope, lang, isR
 
   const filtered = staff.filter((u) => {
     const q = search.trim().toLowerCase();
-    return !q || u.displayName?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q);
+    return !q || nameMatches(u.displayName, q) || contactMatches(q, u.email);
   });
 
   // Same reasoning as StudentsListSection.tsx: this list has no scrolling

@@ -17,6 +17,7 @@ import { saveStudentMessageRecipients } from '@/lib/studentMessageDraft';
 import { UnsavedChangesGuard } from '@/lib/unsavedChanges';
 import { genderText, majorCellText, trackText } from './studentCells';
 import { StudentEditModal } from './StudentEditModal';
+import { nameMatches, contactMatches } from '@/lib/personName';
 
 type StudentStatus = 'not_in_project' | 'applied' | 'in_project' | 'awaiting_defense' | 'finished';
 
@@ -158,7 +159,7 @@ export function StudentsReportTab({ enableMessaging = false }: { enableMessaging
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      const matchesSearch = !q || [r.name, r.studentIdNumber, r.email, r.phoneNumber].some((v) => v?.toLowerCase().includes(q));
+      const matchesSearch = !q || nameMatches(r.name, q) || contactMatches(q, r.email, r.studentIdNumber, r.phoneNumber);
       const matchesStatus = filterStatus === 'all' || r.status === filterStatus;
       return matchesSearch && matchesStatus;
     });

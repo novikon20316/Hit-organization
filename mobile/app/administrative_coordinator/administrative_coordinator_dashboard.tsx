@@ -4,7 +4,7 @@
 // open groups, assign students, schedule defenses, track submissions.
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { compareByLastName } from '@/utils/personName';
+import { compareByLastName, nameMatches, contactMatches } from '@/utils/personName';
 import ScheduleDefenseModal from '@/components/modals/ScheduleDefenseModal';
 import { SeminarsPanel } from '@/components/SeminarsPanel';
 import { defenseModeIcon, defenseModeLabel, resolveDefenseMode, showsDefensePlace, type DefenseMode, type DefenseZoomMeeting } from '@/utils/defenseDisplay';
@@ -1013,7 +1013,7 @@ export default function ProjectCoordinatorDashboard() {
     }
     const q = studentViewSearch.trim().toLowerCase();
     return out
-      .filter((r) => !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.supervisorName.toLowerCase().includes(q) || r.projectTitle.toLowerCase().includes(q))
+      .filter((r) => !q || nameMatches(r.name, q) || contactMatches(q, r.email) || nameMatches(r.supervisorName, q) || nameMatches(r.projectTitle, q))
       .sort((a, b) => compareByLastName(a.name, b.name));
   })();
 
@@ -1023,9 +1023,9 @@ export default function ProjectCoordinatorDashboard() {
       const q = searchText.toLowerCase();
       const matchesSearch =
         !q ||
-        g.projectTitle.toLowerCase().includes(q) ||
-        g.supervisorName.toLowerCase().includes(q) ||
-        g.members.some(m => m.name.toLowerCase().includes(q));
+        nameMatches(g.projectTitle, q) ||
+        nameMatches(g.supervisorName, q) ||
+        g.members.some(m => nameMatches(m.name, q));
       const matchesTrack   = filterTrack === 'all' || g.trackType === filterTrack;
       const matchesOverdue = !filterOverdue || g.isOverdue;
       return matchesSearch && matchesTrack && matchesOverdue;

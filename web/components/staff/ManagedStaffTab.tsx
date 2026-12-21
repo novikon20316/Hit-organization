@@ -21,6 +21,7 @@ import { staffFacultyMajorLabel, type ActionType } from '@/lib/permissions';
 import { NewUserModal } from '@/app/admin/panel/NewUserModal';
 import { EditUserModal } from '@/app/admin/panel/EditUserModal';
 import type { AdminUserRecord } from '@/app/admin/panel/types';
+import { nameMatches, contactMatches } from '@/lib/personName';
 
 export interface ManagedStaffScope {
   selectableRoles: AppRole[];
@@ -51,7 +52,7 @@ export function ManagedStaffTab({ staff, onRefresh, scope }: ManagedStaffTabProp
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return staff.filter((u) => {
-      const searchOk = !q || u.displayName?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q);
+      const searchOk = !q || nameMatches(u.displayName, q) || contactMatches(q, u.email);
       const roleOk = roleFilter === 'all' || u.role === roleFilter || (u.roles ?? []).includes(roleFilter);
       return searchOk && roleOk;
     });

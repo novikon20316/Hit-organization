@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { apiClient } from '../src/api/apiClient';
-import { compareByLastName } from '../utils/personName';
+import { compareByLastName, nameMatches, contactMatches } from '../utils/personName';
 import { ap } from '../constants/theme';
 
 interface SupervisedStudent {
@@ -43,7 +43,7 @@ export default function SupervisorsOverviewSection({ lang, isRtl }: { lang: 'he'
     const q = search.trim().toLowerCase();
     return (supervisors ?? [])
       .filter((s) => !onlyCurrent || s.currentCount > 0)
-      .filter((s) => !q || s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q) || s.students.some((st) => st.name.toLowerCase().includes(q)))
+      .filter((s) => !q || nameMatches(s.name, q) || contactMatches(q, s.email) || s.students.some((st) => nameMatches(st.name, q)))
       .sort((a, b) => compareByLastName(a.name, b.name));
   }, [supervisors, search, onlyCurrent]);
 

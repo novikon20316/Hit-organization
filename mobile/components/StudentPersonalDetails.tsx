@@ -16,6 +16,7 @@ import { specializationLabel, SPECIALIZATION_LABELS } from '@/constants/speciali
 import { profileFieldLabel } from '@/constants/profileFields';
 import { confirmDiscard, confirmSave } from '@/utils/confirmChanges';
 import { ap } from '@/constants/theme';
+import { nameMatches, contactMatches } from '@/utils/personName';
 
 export interface StudentPerson {
   id: string;
@@ -55,7 +56,7 @@ function trackText(track: 'project' | 'thesis' | null | undefined, lang: 'he' | 
 /** Whether a students-list search matches this student. */
 export function studentMatchesSearch(row: StudentListPerson, search: string): boolean {
   const q = search.trim().toLowerCase();
-  return !q || [row.name, row.studentIdNumber, row.email, row.phoneNumber].some((v) => v?.toLowerCase().includes(q));
+  return !q || nameMatches(row.name, q) || contactMatches(q, row.email, row.studentIdNumber, row.phoneNumber);
 }
 
 // Mirrors web's StudentsReportTab.tsx majorCellText — only worth showing for

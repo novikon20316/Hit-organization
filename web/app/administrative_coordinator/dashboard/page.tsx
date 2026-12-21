@@ -56,6 +56,7 @@ import type { ProjectGroup, MemberMilestoneGrade } from './types';
 import { MILESTONE_LABEL as MILESTONE_TYPE_LABEL } from '@/app/coordinator/home/types';
 import { milestoneDisplayName } from '@/lib/milestoneLabel';
 import { STATUS_CONFIG, STATUS_LABEL, type MilestoneStatus } from '@/app/student/home/types';
+import { nameMatches, contactMatches } from '@/lib/personName';
 
 const ADMIN_COORDINATOR_ROLES: AppRole[] = ['administrative_secretary', 'system_admin'];
 
@@ -372,7 +373,7 @@ function AdministrativeCoordinatorDashboardContent() {
 
   const filteredSupervisors = useMemo(() => {
     const q = supervisorSearch.trim().toLowerCase();
-    return !q ? supervisorSummaries : supervisorSummaries.filter((s) => s.name.toLowerCase().includes(q));
+    return !q ? supervisorSummaries : supervisorSummaries.filter((s) => nameMatches(s.name, q));
   }, [supervisorSummaries, supervisorSearch]);
 
   const viewingSupervisor = supervisorSummaries.find((s) => s.key === viewingSupervisorKey) ?? null;
@@ -382,7 +383,7 @@ function AdministrativeCoordinatorDashboardContent() {
     return groups
       .filter((g) => !viewingSupervisorKey || supervisorKey(g) === viewingSupervisorKey)
       .filter((g) => {
-        const matchesSearch = !q || g.projectTitle.toLowerCase().includes(q) || g.supervisorName.toLowerCase().includes(q) || g.members.some((m) => m.name.toLowerCase().includes(q));
+        const matchesSearch = !q || nameMatches(g.projectTitle, q) || nameMatches(g.supervisorName, q) || g.members.some((m) => nameMatches(m.name, q));
         const matchesTrack = filterTrack === 'all' || g.trackType === filterTrack;
         const matchesOverdue = !filterOverdue || g.isOverdue;
         return matchesSearch && matchesTrack && matchesOverdue;

@@ -8,6 +8,7 @@ import {
   Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { nameMatches, contactMatches } from '@/utils/personName';
 
 interface UserRecord {
   id: string;
@@ -82,8 +83,8 @@ export default function AddStudentToProjectModal({
 
     const q = studentSearch.toLowerCase();
     return (
-      u.displayName.toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q)
+      nameMatches(u.displayName, q) ||
+      contactMatches(q, u.email)
     );
   });
 

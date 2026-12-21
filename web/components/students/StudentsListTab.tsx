@@ -29,7 +29,7 @@ import { majorsForFaculty } from '@/lib/permissions';
 import { getDegreeTypeColor, getTrackColor, withAlpha } from '@/lib/facultyColors';
 import { NewUserModal } from '@/app/admin/panel/NewUserModal';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { lastNameSortKey } from '@/lib/personName';
+import { lastNameSortKey, nameMatches, contactMatches } from '@/lib/personName';
 
 type StudentRecord = Awaited<ReturnType<typeof apiClient.getStudentsList>>['students'][number];
 
@@ -318,7 +318,7 @@ export function StudentsListTab({ enablePasswordReset = false, canManageStudents
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return students.filter((s) => {
-      const searchOk = !q || s.displayName.toLowerCase().includes(q) || s.email.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q);
+      const searchOk = !q || nameMatches(s.displayName, q) || contactMatches(q, s.email, s.studentId);
       const majorOk = majorFilter === 'all' || s.major === majorFilter;
       const degreeOk = degreeFilter === 'all' || s.degreeType === degreeFilter;
       return searchOk && majorOk && degreeOk;

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
-import { compareByLastName } from '@/lib/personName';
+import { compareByLastName, nameMatches, contactMatches } from '@/lib/personName';
 
 type Supervisor = Awaited<ReturnType<typeof apiClient.getSupervisorsOverview>>['supervisors'][number];
 type SortKey = 'name' | 'current' | 'past';
@@ -41,7 +41,7 @@ export function SupervisorsOverviewTab({ backHref }: {
     const sign = sort.dir === 'asc' ? 1 : -1;
     return (supervisors ?? [])
       .filter((s) => !onlyCurrent || s.currentCount > 0)
-      .filter((s) => !q || s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q) || s.students.some((st) => st.name.toLowerCase().includes(q)))
+      .filter((s) => !q || nameMatches(s.name, q) || contactMatches(q, s.email) || s.students.some((st) => nameMatches(st.name, q)))
       .sort((a, b) => {
         const c = sort.key === 'name' ? compareByLastName(a.name, b.name)
           : sort.key === 'current' ? a.currentCount - b.currentCount

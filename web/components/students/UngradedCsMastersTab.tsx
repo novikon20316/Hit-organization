@@ -41,6 +41,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, ApiError } from '@/lib/apiClient';
+import { nameMatches, contactMatches } from '@/lib/personName';
 
 interface UngradedStudent {
   id: string;
@@ -112,7 +113,7 @@ export function UngradedCsMastersTab() {
     const q = search.trim().toLowerCase();
     if (!q) return students;
     return students.filter(
-      (s) => s.displayName.toLowerCase().includes(q) || s.email.toLowerCase().includes(q) || s.studentId.toLowerCase().includes(q)
+      (s) => nameMatches(s.displayName, q) || contactMatches(q, s.email, s.studentId)
     );
   }, [students, search]);
 
