@@ -24,6 +24,7 @@ import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import { logAuditEvent } from './auditLog.js';
 import { logProjectRecordEntry } from './projectRecords.js';
+import { syncSecondarySupervisorRole } from './secondarySupervisorRole.js';
 
 // Matches milestoneController.ts:216-224's own terminal-status check.
 const TERMINAL_MILESTONE_STATUSES = ['coordinator_approved', 'completed'];
@@ -81,6 +82,11 @@ export async function reassignProjectSupervisor(input: {
   await projectRef.update({
     [field]: newSupervisorId ?? admin.firestore.FieldValue.delete(),
   });
+  // The secondary_supervisor role follows actual secondary assignments.
+  if (role === 'secondary') {
+    await syncSecondarySupervisorRole(oldSupervisorId);
+    await syncSecondarySupervisorRole(newSupervisorId);
+  }
 
   // Cascade onto this project's still-open milestones so the new supervisor
   // can actually act on the student's current work — see file header.

@@ -23,6 +23,7 @@ import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRef
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import type { AppRole } from '@/lib/roles';
+import { useAuth } from '@/contexts/AuthContext';
 import type { FacultyId } from '@/lib/i18n';
 import type { ExaminerUser } from '@/app/coordinator/home/types';
 import { ApplicationCard } from './ApplicationCard';
@@ -84,6 +85,10 @@ function SupervisorDashboardContent() {
   const { loading: guardLoading, isAllowed } = useRequireRole(SUPERVISOR_ROLES);
   const { lang, t } = useLanguage();
   const searchParams = useSearchParams();
+  // Supervisor view = projects this person supervises; secondary-supervisor
+  // view = projects they're secondary on (server getSupervisorDashboard).
+  const { activeRole } = useAuth();
+  const dashboardView = activeRole === 'secondary_supervisor' ? 'secondary_supervisor' : 'supervisor';
 
   // Same URL-as-source-of-truth pattern as app/admin/panel/page.tsx's `tab`
   // — the sidebar (app/supervisor/layout.tsx) links to
@@ -219,7 +224,7 @@ function SupervisorDashboardContent() {
 
   const fetchDashboard = useCallback(async () => {
     try {
-      const data = await apiClient.getSupervisorDashboard();
+      const data = await apiClient.getSupervisorDashboard(dashboardView);
       setMyProjects((data.myProjects ?? []) as unknown as MyProject[]);
       setApplications((data.applications ?? []) as unknown as Application[]);
       setPendingGrades((data.pendingGrades ?? []) as unknown as SupervisorPendingMilestone[]);
@@ -230,7 +235,7 @@ function SupervisorDashboardContent() {
     } finally {
       setLoadingData(false);
     }
-  }, [lang]);
+  }, [lang, dashboardView]);
 
   // Only the internal-examiner list is needed now — the RecommendExaminersModal
   // picker uses it; the (now-removed) recommend tab used to also fetch the

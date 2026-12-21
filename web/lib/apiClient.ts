@@ -406,7 +406,7 @@ interface SupervisorDashboardResponse {
   pendingGrades: Array<Record<string, unknown> & { id: string }>;
 }
 
-let supervisorDashboardInFlight: Promise<SupervisorDashboardResponse> | null = null;
+const supervisorDashboardInFlight = new Map<string, Promise<SupervisorDashboardResponse>>();
 
 // ── Electrical M.Sc. thesis closing form ("טופס מעקב בסיום תזה") ──────────
 // Research proposal approval form (server: services/proposalApprovalForm.ts).
@@ -2061,11 +2061,16 @@ export const apiClient = {
   },
 
   // ─── 8. SUPERVISOR ──────────────────────────────────────────────────────────
-  async getSupervisorDashboard() {
-    if (supervisorDashboardInFlight) return supervisorDashboardInFlight;
-    supervisorDashboardInFlight = request<SupervisorDashboardResponse>('/api/supervisor/dashboard', { method: 'GET' })
-      .finally(() => { supervisorDashboardInFlight = null; });
-    return supervisorDashboardInFlight;
+  /** `view`: the supervisor view lists only projects the user supervises,
+   *  the secondary-supervisor view only those they are secondary on. */
+  async getSupervisorDashboard(view?: 'supervisor' | 'secondary_supervisor') {
+    const key = view ?? '';
+    const pending = supervisorDashboardInFlight.get(key);
+    if (pending) return pending;
+    const p = request<SupervisorDashboardResponse>(`/api/supervisor/dashboard${view ? `?as=${view}` : ''}`, { method: 'GET' })
+      .finally(() => { supervisorDashboardInFlight.delete(key); });
+    supervisorDashboardInFlight.set(key, p);
+    return p;
   },
 
   async handleApplicationDecision(payload: {

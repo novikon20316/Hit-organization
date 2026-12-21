@@ -109,12 +109,20 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
     const userSnap = await db.collection('users').doc(supervisorId).get();
     const userData = userSnap.data() ?? {};
 
-    const [asPrimarySnap, asSecondarySnap] = await Promise.all([
-      db.collection('projects').where('supervisorId', '==', supervisorId).get(),
-      db.collection('projects').where('secondarySupervisorId', '==', supervisorId).get(),
-    ]);
+    // The supervisor view shows only projects this person supervises; the
+    // secondary-supervisor view only those they are secondary supervisor
+    // on. The client says which view it is (?as=); without it (older app
+    // builds), a person holding `supervisor` gets the supervisor view.
+    const heldRoles = new Set<string>([userData.role, ...(Array.isArray(userData.roles) ? userData.roles : [])].filter(Boolean));
+    const requestedView = req.query.as;
+    const view: 'supervisor' | 'secondary_supervisor' =
+      requestedView === 'secondary_supervisor' || requestedView === 'supervisor'
+        ? requestedView
+        : heldRoles.has('supervisor') ? 'supervisor' : 'secondary_supervisor';
+    const field = view === 'supervisor' ? 'supervisorId' : 'secondarySupervisorId';
+    const projectsSnap = await db.collection('projects').where(field, '==', supervisorId).get();
     const seenProjectIds = new Set<string>();
-    const projectDocs = [...asPrimarySnap.docs, ...asSecondarySnap.docs].filter((doc) => {
+    const projectDocs = projectsSnap.docs.filter((doc) => {
       if (seenProjectIds.has(doc.id)) return false;
       if (doc.data().isArchived) return false; // archived — see services/projectErasure.ts
       seenProjectIds.add(doc.id);

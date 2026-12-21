@@ -41,6 +41,7 @@ import { logAuditEvent } from './auditLog.js';
 import { academicYearOf } from './hebrewYear.js';
 import { ensurePlaceholderStudent, createPlaceholderStaff } from './placeholderUsers.js';
 import { linkPendingSupervisorAssignments } from './pendingSupervisorLink.js';
+import { syncSecondarySupervisorRole } from './secondarySupervisorRole.js';
 
 /** A supervisor named on the roster without an account may have one by now
  *  (created through a path that didn't run the link) — look again. */
@@ -189,6 +190,7 @@ export async function ensureImportedProject(entry: RosterEntry, supervisorId: st
   });
   await db.collection('approvedStudents').doc(entry.id).update({ preCreatedProjectId: projectRef.id });
   entry.preCreatedProjectId = projectRef.id;
+  await syncSecondarySupervisorRole(ip.secondarySupervisorId);
   await logAuditEvent({
     userId: supervisorId,
     userRole: 'supervisor',
@@ -302,6 +304,12 @@ export async function syncPreCreatedProjects(
           ...(ip.startDate ? {} : { projectStartDate: admin.firestore.FieldValue.delete(), academicYear: admin.firestore.FieldValue.delete() }),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
+        // The secondary supervisor may have changed with the file.
+        const before = existing!.data()?.secondarySupervisorId;
+        if (before !== ip.secondarySupervisorId) {
+          await syncSecondarySupervisorRole(before);
+          await syncSecondarySupervisorRole(ip.secondarySupervisorId);
+        }
       }
       const result = await ensureImportedProject(entry, supervisorId);
       if (result.created) {

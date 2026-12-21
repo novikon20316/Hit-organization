@@ -35,6 +35,7 @@ import { useDashboardTab } from '@/hooks/useDashboardParams';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useMilestoneChangeRefresh } from '@/hooks/useMilestoneChangeRefresh';
 import { useDefenseScheduleLiveRefresh } from '@/hooks/useDefenseScheduleLiveRefresh';
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 
 // Derives a human-readable file name from a Cloudinary/Storage URL for the
 // grading-queue "Submitted Files" chips — same approach as web's
@@ -182,6 +183,10 @@ function clampScoreInput(raw: string, max: number): string {
 
 export default function SupervisorHome() {
   const router = useRouter();
+  // Supervisor view = projects this person supervises; secondary-supervisor
+  // view = projects they're secondary on (server getSupervisorDashboard).
+  const { activeRole } = useActiveRole();
+  const dashboardView = activeRole === 'secondary_supervisor' ? 'secondary_supervisor' : 'supervisor';
   const [lang, setLang] = useScreenLang();
   const isRtl = lang === 'he';
   // projectFile holds the hosted Cloudinary URL once pickFile's upload
@@ -355,7 +360,7 @@ export default function SupervisorHome() {
   // pop an error alert over whatever the supervisor is doing.
   const fetchDashboardData = async (silent = false) => {
     try {
-      const res = await apiClient.get('/api/supervisor/dashboard');
+      const res = await apiClient.get(`/api/supervisor/dashboard?as=${dashboardView}`);
       setSupervisorName(res.data.supervisorName);
       setFacultyId(res.data.facultyId);
       setSupervisorId(res.data.supervisorId);
@@ -401,7 +406,8 @@ export default function SupervisorHome() {
       unsubApplicationsRef.current?.();
       unsubProjectsRef.current?.();
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the supervisor/secondary view switches
+  }, [dashboardView]);
 
   // A new notification (a submission, an application, a committee outcome)
   // reloads the dashboard in place — see hooks/useLiveRefresh.ts.
@@ -472,7 +478,7 @@ export default function SupervisorHome() {
     };
 
     let latestPrimary: MyProject[] = [];
-    let latestSecondary: MyProject[] = [];
+    const latestSecondary: MyProject[] = [];
     const mergeAndSet = () => {
       const seen = new Set<string>();
       const merged = [...latestPrimary, ...latestSecondary].filter((p) => {
@@ -494,21 +500,19 @@ export default function SupervisorHome() {
       });
     };
 
+    // Only the current view's projects: supervisorId in the supervisor view,
+    // secondarySupervisorId in the secondary-supervisor view.
+    const field = dashboardView === 'secondary_supervisor' ? 'secondarySupervisorId' : 'supervisorId';
     const unsubPrimary = onSnapshot(
-      query(collection(db, 'projects'), where('supervisorId', '==', supervisorId), where('facultyId', '==', facultyId)),
+      query(collection(db, 'projects'), where(field, '==', supervisorId), where('facultyId', '==', facultyId)),
       (snapshot) => { latestPrimary = snapshot.docs.map(toProject); mergeAndSet(); },
       () => {},
     );
-    const unsubSecondary = onSnapshot(
-      query(collection(db, 'projects'), where('secondarySupervisorId', '==', supervisorId), where('facultyId', '==', facultyId)),
-      (snapshot) => { latestSecondary = snapshot.docs.map(toProject); mergeAndSet(); },
-      () => {},
-    );
 
-    const unsub = () => { unsubPrimary(); unsubSecondary(); };
+    const unsub = () => { unsubPrimary(); };
     unsubProjectsRef.current = unsub;
     return unsub;
-  }, [supervisorId, facultyId]); // ✅ re-runs only when supervisorId/facultyId changes
+  }, [supervisorId, facultyId, dashboardView]); // re-runs when the user or the supervisor/secondary view changes
 
   // ── Firestore: real-time applications listener ────────────────────────────
   // CRITICAL FIX: applications never carry a secondarySupervisorId field —

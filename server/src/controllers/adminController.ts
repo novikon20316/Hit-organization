@@ -38,6 +38,7 @@ import { linkPendingSupervisorAssignments } from '../services/pendingSupervisorL
 import { findUserByAnyEmail } from '../services/userEmails.js';
 import { removeAllDevices } from '../services/biometricDevices.js';
 import { appendCappedAccessLog } from '../services/examinerAccess.js';
+import { syncSecondarySupervisorRole } from '../services/secondarySupervisorRole.js';
 
 const db = admin.firestore();
 
@@ -299,7 +300,11 @@ export const getSupervisorsList = async (req: AuthenticatedRequest, res: Respons
       .map((u) => ({
         ...u,
         eligibleAsSupervisor: eligibleForRole(u, 'supervisor', 'supervisorFacultyIds'),
-        eligibleAsSecondary: eligibleForRole(u, 'secondary_supervisor', 'secondarySupervisorFacultyIds'),
+        // Any supervisor can be named secondary supervisor — the
+        // secondary_supervisor role is then added automatically
+        // (services/secondarySupervisorRole.ts), it isn't a precondition.
+        eligibleAsSecondary: eligibleForRole(u, 'secondary_supervisor', 'secondarySupervisorFacultyIds')
+          || eligibleForRole(u, 'supervisor', 'supervisorFacultyIds'),
       }))
       .filter((u) => u.eligibleAsSupervisor || u.eligibleAsSecondary);
 
@@ -751,6 +756,8 @@ export const createAdminProject = async (req: AuthenticatedRequest, res: Respons
       });
     }
     await batch.commit();
+    // Named secondary supervisor → the secondary_supervisor role is added.
+    await syncSecondarySupervisorRole(supervisorIds[1]);
 
     return res.status(201).json({ success: true, id: createdIds[0], ids: createdIds, message: 'Project created.' });
   } catch (error: any) {

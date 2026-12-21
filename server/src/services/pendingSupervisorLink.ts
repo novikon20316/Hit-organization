@@ -26,6 +26,7 @@ import { notifyUser } from './notify.js';
 import { ensurePlaceholderStudent } from './placeholderUsers.js';
 import { logAuditEvent } from './auditLog.js';
 import { allEmailsOf } from './userEmails.js';
+import { syncSecondarySupervisorRole } from './secondarySupervisorRole.js';
 
 const TERMINAL_MILESTONE_STATUSES = ['coordinator_approved', 'completed'];
 
@@ -93,6 +94,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
         continue;
       }
       await doc.ref.update({ secondarySupervisorId: uid, pendingSecondarySupervisorEmail: admin.firestore.FieldValue.delete() });
+      await syncSecondarySupervisorRole(uid);
       const milestones = await db.collection('milestones').where('projectId', '==', doc.id).get();
       const open = milestones.docs.filter((m) => !TERMINAL_MILESTONE_STATUSES.includes(m.data().status) && !m.data().secondarySupervisorId);
       if (open.length) {
