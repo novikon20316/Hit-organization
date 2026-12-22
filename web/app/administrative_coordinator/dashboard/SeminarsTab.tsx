@@ -491,7 +491,8 @@ export function SeminarDateModal({
   );
 }
 
-function SeminarOutcomeModal({
+/** Also opened from the student page's seminar milestone card. */
+export function SeminarOutcomeModal({
   seminar,
   choice,
   onClose,

@@ -26,8 +26,8 @@ import { PersonalDetailsCard } from './PersonalDetailsCard';
 import { StudentEditModal } from './StudentEditModal';
 import { ChatConversation } from '@/components/ChatConversation';
 import { supervisorsText, semesterText } from '@/lib/projectCardInfo';
-import { SeminarDateModal } from './SeminarsTab';
-import { SEMINAR_COLOR, formatSeminarDay } from '@/lib/seminar';
+import { SeminarDateModal, SeminarOutcomeModal } from './SeminarsTab';
+import { SEMINAR_COLOR, formatSeminarDay, seminarHasStarted } from '@/lib/seminar';
 import type { SeminarRow } from '@/lib/apiClient';
 
 // Grade-average entry is narrower than the page's own role guard — originally
@@ -380,8 +380,10 @@ export function StudentDetailView({ studentId, back }: {
               current, and what's still ahead. Read-only view of the same
               component the student/supervisor dashboards use; viewerRole is
               deliberately a string that matches none of MilestoneTimeline's
-              action-granting role lists, so no grade/date/schedule actions
-              render here. */}
+              action-granting role lists, so its own grade/date/schedule actions
+              don't render. This page adds its own inside each card instead
+              (renderExtra): the due-date change, and on the seminar milestone
+              its date plus performed / not performed. */}
           {project && milestoneRoadmap.length > 0 && (
             <div>
               <p className="mb-2 text-sm font-semibold text-administrative-coordinator-on-surface">🗺️ {lang === 'he' ? 'מסלול אבני הדרך' : 'Milestone Roadmap'}</p>
@@ -390,6 +392,37 @@ export function StudentDetailView({ studentId, back }: {
                 viewerRole="coordinator_readonly"
                 projectId={project.id}
                 enableFilePreview
+                renderExtra={(m) => {
+                  const canDue = roles.some((r) => DUE_DATE_ROLES.includes(r));
+                  const seminar = m as unknown as RoadmapSeminar;
+                  const canSeminar = !!seminar.seminarScheduling && roles.some((r) => r === 'administrative_secretary' || r === 'system_admin');
+                  if (!canDue && !canSeminar) return null;
+                  return (
+                    <div className="mt-3 grid gap-2 border-t border-administrative-coordinator-outline-variant pt-3">
+                      {canSeminar && (
+                        <SeminarInline
+                          seminar={seminar}
+                          row={{
+                            milestoneId: seminar.id, projectId: project.id,
+                            projectTitleHe: project.titleHe, projectTitleEn: project.titleEn,
+                            facultyId: '', major: '', nameHe: seminar.nameHe ?? '', nameEn: seminar.nameEn ?? '',
+                            status: seminar.status, students: [{ id: student.id, name: student.name }],
+                            supervisorName: project.supervisorName ?? '', schedule: seminar.seminarSchedule ?? null,
+                            attempts: [], contactRequests: [],
+                          }}
+                          onSaved={loadDetail}
+                        />
+                      )}
+                      {canDue && (
+                        <DueDateInline
+                          milestone={m as unknown as RoadmapDue}
+                          needsApproval={!roles.some((r) => DUE_DATE_DIRECT_ROLES.includes(r))}
+                          onSaved={loadDetail}
+                        />
+                      )}
+                    </div>
+                  );
+                }}
               />
             </div>
           )}
@@ -549,34 +582,6 @@ export function StudentDetailView({ studentId, back }: {
               without opening the log tab. */}
           <RecentEventsCard studentId={student.id} onShowAll={() => confirmLeave(() => setActiveTab('log'))} />
 
-          {/* Seminar date — set or change it here, not only from the
-              seminar calendar. Administrative coordinator / system admin. */}
-          {project && roles.some((r) => r === 'administrative_secretary' || r === 'system_admin') && (() => {
-            const seminar = (milestoneRoadmap as unknown as RoadmapSeminar[]).find((m) => m.seminarScheduling);
-            return seminar ? (
-              <SeminarDateCard
-                seminar={seminar}
-                row={{
-                  milestoneId: seminar.id, projectId: project.id,
-                  projectTitleHe: project.titleHe, projectTitleEn: project.titleEn,
-                  facultyId: '', major: '', nameHe: seminar.nameHe ?? '', nameEn: seminar.nameEn ?? '',
-                  status: seminar.status, students: [{ id: student.id, name: student.name }],
-                  supervisorName: project.supervisorName ?? '', schedule: seminar.seminarSchedule ?? null,
-                  attempts: [], contactRequests: [],
-                }}
-                onSaved={loadDetail}
-              />
-            ) : null;
-          })()}
-
-          {project && roles.some((r) => DUE_DATE_ROLES.includes(r)) && milestoneRoadmap.length > 0 && (
-            <DueDatesCard
-              milestones={milestoneRoadmap as unknown as RoadmapDue[]}
-              needsApproval={!roles.some((r) => DUE_DATE_DIRECT_ROLES.includes(r))}
-              onSaved={loadDetail}
-            />
-          )}
-
           {data?.canSetWithdrawal && (
             <WithdrawalCard studentId={student.id} withdrawal={data.withdrawal ?? null} onChanged={loadDetail} />
           )}
@@ -652,57 +657,94 @@ interface RoadmapSeminar {
   seminarSchedule?: SeminarRow['schedule'];
 }
 
-/** The seminar milestone's date on the student page, with the same "set /
- *  change date" dialog the seminar calendar uses (SeminarsTab.tsx). */
-function SeminarDateCard({ seminar, row, onSaved }: { seminar: RoadmapSeminar; row: SeminarRow; onSaved: () => Promise<void> | void }) {
+/** Inside the seminar milestone's own card on the student page: its date
+ *  with the same set/change dialog the seminar calendar uses, and once the
+ *  seminar time has started, "performed" / "not performed" (SeminarsTab.tsx).
+ *  Not performed goes straight to picking a new date, as on that screen. */
+function SeminarInline({ seminar, row, onSaved }: { seminar: RoadmapSeminar; row: SeminarRow; onSaved: () => Promise<void> | void }) {
   const { lang } = useLanguage();
   const he = lang === 'he';
-  const [open, setOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState<SeminarRow | null>(null);
+  const [outcome, setOutcome] = useState<boolean | null | undefined>(undefined);
+  // Re-checked every 30s so the performed / not-performed buttons appear
+  // once the seminar time arrives, as on the seminar calendar.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
   const slot = seminar.seminarSchedule ?? null;
   const awaiting = seminar.status === 'seminar_awaiting_date';
   const scheduled = seminar.status === 'seminar_scheduled';
-  const startsAt = slot?.date && slot?.time ? (slot.startsAt ? Date.parse(slot.startsAt) : Date.parse(`${slot.date}T${slot.time}:00`)) : NaN;
-  const started = scheduled && !isNaN(startsAt) && startsAt <= Date.now();
+  const started = scheduled && seminarHasStarted(slot, now);
   const done = !awaiting && !scheduled && !!slot;
-  const name = he ? seminar.nameHe : seminar.nameEn;
 
   return (
-    <div className="rounded-administrative-coordinator-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
-      <h2 className="mb-2 text-sm font-semibold">📅 {he ? 'מועד סמינר' : 'Seminar date'}{name ? ` — ${name}` : ''}</h2>
+    <div className="rounded-lg p-3" style={{ backgroundColor: `${SEMINAR_COLOR}0F` }}>
+      <p className="text-xs font-semibold" style={{ color: SEMINAR_COLOR }}>📅 {he ? 'מועד הסמינר' : 'Seminar date'}</p>
       {slot?.date ? (
-        <p className="text-sm">
+        <p className="mt-0.5 text-sm">
           <strong>{formatSeminarDay(slot.date, lang)}</strong> {he ? 'בשעה' : 'at'} <strong>{slot.time}</strong>
           {slot.location ? ` · ${slot.location}` : ''}
         </p>
       ) : (
-        <p className="text-sm text-administrative-coordinator-on-surface-variant">{he ? 'טרם נקבע מועד' : 'No date set yet'}</p>
+        <p className="mt-0.5 text-sm text-administrative-coordinator-on-surface-variant">{he ? 'טרם נקבע מועד' : 'No date set yet'}</p>
       )}
-      {awaiting || (scheduled && !started) ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="mt-3 rounded-lg px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-          style={{ backgroundColor: SEMINAR_COLOR }}
-        >
-          {awaiting ? (he ? 'קביעת מועד' : 'Set date') : (he ? 'שינוי מועד' : 'Change date')}
-        </button>
-      ) : (
-        <p className="mt-2 text-xs text-administrative-coordinator-on-surface-variant">
-          {started
-            ? (he ? 'מועד הסמינר כבר התחיל — יש לסמן בלוח הסמינרים אם התקיים, ואז אפשר לקבוע מועד חדש.' : 'The seminar time has started — record in the seminar calendar whether it took place before setting a new date.')
-            : done
-              ? (he ? 'הסמינר הושלם.' : 'The seminar is done.')
-              : (he ? 'הסטודנט/ית עוד לא הגיע/ה לשלב קביעת מועד הסמינר (ממתין לאישור המנחה).' : 'The student has not reached the seminar-date stage yet (waiting for the supervisor).')}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {(awaiting || (scheduled && !started)) && (
+          <button
+            type="button"
+            onClick={() => setDateOpen(row)}
+            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            style={{ backgroundColor: SEMINAR_COLOR }}
+          >
+            {awaiting ? (he ? '📅 קביעת מועד' : '📅 Set date') : (he ? '✏️ שינוי מועד' : '✏️ Change date')}
+          </button>
+        )}
+        {started && (
+          <>
+            <button type="button" onClick={() => setOutcome(true)} className="rounded-lg bg-success px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+              ✅ {he ? 'הסמינר בוצע' : 'Performed'}
+            </button>
+            <button type="button" onClick={() => setOutcome(false)} className="rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+              ✗ {he ? 'הסמינר לא בוצע' : 'Not performed'}
+            </button>
+          </>
+        )}
+      </div>
+      {scheduled && !started && slot?.time && (
+        <p className="mt-1.5 text-xs text-administrative-coordinator-on-surface-variant">
+          🕐 {he ? `אישור או דחייה (בוצע / לא בוצע) אפשריים החל ממועד הסמינר, ${slot.time}` : `Performed / not performed can be recorded from the seminar time, ${slot.time}`}
         </p>
       )}
-      {open && (
+      {!awaiting && !scheduled && (
+        <p className="mt-1 text-xs text-administrative-coordinator-on-surface-variant">
+          {done
+            ? (he ? 'הסמינר הושלם.' : 'The seminar is done.')
+            : (he ? 'הסטודנט/ית עוד לא הגיע/ה לשלב קביעת מועד הסמינר (ממתין לאישור המנחה).' : 'The student has not reached the seminar-date stage yet (waiting for the supervisor).')}
+        </p>
+      )}
+      {dateOpen && (
         <SeminarDateModal
-          seminar={row}
+          seminar={dateOpen}
           options={[]}
-          initialDate={slot?.date ?? ''}
+          initialDate={dateOpen.schedule?.date ?? ''}
           today=""
-          onClose={() => setOpen(false)}
+          onClose={() => setDateOpen(null)}
           onSaved={onSaved}
+        />
+      )}
+      {outcome !== undefined && (
+        <SeminarOutcomeModal
+          seminar={row}
+          choice={outcome}
+          onClose={() => setOutcome(undefined)}
+          onSaved={async (performed) => {
+            setOutcome(undefined);
+            await onSaved();
+            // Not performed means a new date is mandatory — go straight to it.
+            if (!performed) setDateOpen({ ...row, status: 'seminar_awaiting_date', schedule: null });
+          }}
         />
       )}
     </div>
@@ -714,38 +756,36 @@ interface RoadmapDue {
   dueDate: string | null; order?: number;
 }
 
-/** The milestones' due dates, each changeable while it still waits on the
- *  student (not yet submitted, or returned). Same server rules as the
- *  coordinator's own date edit: the administrative coordinator's change
- *  needs a reason and goes for approval; higher roles apply it at once. */
-function DueDatesCard({ milestones, needsApproval, onSaved }: { milestones: RoadmapDue[]; needsApproval: boolean; onSaved: () => Promise<void> | void }) {
+/** Inside each milestone's own card: change its due date while it still
+ *  waits on the student (not yet submitted, or returned). Same server rules
+ *  as the coordinator's own date edit: the administrative coordinator's
+ *  change needs a reason and goes for approval; higher roles apply it at once. */
+function DueDateInline({ milestone: m, needsApproval, onSaved }: { milestone: RoadmapDue; needsApproval: boolean; onSaved: () => Promise<void> | void }) {
   const { lang } = useLanguage();
   const he = lang === 'he';
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [date, setDate] = useState('');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  useUnsavedChanges(!!editingId && !!date);
+  useUnsavedChanges(editing && !!date);
+
+  const editable = m.status === 'pending' || m.status === 'rejected';
+  if (!editable && !notice) return null;
 
   const toInput = (iso: string | null) => {
     if (!iso) return '';
     const d = new Date(iso);
     return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   };
-  const sorted = [...milestones].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-
-  const start = (m: RoadmapDue) => {
-    setEditingId(m.id); setDate(toInput(m.dueDate)); setReason(''); setError(''); setNotice('');
-  };
-  const save = async (m: RoadmapDue) => {
+  const save = async () => {
     if (!date) { setError(he ? 'יש לבחור תאריך.' : 'Pick a date.'); return; }
     if (needsApproval && !reason.trim()) { setError(he ? 'יש לכתוב סיבה לשינוי.' : 'Please write a reason for the change.'); return; }
     setSaving(true); setError('');
     try {
       const res = await apiClient.updateMilestoneDueDate(m.id, { dueDate: `${date}T12:00:00`, ...(reason.trim() ? { reason: reason.trim() } : {}) });
-      setEditingId(null);
+      setEditing(false);
       setNotice(res.pendingApproval
         ? (he ? 'הבקשה לשינוי התאריך נשלחה לאישור.' : 'The date change was sent for approval.')
         : (he ? 'תאריך היעד עודכן והסטודנט/ית קיבל/ה הודעה.' : 'The due date was updated and the student was notified.'));
@@ -758,60 +798,38 @@ function DueDatesCard({ milestones, needsApproval, onSaved }: { milestones: Road
   };
 
   return (
-    <div className="rounded-administrative-coordinator-lg border border-administrative-coordinator-outline-variant bg-administrative-coordinator-surface-container-lowest p-5">
-      <h2 className="mb-1 text-sm font-semibold">🗓️ {he ? 'תאריכי יעד של אבני הדרך' : 'Milestone due dates'}</h2>
-      <p className="mb-3 text-xs text-administrative-coordinator-on-surface-variant">
-        {needsApproval
-          ? (he ? 'אפשר לשנות תאריך של אבן דרך שעוד לא הוגשה (או הוחזרה). השינוי דורש סיבה ונשלח לאישור.' : 'You can change the date of a milestone not yet submitted (or returned). A reason is required and the change goes for approval.')
-          : (he ? 'אפשר לשנות תאריך של אבן דרך שעוד לא הוגשה (או הוחזרה). השינוי חל מיד.' : 'You can change the date of a milestone not yet submitted (or returned). The change applies at once.')}
-      </p>
-      {notice && <p className="mb-2 rounded-md bg-success-bg px-3 py-2 text-sm text-success" role="status">{notice}</p>}
-      <ul className="divide-y divide-administrative-coordinator-outline-variant">
-        {sorted.map((m) => {
-          const editable = m.status === 'pending' || m.status === 'rejected';
-          const name = (he ? m.nameHe : m.nameEn) || m.nameHe || m.nameEn || '—';
-          return (
-            <li key={m.id} className="py-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm">{name}</span>
-                <span className="flex items-center gap-2 text-sm">
-                  <span className="text-administrative-coordinator-on-surface-variant">{formatDate(m.dueDate, lang)}</span>
-                  {editable && editingId !== m.id && (
-                    <button
-                      type="button"
-                      onClick={() => start(m)}
-                      className="rounded-md border border-administrative-coordinator-outline-variant px-2 py-0.5 text-xs hover:border-administrative-coordinator-primary"
-                    >
-                      ✏️ {he ? 'שינוי' : 'Change'}
-                    </button>
-                  )}
-                </span>
-              </div>
-              {editingId === m.id && (
-                <div className="mt-2 grid gap-2 rounded-lg bg-administrative-coordinator-surface-container-low p-3">
-                  <label className="text-xs font-medium">
-                    {he ? 'תאריך יעד חדש' : 'New due date'}
-                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 block rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
-                  </label>
-                  <label className="text-xs font-medium">
-                    {he ? (needsApproval ? 'סיבה (חובה)' : 'סיבה (לא חובה)') : (needsApproval ? 'Reason (required)' : 'Reason (optional)')}
-                    <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="mt-1 block w-full rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
-                  </label>
-                  {error && <p className="text-sm text-danger" role="alert">{error}</p>}
-                  <div className="flex gap-2">
-                    <button type="button" disabled={saving} onClick={() => save(m)} className="rounded-lg bg-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
-                      {saving ? '…' : needsApproval ? (he ? 'שליחה לאישור' : 'Send for approval') : (he ? 'שמירה' : 'Save')}
-                    </button>
-                    <button type="button" disabled={saving} onClick={() => setEditingId(null)} className="rounded-lg border border-administrative-coordinator-outline-variant px-3 py-1.5 text-sm">
-                      {he ? 'ביטול' : 'Cancel'}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+    <div>
+      {notice && <p className="mb-2 rounded-md bg-success-bg px-3 py-1.5 text-xs text-success" role="status">{notice}</p>}
+      {editable && !editing && (
+        <button
+          type="button"
+          onClick={() => { setEditing(true); setDate(toInput(m.dueDate)); setReason(''); setError(''); setNotice(''); }}
+          className="rounded-md border border-administrative-coordinator-outline-variant px-2.5 py-1 text-xs font-medium hover:border-administrative-coordinator-primary"
+        >
+          🗓️ {he ? 'שינוי תאריך יעד' : 'Change due date'}
+        </button>
+      )}
+      {editing && (
+        <div className="grid gap-2 rounded-lg bg-administrative-coordinator-surface-container-low p-3">
+          <label className="text-xs font-medium">
+            {he ? 'תאריך יעד חדש' : 'New due date'}
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 block rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
+          </label>
+          <label className="text-xs font-medium">
+            {he ? (needsApproval ? 'סיבה (חובה — השינוי נשלח לאישור)' : 'סיבה (לא חובה)') : (needsApproval ? 'Reason (required — the change goes for approval)' : 'Reason (optional)')}
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="mt-1 block w-full rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
+          </label>
+          {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+          <div className="flex gap-2">
+            <button type="button" disabled={saving} onClick={save} className="rounded-lg bg-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+              {saving ? '…' : needsApproval ? (he ? 'שליחה לאישור' : 'Send for approval') : (he ? 'שמירה' : 'Save')}
+            </button>
+            <button type="button" disabled={saving} onClick={() => setEditing(false)} className="rounded-lg border border-administrative-coordinator-outline-variant px-3 py-1.5 text-sm">
+              {he ? 'ביטול' : 'Cancel'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

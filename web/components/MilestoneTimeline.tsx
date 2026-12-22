@@ -20,7 +20,7 @@
 // from its workflow template), falling back to a generic status-derived
 // chain only for legacy milestones that have no routing.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { defenseModeIcon, defenseModeLabel, resolveDefenseMode, showsDefenseLink, showsDefensePlace } from '@/lib/defenseDisplay';
 import { formatSeminarDay, type SeminarSlot } from '@/lib/seminar';
 import type { DefenseMode, DefenseZoomMeeting } from '@/lib/defenseDisplay';
@@ -127,6 +127,10 @@ interface MilestoneTimelineProps {
    *  every existing caller of this shared component (student/supervisor/
    *  examiner/admin screens) keeps its current behavior unchanged. */
   enableFilePreview?: boolean;
+  /** Extra controls a page puts inside a milestone's own card (above the
+   *  approval process toggle) — e.g. the student page's due-date and
+   *  seminar date/outcome actions. */
+  renderExtra?: (milestone: MilestoneData) => ReactNode;
 }
 
 const COORDINATOR_ADJUST_ROLES = ['coordinator', 'faculty_admin', 'administrative_secretary', 'system_admin'];
@@ -365,6 +369,7 @@ function MilestoneCard({
   onScheduleDefense,
   onAdjustDate,
   enableFilePreview,
+  renderExtra,
 }: {
   milestone: MilestoneData;
   index: number;
@@ -657,6 +662,8 @@ function MilestoneCard({
         </div>
       )}
 
+      {renderExtra?.(milestone)}
+
       {/* Expand toggle */}
       <button
         type="button"
@@ -779,6 +786,7 @@ export function MilestoneTimeline({
   onScheduleDefense,
   onAdjustDate,
   enableFilePreview,
+  renderExtra,
 }: MilestoneTimelineProps) {
   const { lang } = useLanguage();
 
@@ -829,6 +837,7 @@ export function MilestoneTimeline({
           onScheduleDefense={onScheduleDefense}
           onAdjustDate={onAdjustDate}
           enableFilePreview={enableFilePreview}
+          renderExtra={renderExtra}
         />
       ))}
     </div>
