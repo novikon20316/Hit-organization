@@ -101,6 +101,17 @@ function normalizeProjectType(raw: string | undefined): 'project' | 'thesis' | n
 /** A start-date cell: a real Excel date (cellDates → Date), or text as
  *  dd/mm/yyyy, dd.mm.yyyy or yyyy-mm-dd. Returned as noon UTC that day so
  *  no timezone shift can move it to the neighbouring day. */
+/** StartSemester column → 'fall' | 'spring' | 'summer'. Hebrew (סתיו / אביב /
+ *  קיץ, or א / ב / ג) or English. '' = not given; undefined = not a semester. */
+export function parseStartSemester(value: unknown): 'fall' | 'spring' | 'summer' | '' | undefined {
+  const v = String(value ?? '').trim().toLowerCase().replace(/^סמסטר\s+/, '').replace(/['"׳״]/g, '');
+  if (!v) return '';
+  if (['סתיו', 'א', 'fall', 'autumn', 'a'].includes(v)) return 'fall';
+  if (['אביב', 'ב', 'spring', 'b'].includes(v)) return 'spring';
+  if (['קיץ', 'ג', 'summer', 'c'].includes(v)) return 'summer';
+  return undefined;
+}
+
 function parseStartDate(value: unknown): Date | null {
   let y: number, m: number, d: number;
   if (value instanceof Date && !isNaN(value.getTime())) {
@@ -392,6 +403,15 @@ export async function importApprovedStudentsFromBuffer(
         continue;
       }
 
+      // Optional StartSemester: only written when the file has a value, so
+      // an upload without the column never clears an earlier one.
+      const startSemester = parseStartSemester(raw.startsemester);
+      if (startSemester === undefined) {
+        details.push({ row: rowNumber, studentId, status: 'failed', reason: `StartSemester must be סתיו / אביב / קיץ (got "${raw.startsemester}")` });
+        continue;
+      }
+      const semesterField = startSemester ? { startSemester } : {};
+
       const progress = await parseInProgressColumns(raw, rows[i] ?? {}, {
         facultyId, degreeType, major: (raw.major || '').toLowerCase() || null, fullName: raw.fullname,
         milestoneCountCache, defaultStartDate,
@@ -407,10 +427,17 @@ export async function importApprovedStudentsFromBuffer(
         // placed in their project right after this upload
         // (syncPreCreatedProjects). A row without in-progress data stays untouched.
         if (!progress.inProgress) {
+          if (startSemester) {
+            batch.update(docRef, semesterField);
+            batchCount++;
+            details.push({ row: rowNumber, studentId, status: 'imported', docId });
+            continue;
+          }
           details.push({ row: rowNumber, studentId, status: 'skipped', reason: 'Already used by a registered account — not overwritten' });
           continue;
         }
         batch.update(docRef, {
+          ...semesterField,
           inProgress: progress.inProgress,
           uploadedBy: opts.uploadedBy,
           uploadedAt: new Date().toISOString(),
@@ -431,6 +458,7 @@ export async function importApprovedStudentsFromBuffer(
         degreeType,
         major: (raw.major || '').toLowerCase() || null,
         fullName: raw.fullname,
+        ...semesterField,
         // null clears an earlier upload's in-progress data for this student.
         inProgress: progress.inProgress,
         used: false,
@@ -458,6 +486,7 @@ export async function importApprovedStudentsFromBuffer(
   // Each in-progress student's project/thesis goes on their supervisor's
   // dashboard now, not only when the student signs up.
   const importedIds = details.filter((d) => d.status === 'imported' && d.docId).map((d) => d.docId!);
+  await copyStartSemesterToUsers(importedIds);
   // Registered students among them are placed in their project now.
   const { created: projectsCreated, studentsPlaced, placeholderStudents, placeholderStaff } = await syncPreCreatedProjects(importedIds);
 
@@ -473,6 +502,23 @@ export async function importApprovedStudentsFromBuffer(
     pendingSupervisor: details.filter((d) => d.status === 'imported' && d.reason).length,
     details: details.map(({ docId: _docId, ...d }) => d),
   };
+}
+
+/** The roster's StartSemester belongs on the student's user record too —
+ *  the signed-up account (usedByUid) or the not-yet-signed-up placeholder. */
+export async function copyStartSemesterToUsers(rosterDocIds: string[]): Promise<number> {
+  let changed = 0;
+  for (const id of rosterDocIds) {
+    const entry = (await db.collection('approvedStudents').doc(id).get()).data();
+    const uid: string | undefined = entry?.usedByUid || entry?.placeholderUid;
+    if (!entry?.startSemester || !uid) continue;
+    const ref = db.collection('users').doc(uid);
+    const user = (await ref.get()).data();
+    if (!user || user.startSemester === entry.startSemester) continue;
+    await ref.update({ startSemester: entry.startSemester, updatedAt: new Date().toISOString() });
+    changed++;
+  }
+  return changed;
 }
 
 export interface RosterEntry {
@@ -499,6 +545,8 @@ export interface RosterEntry {
   /** The student's placeholder users doc, made before they signed up
    *  (services/placeholderUsers.ts). Their signup takes it over. */
   placeholderUid?: string;
+  /** fall / spring / summer — the file's StartSemester column. */
+  startSemester?: 'fall' | 'spring' | 'summer';
 }
 
 /** The roster entry a just-registered student claimed (see syncData). */

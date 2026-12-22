@@ -30,6 +30,8 @@ export interface StudentPerson {
   specialization?: string | null;
   specializationOptions?: string[];
   gender?: 'male' | 'female' | null;
+  /** fall / spring / summer — the semester the studies started. */
+  startSemester?: string | null;
   email: string;
   phoneNumber: string | null;
   yearOfStudy: number | null;
@@ -85,7 +87,7 @@ export function useReportDirty(card: string, dirty: boolean, onDirtyChange: (car
   }, [card, dirty, onDirtyChange]);
 }
 
-const EDIT_FIELDS = ['displayNameHe', 'displayNameEn', 'studentId', 'phoneNumber', 'gender', 'specialization'] as const;
+const EDIT_FIELDS = ['displayNameHe', 'displayNameEn', 'studentId', 'phoneNumber', 'gender', 'startSemester', 'specialization'] as const;
 type EditField = (typeof EDIT_FIELDS)[number];
 
 /** The student's personal details, with an edit mode — mirrors web's
@@ -117,6 +119,7 @@ export function PersonalDetailsCard({ student, lang, isRtl, onSaved, onDirtyChan
     phoneNumber: student.phoneNumber ?? '',
     gender: student.gender ?? '',
     specialization: student.specialization ?? '',
+    startSemester: student.startSemester ?? '',
   };
   const value = (f: EditField) => edits[f] ?? saved[f];
   const changed = EDIT_FIELDS.filter((f) => value(f).trim() !== saved[f].trim());
@@ -126,8 +129,9 @@ export function PersonalDetailsCard({ student, lang, isRtl, onSaved, onDirtyChan
   const options: Partial<Record<EditField, Array<[string, string]>>> = {
     gender: [['male', he ? 'זכר' : 'Male'], ['female', he ? 'נקבה' : 'Female']],
     specialization: (student.specializationOptions ?? []).map((key) => [key, SPECIALIZATION_LABELS[key]?.[lang] ?? key]),
+    startSemester: [['fall', he ? 'סתיו' : 'Fall'], ['spring', he ? 'אביב' : 'Spring'], ['summer', he ? 'קיץ' : 'Summer']],
   };
-  const label = (f: EditField) => (f === 'specialization' ? (he ? 'תחום התמחות' : 'Specialization') : profileFieldLabel(f, lang));
+  const label = (f: EditField) => (f === 'specialization' ? (he ? 'תחום התמחות' : 'Specialization') : f === 'startSemester' ? (he ? 'סמסטר תחילת לימודים' : 'Start semester') : profileFieldLabel(f, lang));
   const shown = (f: EditField) => options[f]?.find(([key]) => key === saved[f])?.[1] ?? (saved[f] || '—');
   const fields = EDIT_FIELDS.filter((f) => f !== 'specialization' || (student.specializationOptions?.length ?? 0) > 0);
   const setField = (f: EditField, v: string) => setEdits((prev) => ({ ...prev, [f]: v }));
@@ -144,7 +148,7 @@ export function PersonalDetailsCard({ student, lang, isRtl, onSaved, onDirtyChan
     setError('');
     try {
       const body: Record<string, string | null> = {};
-      for (const f of changed) body[f] = f === 'specialization' ? value(f) || null : value(f).trim();
+      for (const f of changed) body[f] = f === 'specialization' || f === 'startSemester' ? value(f) || null : value(f).trim();
       await apiClient.put(`/api/project-coordinator/students/${student.id}/personal-details`, body);
       await onSaved();
       close();
@@ -184,8 +188,8 @@ export function PersonalDetailsCard({ student, lang, isRtl, onSaved, onDirtyChan
                     <Pressable
                       key={key}
                       disabled={saving}
-                      // Tapping the chosen specialization again clears it; a gender can only be corrected.
-                      onPress={() => setField(f, selected && f === 'specialization' ? '' : key)}
+                      // Tapping the chosen specialization/semester again clears it; a gender can only be corrected.
+                      onPress={() => setField(f, selected && f !== 'gender' ? '' : key)}
                       style={{ borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10, borderColor: selected ? ap.primary : ap.outlineVariant, backgroundColor: selected ? 'rgba(0,35,111,0.08)' : 'transparent' }}
                       accessibilityRole="button"
                       accessibilityState={{ selected, disabled: saving }}

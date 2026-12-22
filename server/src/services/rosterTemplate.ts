@@ -133,6 +133,7 @@ export async function buildRosterTemplate(scope: RosterTemplateScope): Promise<{
     { h: 'SecondarySupervisorEmail', w: 28, color: TEAL, note: 'רשות. אימייל מנחה משני (משתמש קיים במערכת).' },
     { h: 'StartDate', w: 13, color: TEAL, note: 'רשות. תאריך תחילת הפרויקט (dd/mm/yyyy). ריק = תחילת שנת הלימודים הנוכחית (לפי לוח השנה האקדמי); אם הוא לא הוגדר — המנחה מזין/ה את התאריך אחרי הייבוא.' },
     ...Array.from({ length: nMs }, (_, i) => ({ h: `Milestone${i + 1}`, w: 12, color: TEAL, note: msNote(i + 1) })),
+    { h: 'StartSemester', w: 14, color: NAVY, note: 'רשות. הסמסטר שבו התחילו הלימודים: סתיו / אביב / קיץ. נשמר ברשומת הסטודנט/ית.' },
   ];
   const idx: Record<string, number> = {};
   cols.forEach((c, i) => { idx[c.h] = i + 1; });
@@ -156,7 +157,7 @@ export async function buildRosterTemplate(scope: RosterTemplateScope): Promise<{
   // ── Lists (dropdown sources) ──
   const ls = wb.addWorksheet('Lists');
   const lists: [string, string[]][] = [
-    ['DegreeType', degrees], ['FacultyId', [fac]], ['Major', majors], ['YesNo', ['YES', 'NO']], ['ProjectType', ['project', 'thesis']],
+    ['DegreeType', degrees], ['FacultyId', [fac]], ['Major', majors], ['YesNo', ['YES', 'NO']], ['ProjectType', ['project', 'thesis']], ['Semester', ['סתיו', 'אביב', 'קיץ']],
   ];
   const listRef: Record<string, string> = {};
   lists.forEach(([title, values], i) => {
@@ -212,6 +213,8 @@ export async function buildRosterTemplate(scope: RosterTemplateScope): Promise<{
   const mN = L(`Milestone${nMs}`);
   dv.add(`${m1}2:${mN}${LAST_ROW}`, { type: 'list', formulae: [listRef.YesNo!], allowBlank: true,
     ...prompt('Milestone', 'רשות. YES = אבן הדרך כבר הושלמה; ריק = לא הושלמה. שמות: הערת הכותרת או גיליון Programs') });
+
+  dv.add(range('StartSemester'), { type: 'list', formulae: [listRef.Semester!], allowBlank: true, ...prompt('StartSemester', 'סמסטר תחילת הלימודים: סתיו / אביב / קיץ (רשות)') });
 
   // ── Conditional formatting: grey = not applicable, red = filled anyway ──
   const facCell = `IF($${L('FacultyId')}2="","${fac}",$${L('FacultyId')}2)`;

@@ -917,6 +917,8 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
         degreeType: studentData.degreeType ?? null,
         specialization: studentData.specialization ?? null,
         gender: studentData.gender ?? null,
+        /** fall / spring / summer — the semester the studies started. */
+        startSemester: studentData.startSemester ?? null,
         // Options staff may pick from on the student detail page (empty =
         // program has no specializations, so no editor is shown).
         specializationOptions: specializationsForStudent(studentData),

@@ -3007,6 +3007,8 @@ export const apiClient = {
         major: string | null;
         degreeType: 'bachelors' | 'masters' | null;
         specialization: string | null;
+        /** fall / spring / summer — the semester the studies started. */
+        startSemester?: string | null;
         specializationOptions: string[];
         gender?: 'male' | 'female' | null;
         completedCourses: { subject: string; grade?: number }[];

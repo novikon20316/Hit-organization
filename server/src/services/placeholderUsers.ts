@@ -64,6 +64,7 @@ export async function ensurePlaceholderStudent(entry: RosterEntry): Promise<stri
     specialization: null,
     gender: null,
     studentId: entry.studentId,
+    ...(entry.startSemester ? { startSemester: entry.startSemester } : {}),
     programStartDate: Timestamp.now(),
     isActive: true,
     profileComplete: true,

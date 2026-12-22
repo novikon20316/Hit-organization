@@ -18,7 +18,13 @@ import { majorCellText } from './studentCells';
 
 type StudentDetail = Awaited<ReturnType<typeof apiClient.getStudentDetail>>;
 
-const EDIT_FIELDS = ['displayNameHe', 'displayNameEn', 'studentId', 'phoneNumber', 'gender', 'specialization'] as const;
+const EDIT_FIELDS = ['displayNameHe', 'displayNameEn', 'studentId', 'phoneNumber', 'gender', 'startSemester', 'specialization'] as const;
+
+const SEMESTER_OPTIONS: Array<[string, { he: string; en: string }]> = [
+  ['fall', { he: 'סתיו', en: 'Fall' }],
+  ['spring', { he: 'אביב', en: 'Spring' }],
+  ['summer', { he: 'קיץ', en: 'Summer' }],
+];
 type EditField = (typeof EDIT_FIELDS)[number];
 
 /** The student's personal details, with an edit mode. Only what changed is
@@ -48,16 +54,18 @@ export function PersonalDetailsCard({ student, onSaved, onClose }: {
     phoneNumber: student.phoneNumber ?? '',
     gender: student.gender ?? '',
     specialization: student.specialization ?? '',
+    startSemester: student.startSemester ?? '',
   };
   const value = (f: EditField) => edits[f] ?? saved[f];
   const changed = EDIT_FIELDS.filter((f) => value(f).trim() !== saved[f].trim());
   const dirty = changed.length > 0;
   useUnsavedChanges(dirty);
 
-  const label = (f: EditField) => (f === 'specialization' ? (he ? 'תחום התמחות' : 'Specialization') : profileFieldLabel(f, lang));
+  const label = (f: EditField) => (f === 'specialization' ? (he ? 'תחום התמחות' : 'Specialization') : f === 'startSemester' ? (he ? 'סמסטר תחילת לימודים' : 'Start semester') : profileFieldLabel(f, lang));
   const shown = (f: EditField) => {
     if (f === 'gender') return saved.gender === 'male' ? (he ? 'זכר' : 'Male') : saved.gender === 'female' ? (he ? 'נקבה' : 'Female') : '—';
     if (f === 'specialization') return saved.specialization ? SPECIALIZATION_LABELS[saved.specialization]?.[lang] ?? saved.specialization : '—';
+    if (f === 'startSemester') return SEMESTER_OPTIONS.find(([k]) => k === saved.startSemester)?.[1][lang] ?? '—';
     return saved[f] || '—';
   };
   const fields = EDIT_FIELDS.filter((f) => f !== 'specialization' || student.specializationOptions.length > 0);
@@ -74,7 +82,7 @@ export function PersonalDetailsCard({ student, onSaved, onClose }: {
     setError('');
     try {
       const body: Record<string, string | null> = {};
-      for (const f of changed) body[f] = f === 'specialization' ? value(f) || null : value(f).trim();
+      for (const f of changed) body[f] = f === 'specialization' || f === 'startSemester' ? value(f) || null : value(f).trim();
       await apiClient.updateStudentPersonalDetails(student.id, body);
       await onSaved();
       close();
@@ -90,14 +98,16 @@ export function PersonalDetailsCard({ student, onSaved, onClose }: {
 
   const input = (f: EditField) => {
     const onChange = (v: string) => setEdits((prev) => ({ ...prev, [f]: v }));
-    if (f === 'gender' || f === 'specialization') {
+    if (f === 'gender' || f === 'specialization' || f === 'startSemester') {
       const options = f === 'gender'
         ? [['male', he ? 'זכר' : 'Male'], ['female', he ? 'נקבה' : 'Female']]
-        : student.specializationOptions.map((key) => [key, SPECIALIZATION_LABELS[key]?.[lang] ?? key]);
+        : f === 'startSemester'
+          ? SEMESTER_OPTIONS.map(([key, l]) => [key, l[lang]])
+          : student.specializationOptions.map((key) => [key, SPECIALIZATION_LABELS[key]?.[lang] ?? key]);
       return (
         <Select value={value(f)} onChange={(e) => onChange(e.target.value)} aria-label={label(f)} className={inputClass}>
           {/* A gender once set can be corrected, not cleared. */}
-          {(f === 'specialization' || !saved.gender) && <option value="">{he ? 'לא הוגדר' : 'Not set'}</option>}
+          {(f !== 'gender' || !saved.gender) && <option value="">{he ? 'לא הוגדר' : 'Not set'}</option>}
           {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </Select>
       );

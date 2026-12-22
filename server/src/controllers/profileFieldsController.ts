@@ -71,6 +71,8 @@ function profileValues(data: FirebaseFirestore.DocumentData, contact: PrivateCon
   };
 }
 
+const START_SEMESTERS = ['fall', 'spring', 'summer'];
+
 type Updates = {
   profile: Record<string, unknown>;
   phone?: string | null;
@@ -332,7 +334,7 @@ export const updateStudentDetailsByStaff = async (req: AuthenticatedRequest, res
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
     return res.status(400).json({ message: L(req, 'Invalid request.', 'בקשה לא תקינה.') });
   }
-  const { specialization, ...body } = req.body as Record<string, unknown>;
+  const { specialization, startSemester, ...body } = req.body as Record<string, unknown>;
   try {
     const before = (await db.collection('users').doc(studentId).get()).data();
     if (!before || before.role !== 'student') return res.status(404).json({ message: L(req, 'Student not found.', 'הסטודנט לא נמצא.') });
@@ -351,6 +353,15 @@ export const updateStudentDetailsByStaff = async (req: AuthenticatedRequest, res
       }
       updates.profile.specialization = specialization;
       updates.changed.push('specialization');
+    }
+    // The semester the student started in (סתיו / אביב / קיץ). Also filled
+    // from the roster file's StartSemester column.
+    if (startSemester !== undefined && startSemester !== (before.startSemester ?? null)) {
+      if (startSemester !== null && !(typeof startSemester === 'string' && START_SEMESTERS.includes(startSemester))) {
+        return res.status(400).json({ message: L(req, 'Invalid semester.', 'הסמסטר אינו תקין.') });
+      }
+      updates.profile.startSemester = startSemester;
+      updates.changed.push('startSemester');
     }
 
     const beforeContact = updates.phone !== undefined ? await getPrivateContact(studentId, before) : null;
