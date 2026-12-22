@@ -2,7 +2,6 @@
 // Dashboard for ראש בית הספר ללימודי מוסמכים (Graduate School Head).
 // Shows: pending approvals, master's process overview, stuck students, examiner load.
 
-import { compareByLastName } from '@/utils/personName';
 import SupervisorsOverviewSection from '@/components/SupervisorsOverviewSection';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -16,13 +15,13 @@ import { auth } from '../../src/firebase/firebase';
 import { apiClient } from '@/src/api/apiClient';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { TopBar, FACULTY_COLORS } from '../../components/shared';
-import { t, tx, type Lang } from '../../components/i18n';
+import { t, tx, facultyLabel, type FacultyId, type Lang } from '../../components/i18n';
 import { GradSchoolHeadDashboardStyles, adminPanelStyles } from '../../constants/styles';
 import { ap } from '../../constants/theme';
 import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import ManagedStaffSection, { type ManagedStaffRecord } from '@/components/ManagedStaffSection';
-import DataTable, { Cell } from '@/components/ui/DataTable';
+import StudentProgressTable, { FacultyCountsTable, useStudentTable, type StatusFilter } from '@/components/StudentProgressTable';
 import StudentsListSection from '@/components/StudentsListSection';
 import { DELEGATE_MANAGEABLE_ROLES } from '@/firebase/roles';
 import { NewProjectModal } from '@/components/modals';
@@ -52,60 +51,6 @@ interface PendingApproval {
   submittedAt: string;
   urgency:     'low' | 'medium' | 'high';
 }
-
-interface ProcessSummary {
-  facultyId:      string;
-  facultyNameHe:  string;
-  facultyNameEn:  string;
-  total:          number;
-  active:         number;
-  stuck:          number;
-  completed:      number;
-  overdue:        number;
-}
-
-// One row per master's project — the same per-category flags the
-// processSummaries counts are tallied from (server's facultyProjects), so a
-// drill-down list always matches the number that was tapped.
-interface FacultyProject {
-  id:                 string;
-  facultyId:          string;
-  titleHe:            string;
-  titleEn:            string;
-  studentNames:       string[];
-  students?:          Array<{ id: string; name: string }>;
-  supervisorId:       string;
-  supervisorName:     string;
-  status:             string;
-  trackType:          string;
-  currentMilestone:   string;
-  currentMilestoneHe: string;
-  daysInStage:        number;
-  daysInProject?:   number | null;
-  active:             boolean;
-  stuck:              boolean;
-  completed:          boolean;
-  overdue:            boolean;
-}
-
-// Overview drill-down: tapping a faculty's name opens 'all' of its projects,
-// tapping one of its box's counts opens just that category.
-type FacultyCategory = 'all' | 'active' | 'stuck' | 'completed' | 'overdue';
-const FACULTY_CATEGORIES: FacultyCategory[] = ['all', 'active', 'stuck', 'completed', 'overdue'];
-const FACULTY_CATEGORY_LABEL: Record<FacultyCategory, { he: string; en: string }> = {
-  all:       { he: 'סה"כ',   en: 'Total' },
-  active:    { he: 'פעילים', en: 'Active' },
-  stuck:     { he: 'תקועים', en: 'Stuck' },
-  completed: { he: 'סיימו',  en: 'Done' },
-  overdue:   { he: 'באיחור', en: 'Overdue' },
-};
-const FACULTY_CATEGORY_COLOR: Record<FacultyCategory, string> = {
-  all:       ap.onSurface,
-  active:    '#2E86FF',
-  stuck:     '#EF4444',
-  completed: '#10B981',
-  overdue:   '#F59E0B',
-};
 
 interface StuckStudent {
   studentName:      string;
@@ -138,8 +83,6 @@ interface ApprovedFinalGrade {
 interface DashboardData {
   headName:          string;
   pendingApprovals:  PendingApproval[];
-  processSummaries:  ProcessSummary[];
-  facultyProjects?:  FacultyProject[];
   stuckStudents:     StuckStudent[];
   examinerLoad:      ExaminerLoad[];
   approvedFinalGrades: ApprovedFinalGrade[];
@@ -185,8 +128,10 @@ export default function GradSchoolHeadDashboard() {
   const GRAD_SCHOOL_HEAD_TABS: GradSchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'staff', 'students', 'supervisors'];
   const [activeTab] = useDashboardTab(GRAD_SCHOOL_HEAD_TABS, 'overview');
   // A faculty opened from the overview closes when the user leaves that tab.
-  const [facultyDrill, setFacultyDrill] = useState<{ facultyId: string; category: FacultyCategory } | null>(null);
-  useEffect(() => () => setFacultyDrill(null), [activeTab]);
+  const [overviewFaculty, setOverviewFaculty] = useState<string | null>(null);
+  const [overviewStatus, setOverviewStatus] = useState<StatusFilter>('all');
+  const studentTable = useStudentTable('grad_school_head', activeTab === 'overview');
+  useEffect(() => () => { setOverviewFaculty(null); setOverviewStatus('all'); }, [activeTab]);
   // Cross-faculty staff this role can now manage directly (see
   // server/src/config/permissionScopes.ts's DELEGATE_ADMIN_ROLES) — this
   // role had zero user-management endpoints of any kind before this.
@@ -727,57 +672,39 @@ export default function GradSchoolHeadDashboard() {
         )}
 
         {/* ── FACULTY OVERVIEW ── */}
-        {activeTab === 'overview' && facultyDrill && (
-          <FacultyDrillDown
-            facultyId={facultyDrill.facultyId}
-            category={facultyDrill.category}
-            summary={data?.processSummaries.find(f => f.facultyId === facultyDrill.facultyId)}
-            projects={data?.facultyProjects ?? []}
-            lang={lang}
-            onChangeCategory={category => setFacultyDrill({ facultyId: facultyDrill.facultyId, category })}
-            onBack={() => setFacultyDrill(null)}
-            onOpenProject={projectId => router.push({ pathname: '/records/[projectId]', params: { projectId, lang } } as any)}
-            onOpenStudent={studentId => router.push(`/administrative_coordinator/students/${studentId}` as any)}
-          />
-        )}
-        {activeTab === 'overview' && !facultyDrill && (
-          <>
-            {(data?.processSummaries.length ?? 0) === 0 ? (
-              <EmptyState emoji="📊" text={lang === 'he' ? 'אין נתוני פקולטות' : 'No faculty data'} />
-            ) : (
-              <DataTable<ProcessSummary>
-                isRtl={isRtl}
-                rows={data!.processSummaries}
-                keyOf={f => f.facultyId}
-                columns={[
-                  {
-                    key: 'faculty', title: lang === 'he' ? 'פקולטה' : 'Faculty', width: 150,
-                    render: f => (
-                      <Pressable onPress={() => setFacultyDrill({ facultyId: f.facultyId, category: 'all' })} accessibilityRole="link">
-                        <Text style={[s.facultyLink, { fontSize: 12, fontWeight: '700' }]}>{lang === 'he' ? f.facultyNameHe : f.facultyNameEn} ›</Text>
-                      </Pressable>
-                    ),
-                  },
-                  ...FACULTY_CATEGORIES.map(c => ({
-                    key: c, title: FACULTY_CATEGORY_LABEL[c][lang], width: 70,
-                    render: (f: ProcessSummary) => {
-                      const value = c === 'all' ? f.total : f[c];
-                      return (
-                        <Pressable
-                          onPress={() => setFacultyDrill({ facultyId: f.facultyId, category: c })}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${FACULTY_CATEGORY_LABEL[c][lang]}: ${value}`}
-                          hitSlop={6}
-                        >
-                          <Text style={{ fontSize: 13, fontWeight: '700', color: FACULTY_CATEGORY_COLOR[c] ?? '#111' }}>{value}</Text>
-                        </Pressable>
-                      );
-                    },
-                  })),
-                ]}
+        {/* The faculty counts, and under them the students they count — the
+            same table the administrative coordinator works with. */}
+        {activeTab === 'overview' && (
+          studentTable.rows ? (
+            <>
+              <FacultyCountsTable
+                rows={studentTable.rows}
+                lang={lang}
+                selected={overviewFaculty}
+                onSelect={(facultyId, status) => { setOverviewFaculty(facultyId); setOverviewStatus(status); }}
               />
-            )}
-          </>
+              <Text style={[s.drillTitle, { marginTop: 18, textAlign: isRtl ? 'right' : 'left' }]}>
+                {lang === 'he' ? 'סטודנטים' : 'Students'}{overviewFaculty ? ` · ${facultyLabel(overviewFaculty as FacultyId, lang)}` : ''}
+              </Text>
+              {overviewFaculty && (
+                <Pressable onPress={() => setOverviewFaculty(null)} accessibilityRole="button" style={{ marginBottom: 8 }}>
+                  <Text style={[s.drillBack, { textAlign: isRtl ? 'right' : 'left' }]}>{lang === 'he' ? 'הצג את כל הפקולטות' : 'Show all faculties'}</Text>
+                </Pressable>
+              )}
+              <StudentProgressTable
+                rows={overviewFaculty ? studentTable.rows.filter(r => r.facultyId === overviewFaculty) : studentTable.rows}
+                lang={lang}
+                status={overviewStatus}
+                onStatusChange={setOverviewStatus}
+                onOpenStudent={studentId => router.push(`/administrative_coordinator/students/${studentId}` as any)}
+                onOpenProject={projectId => router.push({ pathname: '/records/[projectId]', params: { projectId, lang } } as any)}
+              />
+            </>
+          ) : studentTable.failed ? (
+            <EmptyState emoji="⚠️" text={lang === 'he' ? 'טעינת הסטודנטים נכשלה' : 'Failed to load students'} />
+          ) : (
+            <ActivityIndicator style={{ marginTop: 16 }} />
+          )
         )}
 
         {/* ── STUCK STUDENTS ── */}
@@ -963,102 +890,6 @@ export default function GradSchoolHeadDashboard() {
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
-// The list a per-faculty Overview box drills into: that faculty's master's
-// projects narrowed to the tapped category, with chips to switch category
-// in place. Each row opens the shared read-only project record screen.
-function FacultyDrillDown({ facultyId, category, summary, projects, lang, onChangeCategory, onBack, onOpenProject, onOpenStudent }: {
-  facultyId: string;
-  category: FacultyCategory;
-  summary: ProcessSummary | undefined;
-  projects: FacultyProject[];
-  lang: Lang;
-  onChangeCategory: (c: FacultyCategory) => void;
-  onBack: () => void;
-  onOpenProject: (projectId: string) => void;
-  onOpenStudent: (studentId: string) => void;
-}) {
-  const inFaculty = projects.filter(p => p.facultyId === facultyId);
-  const countFor = (c: FacultyCategory) => (c === 'all' ? inFaculty.length : inFaculty.filter(p => p[c]).length);
-  const rows = category === 'all' ? inFaculty : inFaculty.filter(p => p[category]);
-  // Stuck/overdue read best longest-waiting first; the rest by student name.
-  const sorted = [...rows].sort((a, b) =>
-    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : compareByLastName(a.studentNames[0], b.studentNames[0]),
-  );
-  const facultyLabel = summary ? (lang === 'he' ? summary.facultyNameHe : summary.facultyNameEn) : facultyId;
-  const isRtl = lang === 'he';
-
-  return (
-    <>
-      <Pressable onPress={onBack} accessibilityRole="button" style={{ marginBottom: 8 }}>
-        <Text style={s.drillBack}>{lang === 'he' ? '→ כל הפקולטות' : '← All faculties'}</Text>
-      </Pressable>
-      <Text style={s.drillTitle}>{facultyLabel}</Text>
-      <View style={s.chipRow}>
-        {FACULTY_CATEGORIES.map(c => {
-          const selected = c === category;
-          return (
-            <Pressable
-              key={c}
-              onPress={() => onChangeCategory(c)}
-              style={[s.chip, selected && s.chipActive]}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-            >
-              <Text style={[s.chipText, selected && s.chipTextActive]}>
-                {FACULTY_CATEGORY_LABEL[c][lang]} · {countFor(c)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {sorted.length === 0 ? (
-        <EmptyState emoji="📭" text={lang === 'he' ? 'אין פרויקטים בקטגוריה הזו' : 'No projects in this category'} />
-      ) : (
-        <DataTable<FacultyProject>
-          isRtl={isRtl}
-          rows={sorted}
-          keyOf={p => p.id}
-          onRowPress={p => onOpenProject(p.id)}
-          columns={[
-            // Student name in place of the old Topic column — each name opens
-            // that student's detail page; the rest of the row opens the project.
-            {
-              key: 'student', title: lang === 'he' ? 'שם הסטודנט' : 'Student name', width: 160,
-              render: p => (p.students ?? []).length > 0 ? (
-                <View>
-                  {p.students!.map(st => (
-                    <Pressable key={st.id} onPress={() => onOpenStudent(st.id)} accessibilityRole="link" hitSlop={4}>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#2E86FF', textDecorationLine: 'underline', textAlign: isRtl ? 'right' : 'left' }}>{st.name}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : <Cell isRtl={isRtl} bold>{p.studentNames.join(', ') || (lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students')}</Cell>,
-            },
-            // Server trackTypeOf: 'thesis' | 'masters_project'.
-            { key: 'track', title: lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis', width: 100, render: p => <Cell isRtl={isRtl} muted>{p.trackType === 'thesis' ? 'Thesis' : 'Final project'}</Cell> },
-            { key: 'supervisor', title: lang === 'he' ? 'מנחה' : 'Supervisor', width: 120, render: p => <Cell isRtl={isRtl} muted>{p.supervisorName || '—'}</Cell> },
-            { key: 'stage', title: lang === 'he' ? 'שלב נוכחי' : 'Current stage', width: 130, render: p => <Cell isRtl={isRtl} muted>{(lang === 'he' ? p.currentMilestoneHe : p.currentMilestone) || '—'}</Cell> },
-            { key: 'days', title: lang === 'he' ? 'ימים בשלב' : 'Days', width: 70, render: p => <Cell isRtl={isRtl}>{p.daysInStage}</Cell> },
-            { key: 'daysThesis', title: lang === 'he' ? 'ימים בתזה' : 'Days in thesis', width: 75, render: p => <Cell isRtl={isRtl}>{p.daysInProject ?? '—'}</Cell> },
-            {
-              key: 'status', title: lang === 'he' ? 'מצב' : 'Status', width: 90,
-              render: p => (
-                <Cell isRtl={isRtl}>
-                  {[
-                    p.stuck && (lang === 'he' ? 'תקוע' : 'Stuck'),
-                    p.overdue && (lang === 'he' ? 'באיחור' : 'Overdue'),
-                    p.completed && (lang === 'he' ? '✅ הסתיים' : '✅ Done'),
-                  ].filter(Boolean).join(' · ') || (p.active ? (lang === 'he' ? 'פעיל' : 'Active') : '—')}
-                </Cell>
-              ),
-            },
-          ]}
-        />
-      )}
-    </>
-  );
-}
-
 function EmptyState({ emoji, text }: { emoji: string; text: string }) {
   return (
     <View style={s.empty}>

@@ -8,6 +8,7 @@ import { updateStudentDetailsByStaff } from '../controllers/profileFieldsControl
 import { getStudentTimeline } from '../controllers/studentTimelineController.js';
 import { setStudentWithdrawal, clearStudentWithdrawal } from '../controllers/studentWithdrawalController.js';
 import { getSupervisorsOverview } from '../controllers/supervisorsOverviewController.js';
+import { getStudentTable } from '../controllers/studentTableController.js';
 import { assignDefense, getDefenseZoomStartUrl, getDefenseConfig } from '../controllers/coordinatorController.js';
 import { studentsMessageLimiter } from '../middleware/rateLimit.js';
 import { revokeStudentFinalReportLinks } from '../controllers/finalReportController.js';
@@ -41,6 +42,8 @@ router.put('/students/:studentId/completed-courses', verifyToken, setStudentComp
 router.get('/grade-overrides', verifyToken, getPendingGradeOverrides);
 // GET /api/project-coordinator/supervisors-overview — supervisors with their current/past students
 router.get('/supervisors-overview', verifyToken, getSupervisorsOverview);
+// GET /api/project-coordinator/student-table?role= — the landing-page student table (grad school head + administrative coordinator)
+router.get('/student-table', verifyToken, getStudentTable);
 router.get('/thesis-opinions', verifyToken, getThesisOpinionQueue);
 // POST /api/project-coordinator/students/:studentId/gender   { gender: 'male' | 'female' | null }
 router.post('/students/:studentId/gender', verifyToken, setStudentGender);

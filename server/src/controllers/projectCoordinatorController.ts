@@ -72,7 +72,7 @@ const FINAL_REPORT_REVOKE_ROLES = ['administrative_secretary', 'system_admin'];
 // (the groups dashboard/grade-overrides), which were never part of this request.
 const STUDENTS_REPORT_ROLES = ['administrative_secretary', 'coordinator', 'system_admin'];
 
-interface DegreeScope { facultyId: string; major?: string }
+export interface DegreeScope { facultyId: string; major?: string }
 
 /** Resolves a non-system_admin caller's scope from coordinatorScopes, falling
  *  back to their own facultyId when coordinatorScopes is empty — same
@@ -87,7 +87,7 @@ interface DegreeScope { facultyId: string; major?: string }
  *  looks scope-less everywhere in this file, even though the Users tab
  *  (studentsListController.ts, via withinCoordinatorScope) already resolves
  *  her correctly. */
-function resolveCoordinatorScopes(user: AuthenticatedRequest['user']): DegreeScope[] {
+export function resolveCoordinatorScopes(user: AuthenticatedRequest['user']): DegreeScope[] {
   const explicit: DegreeScope[] = (user?.coordinatorScopes ?? []).map((s) =>
     (s.major ? { facultyId: s.facultyId, major: s.major } : { facultyId: s.facultyId })
   );

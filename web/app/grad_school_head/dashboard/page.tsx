@@ -18,7 +18,8 @@
 import { PlaceholderTitleBlockedNotice, placeholderBlockedProjectId } from '@/components/ImportedProjectFixes';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { compareByLastName } from '@/lib/personName';
+import { useStudentTable, type StatusFilter } from '@/components/students/StudentProgressTable';
+import { OverviewTab, isStatusFilter, overviewHref } from './OverviewTab';
 import { SupervisorsOverviewTab } from '@/components/staff/SupervisorsOverviewTab';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
@@ -65,61 +66,6 @@ interface PendingApproval {
   submittedAt: string;
   urgency: 'low' | 'medium' | 'high';
 }
-interface ProcessSummary {
-  facultyId: string;
-  facultyNameHe: string;
-  facultyNameEn: string;
-  total: number;
-  active: number;
-  stuck: number;
-  completed: number;
-  overdue: number;
-}
-interface FacultyProject {
-  id: string;
-  facultyId: string;
-  titleHe: string;
-  titleEn: string;
-  studentNames: string[];
-  students?: Array<{ id: string; name: string }>;
-  supervisorId: string;
-  supervisorName: string;
-  status: string;
-  trackType: string;
-  currentMilestone: string;
-  currentMilestoneHe: string;
-  daysInStage: number;
-  daysInProject?: number | null;
-  active: boolean;
-  stuck: boolean;
-  completed: boolean;
-  overdue: boolean;
-}
-// Overview drill-down: ?faculty=<facultyId>&show=<category>. 'all' is what
-// the faculty name (and the box's Total) opens; the others match the box's
-// per-category counts one-to-one (same server-side flags they're tallied from).
-type FacultyCategory = 'all' | 'active' | 'stuck' | 'completed' | 'overdue';
-const FACULTY_CATEGORIES: FacultyCategory[] = ['all', 'active', 'stuck', 'completed', 'overdue'];
-const isFacultyCategory = (v: string | null): v is FacultyCategory => !!v && (FACULTY_CATEGORIES as string[]).includes(v);
-const FACULTY_CATEGORY_LABEL: Record<FacultyCategory, { he: string; en: string }> = {
-  all: { he: 'סה"כ', en: 'Total' },
-  active: { he: 'פעילים', en: 'Active' },
-  stuck: { he: 'תקועים', en: 'Stuck' },
-  completed: { he: 'סיימו', en: 'Done' },
-  overdue: { he: 'באיחור', en: 'Overdue' },
-};
-const FACULTY_CATEGORY_COLOR: Record<FacultyCategory, string | undefined> = {
-  all: undefined,
-  active: '#3E6C8C',
-  stuck: 'var(--danger)',
-  completed: 'var(--success)',
-  overdue: 'var(--accent)',
-};
-// The faculty table's Project/Thesis column (server trackTypeOf: 'thesis' | 'masters_project').
-const trackLabel = (trackType: string) => (trackType === 'thesis' ? 'Thesis' : 'Final project');
-const facultyDrillHref = (facultyId: string, show: FacultyCategory) =>
-  `/grad_school_head/dashboard?tab=overview&faculty=${encodeURIComponent(facultyId)}&show=${show}`;
-
 interface StuckStudent {
   studentName: string;
   supervisorName: string;
@@ -207,11 +153,10 @@ function GradSchoolHeadDashboardContent() {
   // Overview's per-faculty drill-down (see FacultyCategory above).
   const drillFacultyId = tab === 'overview' ? searchParams.get('faculty') : null;
   const paramShow = searchParams.get('show');
-  const drillCategory: FacultyCategory = isFacultyCategory(paramShow) ? paramShow : 'all';
+  const statusFilter: StatusFilter = isStatusFilter(paramShow) ? paramShow : 'all';
+  const studentTable = useStudentTable('grad_school_head', isAllowed && tab === 'overview');
   const [headName, setHeadName] = useState('');
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const [processSummaries, setProcessSummaries] = useState<ProcessSummary[]>([]);
-  const [facultyProjects, setFacultyProjects] = useState<FacultyProject[]>([]);
   const [stuckStudents, setStuckStudents] = useState<StuckStudent[]>([]);
   const [examinerLoad, setExaminerLoad] = useState<ExaminerLoad[]>([]);
   const [approvedFinalGrades, setApprovedFinalGrades] = useState<ApprovedFinalGrade[]>([]);
@@ -238,8 +183,6 @@ function GradSchoolHeadDashboardContent() {
       const data = await apiClient.getGradSchoolHeadDashboard(firebaseUser.uid);
       setHeadName(data.headName ?? '');
       setApprovals(data.pendingApprovals ?? []);
-      setProcessSummaries(data.processSummaries ?? []);
-      setFacultyProjects(data.facultyProjects ?? []);
       setStuckStudents(data.stuckStudents ?? []);
       setExaminerLoad(data.examinerLoad ?? []);
       setApprovedFinalGrades(data.approvedFinalGrades ?? []);
@@ -532,68 +475,21 @@ function GradSchoolHeadDashboardContent() {
           ))}
           {approvals.length === 0 && <p className="text-sm text-grad-school-head-on-surface-variant">✅ {lang === 'he' ? 'אין פריטים הממתינים לאישורך' : 'Nothing pending your approval'}</p>}
         </div>
-      ) : tab === 'overview' && drillFacultyId ? (
-        <FacultyDrillDown
+      ) : tab === 'overview' ? (
+        <OverviewTab
+          rows={studentTable.rows}
+          failed={studentTable.failed}
           facultyId={drillFacultyId}
-          category={drillCategory}
-          summary={processSummaries.find((f) => f.facultyId === drillFacultyId)}
-          projects={facultyProjects}
-          lang={lang}
+          status={statusFilter}
+          onStatusChange={(s) => router.replace(overviewHref(drillFacultyId, s), { scroll: false })}
           // A system_admin can open this dashboard too, but the grad-head
           // record page is gated to grad_school_head — send them to the
           // admin record page instead (both only read projectId).
-          recordHref={(p) =>
+          projectHref={(r) =>
             [userData?.role, ...(userData?.roles ?? [])].includes('grad_school_head')
-              ? `/grad_school_head/records/${encodeURIComponent(p.supervisorId || '_')}/${encodeURIComponent(p.id)}`
-              : `/admin/records/${encodeURIComponent(p.facultyId)}/_/${encodeURIComponent(p.supervisorId || '_')}/${encodeURIComponent(p.id)}`}
+              ? `/grad_school_head/records/${encodeURIComponent(r.supervisorId || '_')}/${encodeURIComponent(r.projectId!)}`
+              : `/admin/records/${encodeURIComponent(r.facultyId)}/_/${encodeURIComponent(r.supervisorId || '_')}/${encodeURIComponent(r.projectId!)}`}
         />
-      ) : tab === 'overview' ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {processSummaries.length > 0 && (
-            <div className="overflow-x-auto rounded-grad-school-head border border-grad-school-head-outline-variant sm:col-span-2">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="bg-grad-school-head-surface-container-low">
-                    <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'פקולטה' : 'Faculty'}</th>
-                    {FACULTY_CATEGORIES.map((c) => (
-                      <th key={c} scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{FACULTY_CATEGORY_LABEL[c][lang]}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {processSummaries.map((f) => (
-                    <tr key={f.facultyId} className="bg-grad-school-head-surface-container-lowest">
-                      <td className="border-b border-grad-school-head-outline-variant px-3 py-2">
-                        <Link
-                          href={facultyDrillHref(f.facultyId, 'all')}
-                          className="font-semibold text-grad-school-head-on-surface hover:text-grad-school-head-primary hover:underline"
-                        >
-                          {lang === 'he' ? f.facultyNameHe : f.facultyNameEn}
-                        </Link>
-                      </td>
-                      {FACULTY_CATEGORIES.map((c) => {
-                        const value = c === 'all' ? f.total : f[c];
-                        return (
-                          <td key={c} className="border-b border-grad-school-head-outline-variant px-3 py-2">
-                            <Link
-                              href={facultyDrillHref(f.facultyId, c)}
-                              aria-label={`${FACULTY_CATEGORY_LABEL[c][lang]}: ${value}`}
-                              className="font-semibold hover:underline"
-                              style={{ color: FACULTY_CATEGORY_COLOR[c] ?? 'var(--grad-school-head-on-surface)' }}
-                            >
-                              {value}
-                            </Link>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {processSummaries.length === 0 && <p className="text-sm text-grad-school-head-on-surface-variant">📊 {lang === 'he' ? 'אין נתוני פקולטות' : 'No faculty data'}</p>}
-        </div>
       ) : tab === 'stuck' ? (
         <div data-field-guide-id="stuckList" className="grid gap-3 sm:grid-cols-2">
           <FieldGuideOverlay guideKey={STUCK_TAB_GUIDE_KEY} steps={STUCK_TAB_FIELD_GUIDE} />
@@ -758,120 +654,5 @@ function MiniStat({ value, label, color, href }: { value: number; label: string;
     </Link>
   ) : (
     <div>{content}</div>
-  );
-}
-
-// The list a per-faculty box on the Overview tab drills into: that
-// faculty's master's projects, narrowed to the clicked category. Filter
-// chips switch category in place; every row opens the project's read-only
-// record (recordHref — chosen by the caller per the viewer's role).
-function FacultyDrillDown({ facultyId, category, summary, projects, lang, recordHref }: {
-  facultyId: string;
-  category: FacultyCategory;
-  summary: ProcessSummary | undefined;
-  projects: FacultyProject[];
-  lang: 'he' | 'en';
-  recordHref: (p: FacultyProject) => string;
-}) {
-  const inFaculty = projects.filter((p) => p.facultyId === facultyId);
-  const countFor = (c: FacultyCategory) => (c === 'all' ? inFaculty.length : inFaculty.filter((p) => p[c]).length);
-  const rows = category === 'all' ? inFaculty : inFaculty.filter((p) => p[category]);
-  const titleOf = (p: FacultyProject) => (lang === 'he' ? p.titleHe : p.titleEn);
-  // Stuck/overdue lists read best longest-waiting first; the rest by student name.
-  const sorted = [...rows].sort((a, b) =>
-    category === 'stuck' || category === 'overdue' ? b.daysInStage - a.daysInStage : compareByLastName(a.studentNames[0], b.studentNames[0]),
-  );
-  const facultyLabel = summary ? (lang === 'he' ? summary.facultyNameHe : summary.facultyNameEn) : facultyId;
-
-  return (
-    <div>
-      <Link href="/grad_school_head/dashboard?tab=overview" className="text-xs font-medium text-grad-school-head-primary hover:underline">
-        {lang === 'he' ? '→ כל הפקולטות' : '← All faculties'}
-      </Link>
-      <h2 className="mt-2 text-base font-semibold text-grad-school-head-on-surface">{facultyLabel}</h2>
-      <nav className="mt-3 flex flex-wrap gap-2" aria-label={lang === 'he' ? 'סינון לפי מצב' : 'Filter by status'}>
-        {FACULTY_CATEGORIES.map((c) => {
-          const selected = c === category;
-          return (
-            <Link
-              key={c}
-              href={facultyDrillHref(facultyId, c)}
-              replace
-              scroll={false}
-              aria-current={selected ? 'page' : undefined}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                selected
-                  ? 'border-grad-school-head-primary bg-grad-school-head-primary text-white'
-                  : 'border-grad-school-head-outline-variant text-grad-school-head-on-surface-variant hover:border-grad-school-head-primary'
-              }`}
-            >
-              {FACULTY_CATEGORY_LABEL[c][lang]} · {countFor(c)}
-            </Link>
-          );
-        })}
-      </nav>
-
-      {sorted.length === 0 ? (
-        <p className="mt-4 text-sm text-grad-school-head-on-surface-variant">
-          📭 {lang === 'he' ? 'אין פרויקטים בקטגוריה הזו' : 'No projects in this category'}
-        </p>
-      ) : (
-        <div className="mt-4 overflow-x-auto rounded-grad-school-head border border-grad-school-head-outline-variant">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="bg-grad-school-head-surface-container-low">
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שם הסטודנט' : 'Student name'}</th>
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'פרויקט/תזה' : 'Project/Thesis'}</th>
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מנחה' : 'Supervisor'}</th>
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'שלב נוכחי' : 'Current stage'}</th>
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'ימים בשלב' : 'Days in stage'}</th>
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'ימים בתזה' : 'Days in thesis'}</th>
-                <th scope="col" className="border-b border-grad-school-head-outline-variant px-3 py-2 text-start font-semibold text-grad-school-head-on-surface">{lang === 'he' ? 'מצב' : 'Status'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((p) => {
-                const stage = lang === 'he' ? p.currentMilestoneHe : p.currentMilestone;
-                return (
-                  <tr key={p.id} className="bg-grad-school-head-surface-container-lowest hover:bg-grad-school-head-surface-container-low">
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
-                      {(p.students ?? []).length > 0 ? (
-                        <div className="grid gap-0.5">
-                          {p.students!.map((st) => (
-                            <Link key={st.id} href={`/administrative_coordinator/dashboard/students/${st.id}`} className="font-semibold text-grad-school-head-on-surface hover:text-grad-school-head-primary hover:underline">
-                              {st.name}
-                            </Link>
-                          ))}
-                        </div>
-                      ) : p.studentNames.length > 0 ? (
-                        <span className="font-semibold text-grad-school-head-on-surface">{p.studentNames.join(', ')}</span>
-                      ) : lang === 'he' ? 'אין סטודנטים רשומים' : 'No enrolled students'}
-                    </td>
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
-                      {/* The project's record stays one click away here, now that the Topic column is gone. */}
-                      <Link href={recordHref(p)} title={titleOf(p) || undefined} className="hover:text-grad-school-head-primary hover:underline">
-                        {trackLabel(p.trackType)}
-                      </Link>
-                    </td>
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.supervisorName || '—'}</td>
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{stage || '—'}</td>
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.daysInStage}</td>
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">{p.daysInProject ?? '—'}</td>
-                    <td className="border-b border-grad-school-head-outline-variant px-3 py-2 align-top text-grad-school-head-on-surface-variant">
-                      <div className="flex flex-wrap gap-1.5">
-                        {p.stuck && <span className="rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">{lang === 'he' ? 'תקוע' : 'Stuck'}</span>}
-                        {p.overdue && <span className="rounded-full border border-accent px-2 py-0.5 text-xs font-medium text-accent">{lang === 'he' ? 'באיחור' : 'Overdue'}</span>}
-                        {p.completed && <span className="rounded-full border border-success px-2 py-0.5 text-xs font-medium text-success">✅ {lang === 'he' ? 'הסתיים' : 'Completed'}</span>}
-                        {!p.stuck && !p.overdue && !p.completed && <span className="text-xs">{p.active ? (lang === 'he' ? 'פעיל' : 'Active') : '—'}</span>}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }

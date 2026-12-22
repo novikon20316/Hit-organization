@@ -4,7 +4,7 @@
 // open groups, assign students, schedule defenses, track submissions.
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { compareByLastName, nameMatches, contactMatches } from '@/utils/personName';
+import { compareByLastName, nameMatches } from '@/utils/personName';
 import ScheduleDefenseModal from '@/components/modals/ScheduleDefenseModal';
 import { SeminarsPanel } from '@/components/SeminarsPanel';
 import { defenseModeIcon, defenseModeLabel, resolveDefenseMode, showsDefensePlace, type DefenseMode, type DefenseZoomMeeting } from '@/utils/defenseDisplay';
@@ -30,6 +30,7 @@ import { AdministrativeCoordinatorDashboardStyles, AdministrativeCoordinatorModa
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import type { AppUser } from '@/types';
 import type { DatePickParticipant } from '@/utils/defenseDatePicks';
+import StudentProgressTable, { useStudentTable, type StatusFilter } from '@/components/StudentProgressTable';
 import ChatbotFab from '@/components/ChatbotFab';
 import { useDashboardModal, useDashboardTab } from '@/hooks/useDashboardParams';
 import { ap } from '@/constants/theme';
@@ -575,8 +576,7 @@ export default function ProjectCoordinatorDashboard() {
   const [contactMember, setContactMember] = useState<ContactMember | null>(null);
   // Landing view: one row per student (default) or browse by supervisor.
   const [groupsView, setGroupsView] = useState<'students' | 'supervisors'>('students');
-  const [studentViewSearch, setStudentViewSearch] = useState('');
-  const [onlyStuck, setOnlyStuck] = useState(false);
+  const [studentStatusFilter, setStudentStatusFilter] = useState<StatusFilter>('all');
   const [showBulkDueDate, setShowBulkDueDate] = useState(false);
 
   // ── Students Report tab ───────────────────────────────────────────────────
@@ -586,6 +586,7 @@ export default function ProjectCoordinatorDashboard() {
   type AdminCoordinatorTab = 'groups' | 'students' | 'overrides' | 'committeeConflicts' | 'seminars';
   const ADMIN_COORDINATOR_TABS: AdminCoordinatorTab[] = ['groups', 'students', 'overrides', 'committeeConflicts', 'seminars'];
   const [activeTab] = useDashboardTab(ADMIN_COORDINATOR_TABS, 'groups');
+  const studentTable = useStudentTable('administrative_secretary', activeTab === 'groups' && groupsView === 'students');
   const [studentsReport, setStudentsReport] = useState<StudentReportRow[]>([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
   const [studentsLoaded, setStudentsLoaded] = useState(false);
@@ -693,8 +694,8 @@ export default function ProjectCoordinatorDashboard() {
   useEffect(() => {
     // The landing's by-student view also lists students with no project
     // yet, from the same Students Report data.
-    if ((activeTab === 'students' || (activeTab === 'groups' && groupsView === 'students')) && !studentsLoaded) fetchStudentsReport();
-  }, [activeTab, groupsView, studentsLoaded, fetchStudentsReport]);
+    if (activeTab === 'students' && !studentsLoaded) fetchStudentsReport();
+  }, [activeTab, studentsLoaded, fetchStudentsReport]);
 
   // A student added/edited/removed anywhere (incl. by a script or another
   // staff member) — reload the report if it's already been opened.
@@ -1039,34 +1040,6 @@ export default function ProjectCoordinatorDashboard() {
   // "By student" view: one row per student across every group, by name.
   const allGroups = data?.groups ?? [];
   const studentCount = new Set(allGroups.flatMap((g) => g.members.map((m) => m.uid))).size;
-  const studentRows = (() => {
-    const seen = new Set<string>();
-    const out: Array<{ uid: string; name: string; email: string; supervisorName: string; projectTitle: string; currentMilestone: string; isOverdue: boolean; isStuck: boolean; daysInStage: number }> = [];
-    for (const g of allGroups) {
-      for (const m of g.members) {
-        if (seen.has(m.uid)) continue;
-        seen.add(m.uid);
-        out.push({ uid: m.uid, name: m.name, email: m.email, supervisorName: g.supervisorName, projectTitle: g.projectTitle, currentMilestone: g.currentMilestone, isOverdue: !!g.isOverdue, isStuck: !!g.isStuck, daysInStage: g.daysInStage ?? 0 });
-      }
-    }
-    // Registered students in scope with no project yet (e.g. no supervisor
-    // on the roster) — otherwise they appear nowhere on the landing page.
-    for (const st of studentsReport) {
-      if (seen.has(st.id) || st.status === 'in_project' || st.status === 'awaiting_defense' || st.status === 'finished') continue;
-      seen.add(st.id);
-      out.push({
-        uid: st.id, name: st.name, email: st.email ?? '', supervisorName: '', projectTitle: '',
-        currentMilestone: st.status === 'applied' ? (lang === 'he' ? 'הגיש/ה בקשה לפרויקט' : 'Applied to a project') : (lang === 'he' ? 'ללא פרויקט' : 'No project yet'),
-        isOverdue: false, isStuck: false, daysInStage: 0,
-      });
-    }
-    const q = studentViewSearch.trim().toLowerCase();
-    return out
-      .filter((r) => !onlyStuck || r.isStuck)
-      .filter((r) => !q || nameMatches(r.name, q) || contactMatches(q, r.email) || nameMatches(r.supervisorName, q) || nameMatches(r.projectTitle, q))
-      .sort((a, b) => compareByLastName(a.name, b.name));
-  })();
-
   const filteredGroups = (data?.groups ?? [])
     .filter((g) => !viewingSupervisorKey || supervisorKey(g) === viewingSupervisorKey)
     .filter(g => {
@@ -1587,42 +1560,20 @@ export default function ProjectCoordinatorDashboard() {
             );
           })}
         </View>
-        <TextInput accessibilityLabel={lang === 'he' ? 'חיפוש סטודנט, מנחה או פרויקט...' : 'Search student, supervisor or project...'}
-          style={s.searchInput}
-          value={studentViewSearch}
-          onChangeText={setStudentViewSearch}
-          placeholder={lang === 'he' ? 'חיפוש סטודנט, מנחה או פרויקט...' : 'Search student, supervisor or project...'}
-          placeholderTextColor={ap.onSurfaceVariant}
-          textAlign={lang === 'he' ? 'right' : 'left'}
-        />
-        <Pressable
-          onPress={() => setOnlyStuck((v) => !v)}
-          style={[s.filterChip, { alignSelf: lang === 'he' ? 'flex-end' : 'flex-start', marginBottom: 10 }, onlyStuck && { backgroundColor: '#B45309' }]}
-          accessibilityRole="button"
-          accessibilityState={{ selected: onlyStuck }}
-        >
-          <Text style={[s.filterChipText, onlyStuck && { color: '#fff' }]}>⏳ {lang === 'he' ? 'תקועים (מעל 30 יום בשלב)' : 'Stuck (30+ days in stage)'}</Text>
-        </Pressable>
-        {studentRows.length === 0 ? (
-          <Text style={s.cardSub}>📭 {lang === 'he' ? 'אין סטודנטים להצגה' : 'No students to show'}</Text>
-        ) : studentRows.map((r) => (
-          <Pressable
-            key={r.uid}
-            onPress={() => router.push(`/administrative_coordinator/students/${r.uid}` as any)}
-            style={{ backgroundColor: ap.surfaceContainerLowest, borderRadius: 12, borderWidth: 1, borderColor: r.isOverdue ? '#FCA5A5' : ap.outlineVariant, padding: 12, marginBottom: 8 }}
-            accessibilityRole="button"
-          >
-            <Text style={{ fontSize: 14, fontWeight: '700', color: ap.primary, textAlign: lang === 'he' ? 'right' : 'left' }}>
-              👤 {r.name}{r.isOverdue ? (lang === 'he' ? '  ⚠️ באיחור' : '  ⚠️ Overdue') : ''}
-            </Text>
-            {r.isStuck && (
-              <Text style={{ fontSize: 12, fontWeight: '600', color: '#B45309', textAlign: lang === 'he' ? 'right' : 'left' }}>⏳ {lang === 'he' ? `תקוע ${r.daysInStage} ימים בשלב הנוכחי` : `Stuck ${r.daysInStage} days in the current stage`}</Text>
-            )}
-            <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]}>👨‍🏫 {r.supervisorName || '—'}</Text>
-            <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]} numberOfLines={2}>📁 {r.projectTitle || '—'}</Text>
-            <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]}>📍 {r.currentMilestone || '—'}</Text>
-          </Pressable>
-        ))}
+        {/* The same table the graduate school head's home shows. */}
+        {studentTable.rows ? (
+          <StudentProgressTable
+            rows={studentTable.rows}
+            lang={lang}
+            status={studentStatusFilter}
+            onStatusChange={setStudentStatusFilter}
+            onOpenStudent={(uid) => router.push(`/administrative_coordinator/students/${uid}` as any)}
+          />
+        ) : studentTable.failed ? (
+          <Text style={s.cardSub}>⚠️ {lang === 'he' ? 'טעינת הסטודנטים נכשלה' : 'Failed to load students'}</Text>
+        ) : (
+          <ActivityIndicator style={{ marginTop: 16 }} />
+        )}
         </>
         ) : !viewingSupervisorKey ? (
         <>

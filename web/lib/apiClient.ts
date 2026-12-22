@@ -513,6 +513,28 @@ export interface ThesisClosingFormListItem {
   submittedByName: string | null;
 }
 
+/** One student on the landing-page table (server services/studentTable.ts). */
+export interface StudentTableRow {
+  /** Null only for a project with no student enrolled. */
+  studentId: string | null;
+  studentName: string;
+  email: string;
+  projectId: string | null;
+  projectTitleHe: string | null;
+  projectTitleEn: string | null;
+  facultyId: string;
+  degreeType: string | null;
+  track: 'thesis' | 'project' | null;
+  supervisorId: string | null;
+  supervisorName: string | null;
+  milestoneHe: string | null;
+  milestoneEn: string | null;
+  milestoneOrder: number | null;
+  daysInStage: number | null;
+  daysInProject: number | null;
+  status: Array<'active' | 'stuck' | 'overdue' | 'completed' | 'no_project' | 'applied' | 'left'>;
+}
+
 export const apiClient = {
   get:    <T = unknown>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: 'GET' }),
   post:   <T = unknown>(path: string, body?: unknown, options?: RequestOptions) => request<T>(path, { ...options, method: 'POST', body }),
@@ -2955,6 +2977,13 @@ export const apiClient = {
   /** Undo it: login back on, project unfrozen, open due dates moved forward. */
   async clearStudentWithdrawal(studentId: string) {
     return request<{ success: boolean; frozenDays: number; signInRestored: boolean }>(`/api/project-coordinator/students/${encodeURIComponent(studentId)}/withdrawal`, { method: 'DELETE' });
+  },
+
+  /** The landing-page student table of the graduate school head and the
+   *  administrative coordinator (server studentTableController.ts). `role` =
+   *  the role the viewer is acting in; it decides the scope. */
+  async getStudentTable(role: 'grad_school_head' | 'administrative_secretary') {
+    return request<{ students: StudentTableRow[] }>(`/api/project-coordinator/student-table?role=${role}`, { method: 'GET' });
   },
 
   /** Supervisors in scope with their current and past students. */

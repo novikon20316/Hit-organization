@@ -47,7 +47,7 @@ import {
 } from './fieldGuide';
 import { CoordinatorStatisticsTab } from '@/components/dashboard/CoordinatorStatisticsTab';
 import { StudentContactModal, type ContactMember } from './StudentContactModal';
-import { StudentsByStudentView } from './StudentsByStudentView';
+import { StudentProgressTable, useStudentTable, type StatusFilter } from '@/components/students/StudentProgressTable';
 import { StudentEditModal } from './StudentEditModal';
 import { UnsavedChangesGuard } from '@/lib/unsavedChanges';
 import { MilestoneFilePanel } from '@/components/MilestoneFilePanel';
@@ -322,6 +322,8 @@ function AdministrativeCoordinatorDashboardContent() {
       : (lang === 'he' ? 'רשימת הסטודנטים' : 'the students list'),
   });
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const studentTable = useStudentTable('administrative_secretary', isAllowed && activeTab === 'groups' && groupsView === 'students');
+  const [studentStatusFilter, setStudentStatusFilter] = useState<StatusFilter>('all');
   const [filePreviewFor, setFilePreviewFor] = useState<{ title: string; subtitle: string; submissionNote: string; fileUrls: string[] } | null>(null);
 
   const fetchDashboard = useCallback(async () => {
@@ -515,11 +517,20 @@ function AdministrativeCoordinatorDashboardContent() {
           </div>
 
           {groupsView === 'students' ? (
-            <StudentsByStudentView
-              groups={groups}
-              onEdit={setEditingStudentId}
-              studentHref={(uid) => `/administrative_coordinator/dashboard/students/${uid}?from=${encodeURIComponent('/administrative_coordinator/dashboard?tab=groups&view=students')}&fromLabel=${encodeURIComponent(lang === 'he' ? 'רשימת הסטודנטים' : 'the students list')}`}
-            />
+            // The same table the graduate school head's home shows.
+            studentTable.rows ? (
+              <StudentProgressTable
+                rows={studentTable.rows}
+                status={studentStatusFilter}
+                onStatusChange={setStudentStatusFilter}
+                onEdit={setEditingStudentId}
+                studentHref={(uid) => `/administrative_coordinator/dashboard/students/${uid}?from=${encodeURIComponent('/administrative_coordinator/dashboard?tab=groups&view=students')}&fromLabel=${encodeURIComponent(lang === 'he' ? 'רשימת הסטודנטים' : 'the students list')}`}
+              />
+            ) : studentTable.failed ? (
+              <p className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{lang === 'he' ? 'טעינת הסטודנטים נכשלה' : 'Failed to load students'}</p>
+            ) : (
+              <p className="text-sm text-muted" role="status">{t('loading')}</p>
+            )
           ) : !viewingSupervisorKey ? (
             <>
               <input
@@ -788,7 +799,7 @@ function AdministrativeCoordinatorDashboardContent() {
           key={editingStudentId}
           studentId={editingStudentId}
           track={null}
-          onSaved={async () => { await fetchDashboard(); }}
+          onSaved={async () => { await Promise.all([fetchDashboard(), studentTable.reload()]); }}
           onClose={() => setEditingStudentId(null)}
         />
       )}
