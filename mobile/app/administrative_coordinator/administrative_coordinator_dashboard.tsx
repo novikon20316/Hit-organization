@@ -97,6 +97,9 @@ interface ProjectGroup {
   submissionsCount:number;
   overdueCount:    number;
   isOverdue:       boolean;
+  /** Too long in the current stage, due date or not. */
+  isStuck?:        boolean;
+  daysInStage?:    number;
   /** ISO; null for legacy docs with no createdAt. Drives newest-first order. */
   createdAt:       string | null;
 }
@@ -124,6 +127,7 @@ interface DashboardData {
     activeGroups:    number;
     scheduledDefenses:number;
     overdueGroups:   number;
+    stuckGroups?:    number;
   };
 }
 
@@ -572,6 +576,7 @@ export default function ProjectCoordinatorDashboard() {
   // Landing view: one row per student (default) or browse by supervisor.
   const [groupsView, setGroupsView] = useState<'students' | 'supervisors'>('students');
   const [studentViewSearch, setStudentViewSearch] = useState('');
+  const [onlyStuck, setOnlyStuck] = useState(false);
   const [showBulkDueDate, setShowBulkDueDate] = useState(false);
 
   // ── Students Report tab ───────────────────────────────────────────────────
@@ -1036,12 +1041,12 @@ export default function ProjectCoordinatorDashboard() {
   const studentCount = new Set(allGroups.flatMap((g) => g.members.map((m) => m.uid))).size;
   const studentRows = (() => {
     const seen = new Set<string>();
-    const out: Array<{ uid: string; name: string; email: string; supervisorName: string; projectTitle: string; currentMilestone: string; isOverdue: boolean }> = [];
+    const out: Array<{ uid: string; name: string; email: string; supervisorName: string; projectTitle: string; currentMilestone: string; isOverdue: boolean; isStuck: boolean; daysInStage: number }> = [];
     for (const g of allGroups) {
       for (const m of g.members) {
         if (seen.has(m.uid)) continue;
         seen.add(m.uid);
-        out.push({ uid: m.uid, name: m.name, email: m.email, supervisorName: g.supervisorName, projectTitle: g.projectTitle, currentMilestone: g.currentMilestone, isOverdue: !!g.isOverdue });
+        out.push({ uid: m.uid, name: m.name, email: m.email, supervisorName: g.supervisorName, projectTitle: g.projectTitle, currentMilestone: g.currentMilestone, isOverdue: !!g.isOverdue, isStuck: !!g.isStuck, daysInStage: g.daysInStage ?? 0 });
       }
     }
     // Registered students in scope with no project yet (e.g. no supervisor
@@ -1052,11 +1057,12 @@ export default function ProjectCoordinatorDashboard() {
       out.push({
         uid: st.id, name: st.name, email: st.email ?? '', supervisorName: '', projectTitle: '',
         currentMilestone: st.status === 'applied' ? (lang === 'he' ? 'הגיש/ה בקשה לפרויקט' : 'Applied to a project') : (lang === 'he' ? 'ללא פרויקט' : 'No project yet'),
-        isOverdue: false,
+        isOverdue: false, isStuck: false, daysInStage: 0,
       });
     }
     const q = studentViewSearch.trim().toLowerCase();
     return out
+      .filter((r) => !onlyStuck || r.isStuck)
       .filter((r) => !q || nameMatches(r.name, q) || contactMatches(q, r.email) || nameMatches(r.supervisorName, q) || nameMatches(r.projectTitle, q))
       .sort((a, b) => compareByLastName(a.name, b.name));
   })();
@@ -1116,6 +1122,8 @@ export default function ProjectCoordinatorDashboard() {
           { label: lang === 'he' ? 'פעילות' : 'Active',           value: data?.stats.activeGroups     ?? 0, color: '#10B981' },
           { label: lang === 'he' ? 'הגנות מתוכננות' : 'Defenses', value: data?.stats.scheduledDefenses ?? 0, color: '#2E86FF' },
           { label: lang === 'he' ? 'באיחור' : 'Overdue',          value: data?.stats.overdueGroups    ?? 0, color: '#EF4444' },
+          // Over 30 days in the current stage, due date or not — the heads' "stuck".
+          { label: lang === 'he' ? 'תקועים' : 'Stuck',            value: data?.stats.stuckGroups      ?? 0, color: '#B45309' },
         ].map(st => (
           <View key={st.label} style={s.statCard}>
             <Text style={[s.statValue, { color: st.color }]}>{st.value}</Text>
@@ -1587,6 +1595,14 @@ export default function ProjectCoordinatorDashboard() {
           placeholderTextColor={ap.onSurfaceVariant}
           textAlign={lang === 'he' ? 'right' : 'left'}
         />
+        <Pressable
+          onPress={() => setOnlyStuck((v) => !v)}
+          style={[s.filterChip, { alignSelf: lang === 'he' ? 'flex-end' : 'flex-start', marginBottom: 10 }, onlyStuck && { backgroundColor: '#B45309' }]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: onlyStuck }}
+        >
+          <Text style={[s.filterChipText, onlyStuck && { color: '#fff' }]}>⏳ {lang === 'he' ? 'תקועים (מעל 30 יום בשלב)' : 'Stuck (30+ days in stage)'}</Text>
+        </Pressable>
         {studentRows.length === 0 ? (
           <Text style={s.cardSub}>📭 {lang === 'he' ? 'אין סטודנטים להצגה' : 'No students to show'}</Text>
         ) : studentRows.map((r) => (
@@ -1599,6 +1615,9 @@ export default function ProjectCoordinatorDashboard() {
             <Text style={{ fontSize: 14, fontWeight: '700', color: ap.primary, textAlign: lang === 'he' ? 'right' : 'left' }}>
               👤 {r.name}{r.isOverdue ? (lang === 'he' ? '  ⚠️ באיחור' : '  ⚠️ Overdue') : ''}
             </Text>
+            {r.isStuck && (
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#B45309', textAlign: lang === 'he' ? 'right' : 'left' }}>⏳ {lang === 'he' ? `תקוע ${r.daysInStage} ימים בשלב הנוכחי` : `Stuck ${r.daysInStage} days in the current stage`}</Text>
+            )}
             <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]}>👨‍🏫 {r.supervisorName || '—'}</Text>
             <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]} numberOfLines={2}>📁 {r.projectTitle || '—'}</Text>
             <Text style={[s.cardSub, { textAlign: lang === 'he' ? 'right' : 'left' }]}>📍 {r.currentMilestone || '—'}</Text>
@@ -1725,6 +1744,10 @@ export default function ProjectCoordinatorDashboard() {
                   </View>
                 )}
               </View>
+
+              {!!group.isStuck && (
+                <Text style={[s.cardSub, { color: '#B45309', fontWeight: '600' }]}>⏳ {lang === 'he' ? `תקוע ${group.daysInStage ?? 0} ימים בשלב הנוכחי` : `Stuck ${group.daysInStage ?? 0} days in the current stage`}</Text>
+              )}
 
               {/* Supervisor */}
               <Text style={s.cardSub}>{supervisorsText(group.supervisorNames, group.supervisorName === 'Unassigned' ? null : group.supervisorName, lang)}</Text>

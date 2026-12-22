@@ -283,6 +283,10 @@ export const recordSeminarOutcome = async (req: AuthenticatedRequest, res: Respo
   const performed = req.body?.performed;
   if (typeof performed !== 'boolean') return res.status(400).json({ message: L(req, 'Please choose whether the seminar took place.', 'יש לבחור אם הסמינר התקיים.') });
   const note = cleanText(req.body?.note, MAX_NOTE_LENGTH);
+  // From the student page the administrative coordinator can confirm a talk
+  // that took place ahead of its booked date; the screen warns her first.
+  const allowEarly = byStaff && performed && req.body?.early === true;
+  let recordedEarly = false;
 
   const milestoneRef = db.collection('milestones').doc(milestoneId);
   let milestone: FirebaseFirestore.DocumentData | undefined;
@@ -293,7 +297,8 @@ export const recordSeminarOutcome = async (req: AuthenticatedRequest, res: Respo
       const fresh = snap.data();
       if (!fresh?.seminarScheduling || fresh.status !== SEMINAR_SCHEDULED || !fresh.seminarSchedule) return 'wrong_status' as const;
       const slot = fresh.seminarSchedule as SeminarSlot;
-      if (!seminarHasStarted(slot)) return 'too_early' as const;
+      recordedEarly = !seminarHasStarted(slot);
+      if (recordedEarly && !allowEarly) return 'too_early' as const;
 
       attempt = {
         date: slot.date,
@@ -342,7 +347,7 @@ export const recordSeminarOutcome = async (req: AuthenticatedRequest, res: Respo
     action: performed ? 'seminar_performed' : 'seminar_not_performed',
     entityType: 'milestone',
     entityId: milestoneId,
-    newValue: { date: attempt!.date, note },
+    newValue: { date: attempt!.date, note, ...(recordedEarly ? { confirmedBeforeDate: true } : {}) },
   });
   await logProjectRecordEntry({
     projectId: milestone!.projectId,

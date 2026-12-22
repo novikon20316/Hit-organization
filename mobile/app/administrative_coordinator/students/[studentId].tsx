@@ -34,6 +34,11 @@ interface StudentDetail {
   /** Withdrew / stopped studies (server studentWithdrawalController.ts). */
   withdrawal?: { kind: 'withdrew' | 'stopped_studies'; reason: string | null; at: string | null; byName: string | null; projectFrozen: boolean } | null;
   canSetWithdrawal?: boolean;
+  /** Why the student counts as stuck / overdue (server studentProgress.ts). */
+  stageProgress?: {
+    isStuck: boolean; isOverdue: boolean; daysInStage: number; stuckAfterDays: number;
+    since: string | null; sinceFrom: 'previous_milestone' | 'project_start' | 'stage';
+  } | null;
   /** Average of the project's milestones graded so far. */
   averageGrade?: number | null;
   gradedCount?: number;
@@ -45,6 +50,8 @@ interface StudentDetail {
     trackLocked: boolean;
     /** yearOfStudy counted from the start year (not stored). */
     yearOfStudyDerived?: boolean;
+    /** Academic year the studies started, e.g. "2025-2026". */
+    studiesStartYear?: string | null;
     thesisEligibility: { eligible: boolean; reason?: string | null; decidedAt?: string | null } | null;
   };
   project: { id: string; titleHe: string; titleEn: string; supervisorName: string | null; supervisorNames?: string[]; semester?: string | null; academicYear: string | null; projectStartDate?: string | null; kind?: 'thesis' | 'project'; prerequisites?: { subject: string; minGrade?: number }[] } | null;
@@ -112,6 +119,32 @@ function formatDate(iso: string | null, lang: 'he' | 'en'): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '—';
   return d.toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Why the student is listed as stuck / overdue: the headline first, then
+ *  what the days are counted from. Empty when neither applies. */
+function stageProgressText(p: StudentDetail['stageProgress'], dueDate: string | null, lang: 'he' | 'en'): string[] {
+  if (!p || (!p.isStuck && !p.isOverdue)) return [];
+  const he = lang === 'he';
+  const lines: string[] = [];
+  if (p.isStuck) {
+    lines.push(he
+      ? `⏳ תקוע/ה: ${p.daysInStage} ימים בשלב הנוכחי (מעל ${p.stuckAfterDays} ימים)`
+      : `⏳ Stuck: ${p.daysInStage} days in the current stage (over ${p.stuckAfterDays})`);
+  }
+  if (p.isOverdue) lines.push(he ? `⚠️ באיחור: תאריך היעד ${formatDate(dueDate, lang)} עבר` : `⚠️ Overdue: the due date ${formatDate(dueDate, lang)} has passed`);
+  if (p.isStuck && p.since) {
+    const since = formatDate(p.since, lang);
+    lines.push(p.sinceFrom === 'project_start'
+      ? (he ? `נספר מתחילת הפרויקט (${since}), כי לא רשום מתי הסתיימה אבן הדרך הקודמת` : `Counted from the project start (${since}): no completion date is recorded for an earlier milestone`)
+      : p.sinceFrom === 'previous_milestone'
+        ? (he ? `נספר מסיום אבן הדרך הקודמת (${since})` : `Counted from the previous milestone's completion (${since})`)
+        : (he ? `נספר מהכניסה לשלב (${since})` : `Counted from entering the stage (${since})`));
+  }
+  if (p.isStuck && !p.isOverdue && dueDate && new Date(dueDate).getTime() > new Date().getTime()) {
+    lines.push(he ? 'תאריך היעד עוד לא עבר, ולכן לא מופיע/ה כ"באיחור"' : 'The due date has not passed yet, so this does not count as overdue');
+  }
+  return lines;
 }
 
 export default function StudentDetailScreen() {
@@ -300,6 +333,7 @@ export default function StudentDetailScreen() {
                   student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : null,
                   student.degreeType ? (student.degreeType === 'masters' ? (lang === 'he' ? 'תואר שני' : "Master's") : (lang === 'he' ? 'תואר ראשון' : "Bachelor's")) : null,
                   major === '—' ? null : major,
+                  project ? null : semesterText(student.startSemester, lang).replace(':', lang === 'he' ? ' התחלה:' : ' (start):'),
                   student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}${student.yearOfStudyDerived ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}` : null,
                 ].filter(Boolean).join(' · ')}
               </Text>
@@ -314,7 +348,7 @@ export default function StudentDetailScreen() {
                     {([
                       ['👨‍🏫', (project.supervisorNames?.length ?? 0) > 1 ? (lang === 'he' ? 'מנחים' : 'Supervisors') : (lang === 'he' ? 'מנחה' : 'Supervisor'), supervisorsText(project.supervisorNames, project.supervisorName, lang).replace(/^👨‍🏫 [^:]+: /, '')],
                       ['🎓', lang === 'he' ? 'שנת לימודים' : 'Year of study', student.yearOfStudy != null ? `${student.yearOfStudy}${student.yearOfStudyDerived ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}` : '—'],
-                      ['📆', lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)', `${academicYearText(project.academicYear, lang)} · ${semesterText(project.semester, lang)}`],
+                      ['📆', lang === 'he' ? 'תחילת הלימודים' : 'Studies started', `${academicYearText(student.studiesStartYear ?? project.academicYear, lang)} · ${semesterText(student.startSemester, lang)}${student.startSemesterIsDefault ? (lang === 'he' ? ' (ברירת מחדל)' : ' (default)') : ''}`],
                       ['📅', lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date', formatDate(project.projectStartDate ?? null, lang)],
                     ] as const).map(([icon, label, value]) => (
                       <View key={label} style={{ flexDirection: isRtl ? 'row-reverse' : 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 3 }}>
@@ -347,6 +381,9 @@ export default function StudentDetailScreen() {
                       ? `${statusLabel(currentMilestone.status, lang)} · ${lang === 'he' ? 'תאריך יעד:' : 'Due:'} ${formatDate(currentMilestone.dueDate, lang)}`
                       : project ? (lang === 'he' ? 'אין אבן דרך פעילה' : 'No active milestone') : (lang === 'he' ? 'עדיין לא בפרויקט/תזה' : 'Not in a project/thesis yet')}
                   </Text>
+                  {stageProgressText(data?.stageProgress, currentMilestone?.dueDate ?? null, lang).map((line, i) => (
+                    <Text key={line} style={[styles.summaryText, { marginTop: 4 }, i === 0 && { color: '#B3261E', fontWeight: '700' }]}>{line}</Text>
+                  ))}
                 </View>
               </View>
             </View>
@@ -881,6 +918,13 @@ function SeminarInline({ seminar, row, lang, isRtl, onSaved }: {
             <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{awaiting ? (he ? '📅 קביעת מועד' : '📅 Set date') : (he ? '✏️ שינוי מועד' : '✏️ Change date')}</Text>
           </Pressable>
         )}
+        {/* Before the booked time too: the talk may have been held earlier.
+            The dialog says so before anything is saved. */}
+        {scheduled && !started && (
+          <Pressable onPress={() => setOutcome(true)} accessibilityRole="button" style={[btn, { backgroundColor: '#10B981' }]}>
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>✅ {he ? 'אישור ביצוע' : 'Confirm performed'}</Text>
+          </Pressable>
+        )}
         {started && (
           <>
             <Pressable onPress={() => setOutcome(true)} accessibilityRole="button" style={[btn, { backgroundColor: '#10B981' }]}>
@@ -894,7 +938,7 @@ function SeminarInline({ seminar, row, lang, isRtl, onSaved }: {
       </View>
       {scheduled && !started && !!slot?.time && (
         <Text style={[{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 6 }, align]}>
-          🕐 {he ? `אישור או דחייה (בוצע / לא בוצע) אפשריים החל ממועד הסמינר, ${slot.time}` : `Performed / not performed can be recorded from the seminar time, ${slot.time}`}
+          🕐 {he ? 'הסמינר התקיים לפני המועד? אפשר לאשר ביצוע כבר עכשיו. "לא בוצע" ייפתח במועד הסמינר.' : 'Held before the booked date? You can confirm it now. "Not performed" opens at the seminar time.'}
         </Text>
       )}
       {!awaiting && !scheduled && (

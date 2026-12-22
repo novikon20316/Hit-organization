@@ -51,6 +51,9 @@ export interface ProjectGroup {
   submissionsCount: number;
   overdueCount: number;
   isOverdue: boolean;
+  /** Over 30 days in the current stage, due date or not. */
+  isStuck?: boolean;
+  daysInStage?: number;
   /** ISO; null for legacy docs with no createdAt. Drives newest-first order. */
   createdAt: string | null;
 }

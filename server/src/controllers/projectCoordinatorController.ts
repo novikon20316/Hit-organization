@@ -16,7 +16,7 @@ import {
   setSupervisorPaymentRates,
   type SupervisorPaymentRates,
 } from '../services/coordinatorStatistics.js';
-import { FACULTY_NAMES } from '../services/studentProgress.js';
+import { FACULTY_NAMES, STUCK_THRESHOLD_DAYS, computeProjectProgress } from '../services/studentProgress.js';
 import { resolveMilestoneOrder, isDefenseDateConfirmed } from '../services/workflowTemplates.js';
 import { computeAverageGrade, computeMedianGrade } from '../services/gradeEngine.js';
 import { countMilestoneRejections } from '../services/milestoneRevisions.js';
@@ -27,7 +27,7 @@ import { normalizeCompletedCourses, normalizePrerequisites } from '../services/p
 import { effectiveName } from '../services/profileFields.js';
 import { isValidDocId } from '../services/idValidation.js';
 import { L } from '../utils/localize.js';
-import { projectCardFields } from '../services/projectCardInfo.js';
+import { projectCardFields, projectSemesterOf, startSemesterOf } from '../services/projectCardInfo.js';
 import { academicYearOf, yearOfStudyFrom } from '../services/hebrewYear.js';
 import { studentStart } from '../services/reports.js';
 import { notifyUser } from '../services/notify.js';
@@ -165,7 +165,7 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         facultyId: null,
         scopes: [],
         groups: [],
-        stats: { totalGroups: 0, activeGroups: 0, scheduledDefenses: 0, overdueGroups: 0 },
+        stats: { totalGroups: 0, activeGroups: 0, scheduledDefenses: 0, overdueGroups: 0, stuckGroups: 0 },
         noScopeAssigned: true,
       });
     }
@@ -234,6 +234,7 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
     let activeGroups = 0;
     let scheduledDefenses = 0;
     let overdueGroups = 0;
+    let stuckGroups = 0;
 
     // Semester + supervisor names (main first, then secondary) for the cards.
     const cardFields = await projectCardFields(projectDocs.map((d) => d.data()), usersById);
@@ -256,6 +257,10 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
       );
       const isOverdue = overdueMilestones.length > 0;
       if (isOverdue) overdueGroups++;
+      // "Stuck" = too long in the current stage, whatever its due date — the
+      // same measure the school/grad school head dashboards count.
+      const progress = computeProjectProgress(projectMilestones, data);
+      if (progress.isStuck) stuckGroups++;
       if (data.status === 'active' || data.status === 'in_progress') activeGroups++;
       if (data.defenseDate) scheduledDefenses++;
 
@@ -336,6 +341,8 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         submissionsCount,
         overdueCount: overdueMilestones.length,
         isOverdue,
+        isStuck: progress.isStuck,
+        daysInStage: progress.daysInStage,
         // For the dashboard's newest-first ordering (supervisors by their
         // most recent project, projects within a supervisor). Timestamp on
         // every current creation path, but tolerate a legacy ISO string too
@@ -355,6 +362,7 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         activeGroups,
         scheduledDefenses,
         overdueGroups,
+        stuckGroups,
       },
     });
   } catch (error: any) {
@@ -878,6 +886,9 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
     };
 
     const startDate = studentStart(studentData, projectDataForStart).date;
+    // Why the student counts as stuck / overdue on the head and coordinator
+    // dashboards — same calculation, spelled out on the student's own page.
+    const stage = project ? computeProjectProgress(milestoneRows, projectDataForStart) : null;
     const derivedYear = startDate ? yearOfStudyFrom(startDate) : null;
 
     const grades: number[] = milestoneRows
@@ -918,7 +929,11 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
         specialization: studentData.specialization ?? null,
         gender: studentData.gender ?? null,
         /** fall / spring / summer — the semester the studies started. */
-        startSemester: studentData.startSemester ?? null,
+        startSemester: startSemesterOf(studentData),
+        // Nobody recorded one, so the default (fall) is shown.
+        startSemesterIsDefault: !projectSemesterOf(studentData.startSemester),
+        // The academic year the studies started, shown with the semester.
+        studiesStartYear: startDate ? academicYearOf(startDate) : null,
         // Options staff may pick from on the student detail page (empty =
         // program has no specializations, so no editor is shown).
         specializationOptions: specializationsForStudent(studentData),
@@ -944,6 +959,16 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
       },
       project,
       currentMilestone,
+      stageProgress: stage?.current
+        ? {
+            isStuck: stage.isStuck,
+            isOverdue: stage.isOverdue,
+            daysInStage: stage.daysInStage,
+            stuckAfterDays: STUCK_THRESHOLD_DAYS,
+            since: stage.stageSince?.toISOString() ?? null,
+            sinceFrom: stage.stageSinceFrom,
+          }
+        : null,
       // Already-submitted milestones (anything past 'pending') — the
       // student's history of what she handed in and what she got for it.
       milestones: milestoneRows

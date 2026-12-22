@@ -54,6 +54,11 @@ export interface MilestoneProgress {
   /** Days since the project/thesis started (projectStartDate), clock pauses
    *  excluded; null when the start is unknown. */
   daysInProject: number | null;
+  /** What daysInStage is counted from, so a screen can explain the number:
+   *  the previous milestone's completion, the project's start (imported
+   *  milestones carry no real completion date), or the stage itself. */
+  stageSince: Date | null;
+  stageSinceFrom: 'previous_milestone' | 'project_start' | 'stage';
 }
 
 const DONE_STATUSES = new Set(['coordinator_approved', 'completed']);
@@ -154,7 +159,7 @@ export function computeMilestoneProgress(
     : null;
 
   if (!current) {
-    return { current: null, daysInStage: 0, isOverdue: false, isStuck: false, isActivelyPaused: false, daysInProject };
+    return { current: null, daysInStage: 0, isOverdue: false, isStuck: false, isActivelyPaused: false, daysInProject, stageSince: null, stageSinceFrom: 'stage' };
   }
 
   // A milestone not yet submitted has been "current" since the previous one
@@ -162,6 +167,7 @@ export function computeMilestoneProgress(
   // document was created: every milestone is created up front at enrollment
   // or roster import, so its own stageEnteredAt/createdAt is that day.
   let enteredAt = stageEnteredAt(current);
+  let stageSinceFrom: MilestoneProgress['stageSinceFrom'] = 'stage';
   if (current.status === 'pending') {
     const previousDone = ordered
       .slice(0, ordered.indexOf(current))
@@ -169,6 +175,7 @@ export function computeMilestoneProgress(
       .filter((t): t is FirebaseFirestore.Timestamp => typeof t?.toDate === 'function')
       .sort((a, b) => b.toDate().getTime() - a.toDate().getTime())[0];
     enteredAt = previousDone ?? projectStart ?? enteredAt;
+    stageSinceFrom = previousDone ? 'previous_milestone' : projectStart ? 'project_start' : 'stage';
   }
   if (enteredAt && typeof enteredAt.toDate !== 'function') enteredAt = asTimestamp(enteredAt);
   const enteredAtMs = enteredAt ? enteredAt.toDate().getTime() : now;
@@ -189,7 +196,10 @@ export function computeMilestoneProgress(
 
   const isStuck = !isActivelyPaused && daysInStage > STUCK_THRESHOLD_DAYS && !DONE_STATUSES.has(current.status);
 
-  return { current, daysInStage, isOverdue, isStuck, isActivelyPaused, daysInProject };
+  return {
+    current, daysInStage, isOverdue, isStuck, isActivelyPaused, daysInProject,
+    stageSince: enteredAt ? enteredAt.toDate() : null, stageSinceFrom,
+  };
 }
 
 /**

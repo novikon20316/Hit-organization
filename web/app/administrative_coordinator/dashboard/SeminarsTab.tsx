@@ -509,12 +509,14 @@ export function SeminarOutcomeModal({
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Opened before the booked time (student page): confirming needs a warning.
+  const [early] = useState(() => !!seminar.schedule && !seminarHasStarted(seminar.schedule, Date.now()));
 
   const save = async (performed: boolean) => {
     setSaving(true);
     setError('');
     try {
-      await apiClient.recordSeminarOutcome(seminar.milestoneId, { performed, note });
+      await apiClient.recordSeminarOutcome(seminar.milestoneId, { performed, note, ...(early && performed ? { early: true } : {}) });
       await onSaved(performed);
     } catch (err) {
       setError(err instanceof Error ? err.message : lang === 'he' ? 'השמירה נכשלה' : 'Failed to save');
@@ -549,6 +551,11 @@ export function SeminarOutcomeModal({
             </p>
           )}
         </div>
+        {early && (
+          <p className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger">
+            ⚠️ {lang === 'he' ? 'המועד שנקבע עוד לא הגיע. יש לאשר רק אם הסמינר כבר התקיים בפועל.' : 'The booked date has not arrived yet. Confirm only if the seminar has actually taken place.'}
+          </p>
+        )}
         <label className="mt-3 block">
           <span className="mb-1.5 block text-sm font-medium">{lang === 'he' ? 'הערה (לא חובה)' : 'Note (optional)'}</span>
           <textarea rows={2} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className={inputCls} />

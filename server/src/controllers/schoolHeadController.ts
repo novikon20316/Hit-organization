@@ -103,7 +103,7 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
       const facultyMajors = majorsForFaculty(p.facultyId ?? '');
       effectiveMajorById[d.id] = p.major || fromStudents || (facultyMajors.length === 1 ? facultyMajors[0] : '');
     });
-    const projectDocs = allProjectsSnap.docs.filter((d) => majors === 'all' || majors.includes(effectiveMajorById[d.id] ?? ''));
+    const projectDocs = allProjectsSnap.docs.filter((d) => !d.data().isArchived).filter((d) => majors === 'all' || majors.includes(effectiveMajorById[d.id] ?? ''));
     const projectsSnap = { docs: projectDocs, size: projectDocs.length };
 
     const scopedProjectIds = new Set(projectsSnap.docs.map((d) => d.id));

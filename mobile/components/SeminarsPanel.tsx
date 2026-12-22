@@ -349,12 +349,14 @@ export function SeminarOutcomeModal({ seminar, choice, lang, isRtl, onClose, onS
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const textAlign = isRtl ? 'right' : 'left';
+  // Opened before the booked time (student page): confirming needs a warning.
+  const [early] = useState(() => !!seminar.schedule && !seminarHasStarted(seminar.schedule, Date.now()));
 
   const save = async (performed: boolean) => {
     setSaving(true);
     setError('');
     try {
-      await apiClient.post(`/api/coordinator/seminars/${seminar.milestoneId}/outcome`, { performed, note });
+      await apiClient.post(`/api/coordinator/seminars/${seminar.milestoneId}/outcome`, { performed, note, ...(early && performed ? { early: true } : {}) });
       onSaved(performed);
     } catch (err: any) {
       setError(err?.response?.data?.message ?? (lang === 'he' ? 'השמירה נכשלה' : 'Failed to save'));
@@ -376,6 +378,9 @@ export function SeminarOutcomeModal({ seminar, choice, lang, isRtl, onClose, onS
           <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 4, textAlign }}>👤 {seminar.students.map((s) => s.name).join(', ')}</Text>
           {!!seminar.schedule && (
             <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 2, textAlign }}>📅 {formatSeminarDay(seminar.schedule.date, lang)} · 🕐 {seminar.schedule.time}</Text>
+          )}
+          {early && (
+            <Text style={{ fontSize: 13, color: '#A8433A', marginTop: 10, textAlign }}>⚠️ {lang === 'he' ? 'המועד שנקבע עוד לא הגיע. יש לאשר רק אם הסמינר כבר התקיים בפועל.' : 'The booked date has not arrived yet. Confirm only if the seminar has actually taken place.'}</Text>
           )}
           <Text style={{ fontSize: 12, color: ap.onSurface, marginTop: 10, textAlign }}>{lang === 'he' ? 'הערה (לא חובה)' : 'Note (optional)'}</Text>
           <TextInput accessibilityLabel={lang === 'he' ? 'הערה (לא חובה)' : 'Note (optional)'} value={note} onChangeText={setNote} maxLength={500} multiline style={[inputStyle, { textAlign }]} />

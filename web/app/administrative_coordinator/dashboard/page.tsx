@@ -279,7 +279,7 @@ function AdministrativeCoordinatorDashboardContent() {
       : 'groups';
   const [facultyId, setFacultyId] = useState('');
   const [groups, setGroups] = useState<ProjectGroup[]>([]);
-  const [stats, setStats] = useState({ totalGroups: 0, activeGroups: 0, scheduledDefenses: 0, overdueGroups: 0 });
+  const [stats, setStats] = useState({ totalGroups: 0, activeGroups: 0, scheduledDefenses: 0, overdueGroups: 0, stuckGroups: 0 });
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [noScopeAssigned, setNoScopeAssigned] = useState(false);
@@ -330,7 +330,7 @@ function AdministrativeCoordinatorDashboardContent() {
       const data = await apiClient.getProjectCoordinatorDashboard(firebaseUser.uid);
       setFacultyId(data.facultyId ?? '');
       setGroups((data.groups ?? []) as ProjectGroup[]);
-      setStats(data.stats ?? { totalGroups: 0, activeGroups: 0, scheduledDefenses: 0, overdueGroups: 0 });
+      setStats({ stuckGroups: 0, ...(data.stats ?? { totalGroups: 0, activeGroups: 0, scheduledDefenses: 0, overdueGroups: 0 }) });
       setNoScopeAssigned(!!data.noScopeAssigned);
       setLoadError('');
     } catch (err) {
@@ -418,7 +418,7 @@ function AdministrativeCoordinatorDashboardContent() {
       subtitle={lang === 'he' ? 'סטודנטים, פרויקטים, הגנות ובוחנים חיצוניים' : 'Students, projects, defenses, and external examiners'}
       showBackButton={activeTab !== 'groups'}
     >
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {/* Students, not groups: in one-student programs (e.g. CS M.Sc.)
             "34 groups" read wrong. Groups are added only when they differ. */}
         <StatCard
@@ -432,6 +432,8 @@ function AdministrativeCoordinatorDashboardContent() {
         <StatCard value={stats.activeGroups} label={lang === 'he' ? 'פעילות' : 'Active'} color="var(--success)" href="/administrative_coordinator/dashboard?tab=groups" />
         <StatCard value={stats.scheduledDefenses} label={lang === 'he' ? 'הגנות מתוכננות' : 'Defenses'} color="#3E6C8C" href="/administrative_coordinator/dashboard?tab=groups" />
         <StatCard value={stats.overdueGroups} label={lang === 'he' ? 'באיחור' : 'Overdue'} color="var(--danger)" href="/administrative_coordinator/dashboard?tab=groups" />
+        {/* Over 30 days in the current stage, due date or not — the heads' "stuck". */}
+        <StatCard value={stats.stuckGroups} label={lang === 'he' ? 'תקועים (מעל 30 יום בשלב)' : 'Stuck (30+ days in stage)'} color="#B45309" href="/administrative_coordinator/dashboard?tab=groups" />
       </div>
 
       <PendingSignoffsWidget />
@@ -602,6 +604,7 @@ function AdministrativeCoordinatorDashboardContent() {
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-sm font-semibold text-ink">{group.projectTitle}</p>
                   {group.isOverdue && <span className="shrink-0 rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">⚠️ {t('overdue')}</span>}
+                  {group.isStuck && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">⏳ {lang === 'he' ? `תקוע ${group.daysInStage} ימים` : `Stuck ${group.daysInStage} days`}</span>}
                 </div>
                 <p className="mt-1 text-xs text-muted">{supervisorsText(group.supervisorNames, group.supervisorName === 'Unassigned' ? null : group.supervisorName, lang)}</p>
                 <p className="mt-0.5 text-xs text-muted">{yearSemesterText(group.academicYear, group.semester, lang)}</p>

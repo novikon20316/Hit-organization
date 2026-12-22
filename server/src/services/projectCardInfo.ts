@@ -24,6 +24,12 @@ export function validateProjectSemester(v: unknown): { ok: true; value: ProjectS
   return s ? { ok: true, value: s } : { ok: false };
 }
 
+/** The semester a student's studies started. Fall unless something else was
+ *  recorded — most students start then (the faculty's decision). */
+export function startSemesterOf(student: { startSemester?: unknown } | undefined): ProjectSemester {
+  return projectSemesterOf(student?.startSemester) ?? 'fall';
+}
+
 interface SupervisedProject { supervisorId?: string | null; secondarySupervisorId?: string | null }
 
 /** supervisorId → name, secondarySupervisorId → name, for every project given
@@ -53,9 +59,20 @@ export function supervisorNamesOf(p: SupervisedProject, names: Map<string, strin
 }
 
 /** The two card fields for each project, ready to spread onto a response row. */
-export async function projectCardFields<T extends SupervisedProject & { semester?: unknown }>(
+export async function projectCardFields<T extends SupervisedProject & { semester?: unknown; importedFromRoster?: unknown; enrolledStudentIds?: unknown }>(
   projects: T[], known?: Record<string, string>,
 ): Promise<Array<{ semester: ProjectSemester | null; supervisorNames: string[] }>> {
   const names = await supervisorNameMap(projects, known);
-  return projects.map((p) => ({ semester: projectSemesterOf(p.semester), supervisorNames: supervisorNamesOf(p, names) }));
+  // A project imported from the roster began when its student did, so the
+  // student's start semester is the one that belongs beside its year.
+  const studentOf = (p: T): string | null =>
+    !projectSemesterOf(p.semester) && p.importedFromRoster === true && Array.isArray(p.enrolledStudentIds) && p.enrolledStudentIds[0]
+      ? String(p.enrolledStudentIds[0]) : null;
+  const studentIds = [...new Set(projects.map(studentOf).filter((id): id is string => !!id))];
+  const studentSemester = new Map<string, ProjectSemester>();
+  for (let i = 0; i < studentIds.length; i += 300) {
+    const snaps = await db.getAll(...studentIds.slice(i, i + 300).map((id) => db.collection('users').doc(id)), { fieldMask: ['startSemester'] });
+    snaps.forEach((s) => { if (s.exists) studentSemester.set(s.id, startSemesterOf(s.data())); });
+  }
+  return projects.map((p) => ({ semester: projectSemesterOf(p.semester) ?? studentSemester.get(studentOf(p) ?? '') ?? null, supervisorNames: supervisorNamesOf(p, names) }));
 }

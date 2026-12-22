@@ -2891,8 +2891,10 @@ export const apiClient = {
         submissionsCount: number;
         overdueCount: number;
         isOverdue: boolean;
+        isStuck?: boolean;
+        daysInStage?: number;
       }>;
-      stats: { totalGroups: number; activeGroups: number; scheduledDefenses: number; overdueGroups: number };
+      stats: { totalGroups: number; activeGroups: number; scheduledDefenses: number; overdueGroups: number; stuckGroups?: number };
     }>(`/api/project-coordinator/${uid}/dashboard`, { method: 'GET' });
   },
 
@@ -3009,6 +3011,10 @@ export const apiClient = {
         specialization: string | null;
         /** fall / spring / summer — the semester the studies started. */
         startSemester?: string | null;
+        /** Nothing recorded — the default (fall) is shown. */
+        startSemesterIsDefault?: boolean;
+        /** Academic year the studies started, e.g. "2025-2026". */
+        studiesStartYear?: string | null;
         specializationOptions: string[];
         gender?: 'male' | 'female' | null;
         completedCourses: { subject: string; grade?: number }[];
@@ -3039,6 +3045,11 @@ export const apiClient = {
       /** Withdrew / stopped studies (studentWithdrawalController.ts). */
       withdrawal?: { kind: 'withdrew' | 'stopped_studies'; reason: string | null; at: string | null; byName: string | null; projectFrozen: boolean } | null;
       canSetWithdrawal?: boolean;
+      /** Why the student counts as stuck / overdue (server studentProgress.ts). */
+      stageProgress?: {
+        isStuck: boolean; isOverdue: boolean; daysInStage: number; stuckAfterDays: number;
+        since: string | null; sinceFrom: 'previous_milestone' | 'project_start' | 'stage';
+      } | null;
       currentMilestone: { id: string; type: string; nameHe: string; nameEn: string; status: string; dueDate: string | null } | null;
       milestones: Array<{
         id: string;
@@ -4068,7 +4079,7 @@ export const apiClient = {
     return request<{ success: boolean; message: string }>(`/api/coordinator/seminars/${milestoneId}/schedule`, { method: 'POST', body: payload });
   },
 
-  async recordSeminarOutcome(milestoneId: string, payload: { performed: boolean; note: string }) {
+  async recordSeminarOutcome(milestoneId: string, payload: { performed: boolean; note: string; early?: boolean }) {
     return request<{ success: boolean; message: string }>(`/api/coordinator/seminars/${milestoneId}/outcome`, { method: 'POST', body: payload });
   },
 

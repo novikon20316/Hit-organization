@@ -65,7 +65,7 @@ export function PersonalDetailsCard({ student, onSaved, onClose }: {
   const shown = (f: EditField) => {
     if (f === 'gender') return saved.gender === 'male' ? (he ? 'זכר' : 'Male') : saved.gender === 'female' ? (he ? 'נקבה' : 'Female') : '—';
     if (f === 'specialization') return saved.specialization ? SPECIALIZATION_LABELS[saved.specialization]?.[lang] ?? saved.specialization : '—';
-    if (f === 'startSemester') return SEMESTER_OPTIONS.find(([k]) => k === saved.startSemester)?.[1][lang] ?? '—';
+    if (f === 'startSemester') return (SEMESTER_OPTIONS.find(([k]) => k === saved.startSemester)?.[1][lang] ?? '—') + (student.startSemesterIsDefault ? (he ? ' (ברירת מחדל)' : ' (default)') : '');
     return saved[f] || '—';
   };
   const fields = EDIT_FIELDS.filter((f) => f !== 'specialization' || student.specializationOptions.length > 0);
@@ -106,8 +106,8 @@ export function PersonalDetailsCard({ student, onSaved, onClose }: {
           : student.specializationOptions.map((key) => [key, SPECIALIZATION_LABELS[key]?.[lang] ?? key]);
       return (
         <Select value={value(f)} onChange={(e) => onChange(e.target.value)} aria-label={label(f)} className={inputClass}>
-          {/* A gender once set can be corrected, not cleared. */}
-          {(f !== 'gender' || !saved.gender) && <option value="">{he ? 'לא הוגדר' : 'Not set'}</option>}
+          {/* A gender or semester once set can be corrected, not cleared. */}
+          {(f === 'specialization' || !saved[f]) && <option value="">{he ? 'לא הוגדר' : 'Not set'}</option>}
           {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </Select>
       );

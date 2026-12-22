@@ -74,7 +74,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
     const facultyFilter = (q: FirebaseFirestore.Query): FirebaseFirestore.Query =>
       facultyIds === 'all' ? q : q.where('facultyId', 'in', facultyIds);
 
-    const [projectsSnap, milestonesSnap, examinerRecsSnap, templatesSnap] = await Promise.all([
+    const [allProjectsSnap, milestonesSnap, examinerRecsSnap, templatesSnap] = await Promise.all([
       // array-contains, not equality — a project open to both bachelors and
       // masters must still count here (see degreeTypes on the projects
       // collection, added alongside the legacy scalar degreeType).
@@ -83,6 +83,9 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
       facultyFilter(db.collection('examinerRecommendations')).where('status', '==', 'coordinator_approved').get(),
       facultyFilter(db.collection('facultyTemplates')).where('status', '==', 'pending').get(),
     ]);
+    // Archived (erased) projects don't count as anyone's stuck or active work.
+    const liveProjectDocs = allProjectsSnap.docs.filter((d) => !d.data().isArchived);
+    const projectsSnap = { docs: liveProjectDocs, size: liveProjectDocs.length };
 
     const mastersProjectIds = new Set(projectsSnap.docs.map((d) => d.id));
 

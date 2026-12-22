@@ -32,6 +32,8 @@ export interface StudentPerson {
   gender?: 'male' | 'female' | null;
   /** fall / spring / summer — the semester the studies started. */
   startSemester?: string | null;
+  /** Nothing recorded — the default (fall) is shown. */
+  startSemesterIsDefault?: boolean;
   email: string;
   phoneNumber: string | null;
   yearOfStudy: number | null;
@@ -132,7 +134,7 @@ export function PersonalDetailsCard({ student, lang, isRtl, onSaved, onDirtyChan
     startSemester: [['fall', he ? 'סתיו' : 'Fall'], ['spring', he ? 'אביב' : 'Spring'], ['summer', he ? 'קיץ' : 'Summer']],
   };
   const label = (f: EditField) => (f === 'specialization' ? (he ? 'תחום התמחות' : 'Specialization') : f === 'startSemester' ? (he ? 'סמסטר תחילת לימודים' : 'Start semester') : profileFieldLabel(f, lang));
-  const shown = (f: EditField) => options[f]?.find(([key]) => key === saved[f])?.[1] ?? (saved[f] || '—');
+  const shown = (f: EditField) => (options[f]?.find(([key]) => key === saved[f])?.[1] ?? (saved[f] || '—')) + (f === 'startSemester' && student.startSemesterIsDefault ? (he ? ' (ברירת מחדל)' : ' (default)') : '');
   const fields = EDIT_FIELDS.filter((f) => f !== 'specialization' || (student.specializationOptions?.length ?? 0) > 0);
   const setField = (f: EditField, v: string) => setEdits((prev) => ({ ...prev, [f]: v }));
 
@@ -188,8 +190,8 @@ export function PersonalDetailsCard({ student, lang, isRtl, onSaved, onDirtyChan
                     <Pressable
                       key={key}
                       disabled={saving}
-                      // Tapping the chosen specialization/semester again clears it; a gender can only be corrected.
-                      onPress={() => setField(f, selected && f !== 'gender' ? '' : key)}
+                      // Tapping the chosen specialization again clears it; a gender or semester can only be corrected.
+                      onPress={() => setField(f, selected && f === 'specialization' ? '' : key)}
                       style={{ borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10, borderColor: selected ? ap.primary : ap.outlineVariant, backgroundColor: selected ? 'rgba(0,35,111,0.08)' : 'transparent' }}
                       accessibilityRole="button"
                       accessibilityState={{ selected, disabled: saving }}

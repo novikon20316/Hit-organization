@@ -103,6 +103,32 @@ function formatDate(iso: string | null, lang: 'he' | 'en'): string {
   return d.toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Why the student is listed as stuck / overdue: the headline first, then
+ *  what the days are counted from. Empty when neither applies. */
+function stageProgressText(p: StudentDetail['stageProgress'], dueDate: string | null, lang: 'he' | 'en'): string[] {
+  if (!p || (!p.isStuck && !p.isOverdue)) return [];
+  const he = lang === 'he';
+  const lines: string[] = [];
+  if (p.isStuck) {
+    lines.push(he
+      ? `⏳ תקוע/ה: ${p.daysInStage} ימים בשלב הנוכחי (מעל ${p.stuckAfterDays} ימים)`
+      : `⏳ Stuck: ${p.daysInStage} days in the current stage (over ${p.stuckAfterDays})`);
+  }
+  if (p.isOverdue) lines.push(he ? `⚠️ באיחור: תאריך היעד ${formatDate(dueDate, lang)} עבר` : `⚠️ Overdue: the due date ${formatDate(dueDate, lang)} has passed`);
+  if (p.isStuck && p.since) {
+    const since = formatDate(p.since, lang);
+    lines.push(p.sinceFrom === 'project_start'
+      ? (he ? `נספר מתחילת הפרויקט (${since}), כי לא רשום מתי הסתיימה אבן הדרך הקודמת` : `Counted from the project start (${since}): no completion date is recorded for an earlier milestone`)
+      : p.sinceFrom === 'previous_milestone'
+        ? (he ? `נספר מסיום אבן הדרך הקודמת (${since})` : `Counted from the previous milestone's completion (${since})`)
+        : (he ? `נספר מהכניסה לשלב (${since})` : `Counted from entering the stage (${since})`));
+  }
+  if (p.isStuck && !p.isOverdue && dueDate && new Date(dueDate).getTime() > new Date().getTime()) {
+    lines.push(he ? 'תאריך היעד עוד לא עבר, ולכן לא מופיע/ה כ"באיחור"' : 'The due date has not passed yet, so this does not count as overdue');
+  }
+  return lines;
+}
+
 export function StudentDetailView({ studentId, back }: {
   studentId: string;
   /** Where "Back" goes — the list or report this was opened from. */
@@ -318,6 +344,7 @@ export function StudentDetailView({ studentId, back }: {
                 student.facultyId ? facultyLabel(student.facultyId as FacultyId, lang) : null,
                 student.degreeType ? (student.degreeType === 'masters' ? (lang === 'he' ? 'תואר שני' : "Master's") : (lang === 'he' ? 'תואר ראשון' : "Bachelor's")) : null,
                 majorCellText(student, lang) === '—' ? null : majorCellText(student, lang),
+                project ? null : semesterText(student.startSemester, lang).replace(':', lang === 'he' ? ' התחלה:' : ' (start):'),
                 student.yearOfStudy ? `${lang === 'he' ? 'שנה' : 'Year'} ${student.yearOfStudy}${student.yearOfStudyDerived ? (lang === 'he' ? ' (לפי שנת ההתחלה)' : ' (from start year)') : ''}` : null,
               ].filter(Boolean).join(' · ')}
             </p>
@@ -339,8 +366,11 @@ export function StudentDetailView({ studentId, back }: {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-administrative-coordinator-on-surface-variant">📆 {lang === 'he' ? 'שנה אקדמית (תחילת הפרויקט)' : 'Academic year (project start)'}</dt>
-                      <dd className="font-medium text-administrative-coordinator-on-surface">{academicYearLabel(project.academicYear, lang)} · {semesterText(project.semester, lang)}</dd>
+                      <dt className="text-xs text-administrative-coordinator-on-surface-variant">📆 {lang === 'he' ? 'תחילת הלימודים' : 'Studies started'}</dt>
+                      <dd className="font-medium text-administrative-coordinator-on-surface">
+                        {academicYearLabel(student.studiesStartYear ?? project.academicYear, lang)} · {semesterText(student.startSemester, lang)}
+                        {student.startSemesterIsDefault ? (lang === 'he' ? ' (ברירת מחדל)' : ' (default)') : ''}
+                      </dd>
                     </div>
                     <div>
                       <dt className="text-xs text-administrative-coordinator-on-surface-variant">📅 {lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date'}</dt>
@@ -372,6 +402,9 @@ export function StudentDetailView({ studentId, back }: {
                     ? `${statusLabel(currentMilestone.status, lang)} · ${lang === 'he' ? 'תאריך יעד:' : 'Due:'} ${formatDate(currentMilestone.dueDate, lang)}`
                     : project ? (lang === 'he' ? 'אין אבן דרך פעילה' : 'No active milestone') : (lang === 'he' ? 'הסטודנט/ית עדיין לא בפרויקט/תזה' : 'Not in a project/thesis yet')}
                 </p>
+                {stageProgressText(data?.stageProgress, currentMilestone?.dueDate ?? null, lang).map((line, i) => (
+                  <p key={line} className={i === 0 ? 'mt-2 text-sm font-semibold text-danger' : 'mt-0.5 text-xs text-administrative-coordinator-on-surface-variant'}>{line}</p>
+                ))}
               </div>
             </div>
           </div>
@@ -658,8 +691,8 @@ interface RoadmapSeminar {
 }
 
 /** Inside the seminar milestone's own card on the student page: its date
- *  with the same set/change dialog the seminar calendar uses, and once the
- *  seminar time has started, "performed" / "not performed" (SeminarsTab.tsx).
+ *  with the same set/change dialog the seminar calendar uses, "performed",
+ *  and once the seminar time has started "not performed" (SeminarsTab.tsx).
  *  Not performed goes straight to picking a new date, as on that screen. */
 function SeminarInline({ seminar, row, onSaved }: { seminar: RoadmapSeminar; row: SeminarRow; onSaved: () => Promise<void> | void }) {
   const { lang } = useLanguage();
@@ -701,6 +734,13 @@ function SeminarInline({ seminar, row, onSaved }: { seminar: RoadmapSeminar; row
             {awaiting ? (he ? '📅 קביעת מועד' : '📅 Set date') : (he ? '✏️ שינוי מועד' : '✏️ Change date')}
           </button>
         )}
+        {/* Before the booked time too: the talk may have been held earlier.
+            The dialog says so before anything is saved. */}
+        {scheduled && !started && (
+          <button type="button" onClick={() => setOutcome(true)} className="rounded-lg bg-success px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+            ✅ {he ? 'אישור ביצוע' : 'Confirm performed'}
+          </button>
+        )}
         {started && (
           <>
             <button type="button" onClick={() => setOutcome(true)} className="rounded-lg bg-success px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
@@ -714,7 +754,7 @@ function SeminarInline({ seminar, row, onSaved }: { seminar: RoadmapSeminar; row
       </div>
       {scheduled && !started && slot?.time && (
         <p className="mt-1.5 text-xs text-administrative-coordinator-on-surface-variant">
-          🕐 {he ? `אישור או דחייה (בוצע / לא בוצע) אפשריים החל ממועד הסמינר, ${slot.time}` : `Performed / not performed can be recorded from the seminar time, ${slot.time}`}
+          🕐 {he ? 'הסמינר התקיים לפני המועד? אפשר לאשר ביצוע כבר עכשיו. "לא בוצע" ייפתח במועד הסמינר.' : 'Held before the booked date? You can confirm it now. "Not performed" opens at the seminar time.'}
         </p>
       )}
       {!awaiting && !scheduled && (

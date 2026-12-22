@@ -24,6 +24,9 @@ interface StudentRow {
   trackType?: ProjectGroup['trackType'];
   currentMilestone: string;
   isOverdue: boolean;
+  /** Too long in the current stage, due date or not. */
+  isStuck: boolean;
+  daysInStage: number;
   /** No project yet — listed from the Students Report. */
   noProject?: boolean;
 }
@@ -39,6 +42,7 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
   const he = lang === 'he';
   const [search, setSearch] = useState('');
   const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [onlyStuck, setOnlyStuck] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' });
   const [onlyNoProject, setOnlyNoProject] = useState(false);
   const [reportStudents, setReportStudents] = useState<Awaited<ReturnType<typeof apiClient.getStudentsReport>>['students']>([]);
@@ -59,6 +63,7 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
           uid: m.uid, name: m.name, email: m.email,
           supervisorName: g.supervisorName, projectTitle: g.projectTitle, trackType: g.trackType,
           currentMilestone: g.currentMilestone, isOverdue: g.isOverdue,
+          isStuck: !!g.isStuck, daysInStage: g.daysInStage ?? 0,
         });
       }
     }
@@ -72,6 +77,8 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
           ? (he ? 'הגיש/ה בקשה לפרויקט' : 'Applied to a project')
           : (he ? 'ללא פרויקט' : 'No project yet'),
         isOverdue: false,
+        isStuck: false,
+        daysInStage: 0,
         noProject: true,
       });
     }
@@ -84,10 +91,11 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
     const sign = sort.dir === 'asc' ? 1 : -1;
     return rows
       .filter((r) => !onlyOverdue || r.isOverdue)
+      .filter((r) => !onlyStuck || r.isStuck)
       .filter((r) => !onlyNoProject || r.noProject)
       .filter((r) => !q || nameMatches(r.name, q) || contactMatches(q, r.email) || nameMatches(r.supervisorName, q) || nameMatches(r.projectTitle, q))
       .sort((a, b) => (sort.key === 'name' ? sign * compareByLastName(a.name, b.name) : sign * value(a).localeCompare(value(b), 'he', { sensitivity: 'base' }) || compareByLastName(a.name, b.name)));
-  }, [rows, search, onlyOverdue, onlyNoProject, sort]);
+  }, [rows, search, onlyOverdue, onlyStuck, onlyNoProject, sort]);
 
   const onSort = (key: SortKey) => setSort((p) => (p.key === key ? { key, dir: p.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
   const th = 'border-b border-line px-3 py-2 text-start font-semibold text-ink';
@@ -123,6 +131,15 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
         </button>
         <button
           type="button"
+          aria-pressed={onlyStuck}
+          title={he ? 'מעל 30 ימים בשלב הנוכחי, גם אם תאריך היעד עוד לא עבר' : 'Over 30 days in the current stage, even if the due date has not passed'}
+          onClick={() => setOnlyStuck((v) => !v)}
+          className={`rounded-full border px-3 py-1.5 text-xs font-medium ${onlyStuck ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-surface text-ink'}`}
+        >
+          ⏳ {he ? 'תקועים' : 'Stuck'}
+        </button>
+        <button
+          type="button"
           aria-pressed={onlyNoProject}
           onClick={() => setOnlyNoProject((v) => !v)}
           className={`rounded-full border px-3 py-1.5 text-xs font-medium ${onlyNoProject ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-surface text-ink'}`}
@@ -151,6 +168,7 @@ export function StudentsByStudentView({ groups, onEdit, studentHref }: {
                   <td className={`${td} font-semibold`}>
                     <Link href={studentHref ? studentHref(r.uid) : `/administrative_coordinator/dashboard/students/${r.uid}`} className="text-primary hover:underline">{r.name}</Link>
                     {r.isOverdue && <span className="ms-2 rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger">⚠️ {t('overdue')}</span>}
+                    {r.isStuck && <span className="ms-2 shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">⏳ {he ? `תקוע ${r.daysInStage} ימים` : `Stuck ${r.daysInStage} days`}</span>}
                   </td>
                   <td className={`${td} text-muted`}>{r.supervisorName || '—'}</td>
                   <td className={`${td} text-ink`}>{r.projectTitle || '—'}</td>
