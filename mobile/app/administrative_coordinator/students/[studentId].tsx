@@ -23,8 +23,8 @@ import { confirmDiscard, confirmSave } from '@/utils/confirmChanges';
 import { ap } from '@/constants/theme';
 import { auth } from '@/src/firebase/firebase';
 import { supervisorsText, semesterText } from '@/utils/projectCardInfo';
-import { SeminarDateModal, type SeminarRow } from '@/components/SeminarsPanel';
-import { SEMINAR_COLOR, formatSeminarDay } from '@/utils/seminar';
+import { SeminarDateModal, SeminarOutcomeModal, type SeminarRow } from '@/components/SeminarsPanel';
+import { SEMINAR_COLOR, formatSeminarDay, seminarHasStarted } from '@/utils/seminar';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
 
 interface StudentDetail {
@@ -364,14 +364,40 @@ export default function StudentDetailScreen() {
 
             {/* Visual roadmap — the whole track at a glance: what's done, what's
                 current, and what's still ahead, including submitted files.
-                Read-only, same as web's equivalent MilestoneTimeline embed —
-                no grading/approval actions live on this drill-down. */}
+                Like web's MilestoneTimeline embed, each card also holds this
+                page's own actions (renderExtra): the due-date change, and on
+                the seminar milestone its date plus performed / not performed. */}
             {project && milestoneRoadmap.length > 0 && (
               <View>
                 <Text style={[styles.sectionTitle, { marginBottom: 8 }]}>
                   🗺️ {lang === 'he' ? 'מסלול אבני הדרך' : 'Milestone Roadmap'}
                 </Text>
-                <MilestoneRoadmap milestones={milestoneRoadmap} lang={lang} isRtl={isRtl} />
+                <MilestoneRoadmap
+                  milestones={milestoneRoadmap}
+                  lang={lang}
+                  isRtl={isRtl}
+                  renderExtra={(m) => (
+                    <>
+                      {canScheduleSeminar && !!m.seminarScheduling && (
+                        <SeminarInline
+                          seminar={m}
+                          row={{
+                            milestoneId: m.id, projectTitleHe: project.titleHe, projectTitleEn: project.titleEn,
+                            status: m.status, students: [{ id: student.id, name: student.name }],
+                            supervisorName: project.supervisorName ?? '', schedule: m.seminarSchedule ?? null,
+                            attempts: [], contactRequests: [],
+                          }}
+                          lang={lang}
+                          isRtl={isRtl}
+                          onSaved={loadDetail}
+                        />
+                      )}
+                      {canEditDueDates && (
+                        <DueDateInline milestone={m} needsApproval={dueDatesNeedApproval} lang={lang} isRtl={isRtl} onSaved={loadDetail} onDirtyChange={reportDirty} />
+                      )}
+                    </>
+                  )}
+                />
               </View>
             )}
 
@@ -473,28 +499,6 @@ export default function StudentDetailScreen() {
                 </Text>
               )}
             </View>
-            )}
-
-            {project && canScheduleSeminar && (() => {
-              const seminar = milestoneRoadmap.find((m) => m.seminarScheduling);
-              return seminar ? (
-                <SeminarDateCard
-                  seminar={seminar}
-                  row={{
-                    milestoneId: seminar.id, projectTitleHe: project.titleHe, projectTitleEn: project.titleEn,
-                    status: seminar.status, students: [{ id: student.id, name: student.name }],
-                    supervisorName: project.supervisorName ?? '', schedule: seminar.seminarSchedule ?? null,
-                    attempts: [], contactRequests: [],
-                  }}
-                  lang={lang}
-                  isRtl={isRtl}
-                  onSaved={loadDetail}
-                />
-              ) : null;
-            })()}
-
-            {project && canEditDueDates && milestoneRoadmap.length > 0 && (
-              <DueDatesCard milestones={milestoneRoadmap} needsApproval={dueDatesNeedApproval} lang={lang} isRtl={isRtl} onSaved={loadDetail} />
             )}
 
             <RecentEventsCard studentId={student.id} lang={lang} isRtl={isRtl} onShowAll={() => {
@@ -742,33 +746,37 @@ interface ChatMessage {
  *  thread as the Chats tab on the notifications screen (including messages
  *  sent from the Students Report's "Send message"). Shown inline here; the
  *  button opens the regular chat screen to reply. */
-/** The seminar milestone's date, with the seminar calendar's set/change
- *  dialog (components/SeminarsPanel.tsx). Mirrors web's SeminarDateCard. */
 const DUE_DATE_ROLES: string[] = ['administrative_secretary', 'faculty_admin', 'program_head', 'grad_school_head', 'system_admin'];
 const DUE_DATE_DIRECT_ROLES: string[] = ['faculty_admin', 'program_head', 'grad_school_head', 'system_admin'];
 
-/** Milestone due dates, each changeable while it still waits on the student
- *  (not yet submitted, or returned). PUT /api/milestones/:id — the
- *  administrative coordinator's change needs a reason and goes for approval;
- *  higher roles apply it at once. Mirrors web's DueDatesCard. */
-function DueDatesCard({ milestones, needsApproval, lang, isRtl, onSaved }: {
-  milestones: RoadmapMilestone[]; needsApproval: boolean; lang: 'he' | 'en'; isRtl: boolean; onSaved: () => Promise<void> | void;
+/** Inside each milestone's own card: change its due date while it still
+ *  waits on the student (not yet submitted, or returned). PUT
+ *  /api/milestones/:id — the administrative coordinator's change needs a
+ *  reason and goes for approval; higher roles apply it at once. Mirrors
+ *  web's DueDateInline. */
+function DueDateInline({ milestone: m, needsApproval, lang, isRtl, onSaved, onDirtyChange }: {
+  milestone: RoadmapMilestone; needsApproval: boolean; lang: 'he' | 'en'; isRtl: boolean;
+  onSaved: () => Promise<void> | void; onDirtyChange: (card: string, dirty: boolean) => void;
 }) {
   const he = lang === 'he';
   const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [date, setDate] = useState('');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  useReportDirty(`due-${m.id}`, editing && (!!date.trim() || !!reason.trim()), onDirtyChange);
+
+  const editable = m.status === 'pending' || m.status === 'rejected';
+  if (!editable && !notice) return null;
+
   const toInput = (iso: string | null) => {
     if (!iso) return '';
     const d = new Date(iso);
     return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   };
-  const sorted = [...milestones].sort((a, b) => ((a as { order?: number }).order ?? 0) - ((b as { order?: number }).order ?? 0));
-  const save = async (m: RoadmapMilestone) => {
+  const save = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim()) || isNaN(Date.parse(`${date.trim()}T12:00:00`))) {
       setError(he ? 'תאריך לא תקין (YYYY-MM-DD).' : 'Invalid date (YYYY-MM-DD).'); return;
     }
@@ -776,7 +784,7 @@ function DueDatesCard({ milestones, needsApproval, lang, isRtl, onSaved }: {
     setSaving(true); setError('');
     try {
       const res: any = await apiClient.put(`/api/milestones/${m.id}`, { dueDate: `${date.trim()}T12:00:00`, ...(reason.trim() ? { reason: reason.trim() } : {}) });
-      setEditingId(null);
+      setEditing(false);
       setNotice((res?.data ?? res)?.pendingApproval
         ? (he ? 'הבקשה לשינוי התאריך נשלחה לאישור.' : 'The date change was sent for approval.')
         : (he ? 'תאריך היעד עודכן והסטודנט/ית קיבל/ה הודעה.' : 'The due date was updated and the student was notified.'));
@@ -787,115 +795,137 @@ function DueDatesCard({ milestones, needsApproval, lang, isRtl, onSaved }: {
       setSaving(false);
     }
   };
+
   return (
-    <View style={styles.card}>
-      <Text style={[styles.sectionTitle, align]}>🗓️ {he ? 'תאריכי יעד של אבני הדרך' : 'Milestone due dates'}</Text>
-      <Text style={[{ fontSize: 12, color: ap.onSurfaceVariant, marginBottom: 6 }, align]}>
-        {needsApproval
-          ? (he ? 'אפשר לשנות תאריך של אבן דרך שעוד לא הוגשה (או הוחזרה). השינוי דורש סיבה ונשלח לאישור.' : 'Change the date of a milestone not yet submitted (or returned). A reason is required; the change goes for approval.')
-          : (he ? 'אפשר לשנות תאריך של אבן דרך שעוד לא הוגשה (או הוחזרה). השינוי חל מיד.' : 'Change the date of a milestone not yet submitted (or returned). Applies at once.')}
-      </Text>
-      {!!notice && <Text style={[{ fontSize: 13, color: '#1b7f3b', marginBottom: 6 }, align]}>{notice}</Text>}
-      {sorted.map((m) => {
-        const editable = m.status === 'pending' || m.status === 'rejected';
-        const name = (he ? m.nameHe : m.nameEn) || m.nameHe || m.nameEn || '—';
-        return (
-          <View key={m.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: ap.outlineVariant }}>
-            <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <Text style={[{ fontSize: 13, color: ap.onSurface, flexShrink: 1 }, align]}>{name}</Text>
-              <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 12, color: ap.onSurfaceVariant }}>{formatDate(m.dueDate, lang)}</Text>
-                {editable && editingId !== m.id && (
-                  <Pressable
-                    onPress={() => { setEditingId(m.id); setDate(toInput(m.dueDate)); setReason(''); setError(''); setNotice(''); }}
-                    accessibilityRole="button"
-                    accessibilityLabel={he ? `שינוי תאריך היעד של ${name}` : `Change the due date of ${name}`}
-                    style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}
-                  >
-                    <Text style={{ fontSize: 12 }}>✏️ {he ? 'שינוי' : 'Change'}</Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-            {editingId === m.id && (
-              <View style={{ marginTop: 8, gap: 6 }}>
-                <TextInput
-                  accessibilityLabel={he ? 'תאריך יעד חדש' : 'New due date'}
-                  value={date}
-                  onChangeText={setDate}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={ap.onSurfaceVariant}
-                  style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: ap.onSurface, textAlign: 'left' }}
-                />
-                <TextInput
-                  accessibilityLabel={he ? 'סיבה' : 'Reason'}
-                  value={reason}
-                  onChangeText={setReason}
-                  multiline
-                  placeholder={he ? (needsApproval ? 'סיבה (חובה)' : 'סיבה (לא חובה)') : (needsApproval ? 'Reason (required)' : 'Reason (optional)')}
-                  placeholderTextColor={ap.onSurfaceVariant}
-                  style={[{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: ap.onSurface, minHeight: 50 }, align]}
-                />
-                {!!error && <Text style={[{ fontSize: 12, color: '#b3261e' }, align]}>{error}</Text>}
-                <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 8 }}>
-                  <Pressable onPress={() => save(m)} disabled={saving} accessibilityRole="button"
-                    style={{ backgroundColor: ap.primary, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14, opacity: saving ? 0.6 : 1 }}>
-                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{saving ? '…' : needsApproval ? (he ? 'שליחה לאישור' : 'Send for approval') : (he ? 'שמירה' : 'Save')}</Text>
-                  </Pressable>
-                  <Pressable onPress={() => setEditingId(null)} disabled={saving} accessibilityRole="button"
-                    style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 }}>
-                    <Text style={{ fontSize: 13, color: ap.onSurface }}>{he ? 'ביטול' : 'Cancel'}</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
+    <View style={{ marginTop: 6 }}>
+      {!!notice && <Text style={[{ fontSize: 12, color: '#1b7f3b', marginBottom: 6 }, align]}>{notice}</Text>}
+      {editable && !editing && (
+        <Pressable
+          onPress={() => { setEditing(true); setDate(toInput(m.dueDate)); setReason(''); setError(''); setNotice(''); }}
+          accessibilityRole="button"
+          style={{ alignSelf: isRtl ? 'flex-end' : 'flex-start', borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 }}
+        >
+          <Text style={{ fontSize: 12, fontWeight: '600', color: ap.onSurface }}>🗓️ {he ? 'שינוי תאריך יעד' : 'Change due date'}</Text>
+        </Pressable>
+      )}
+      {editing && (
+        <View style={{ gap: 6, backgroundColor: ap.surfaceContainerLow, borderRadius: 8, padding: 10 }}>
+          <Text style={[{ fontSize: 12, color: ap.onSurface }, align]}>{he ? 'תאריך יעד חדש (YYYY-MM-DD)' : 'New due date (YYYY-MM-DD)'}</Text>
+          <TextInput
+            accessibilityLabel={he ? 'תאריך יעד חדש' : 'New due date'}
+            value={date}
+            onChangeText={setDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={ap.onSurfaceVariant}
+            autoCapitalize="none"
+            style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: ap.onSurface, backgroundColor: '#fff', textAlign: 'left' }}
+          />
+          <TextInput
+            accessibilityLabel={he ? 'סיבה' : 'Reason'}
+            value={reason}
+            onChangeText={setReason}
+            multiline
+            placeholder={he ? (needsApproval ? 'סיבה (חובה — השינוי נשלח לאישור)' : 'סיבה (לא חובה)') : (needsApproval ? 'Reason (required — goes for approval)' : 'Reason (optional)')}
+            placeholderTextColor={ap.onSurfaceVariant}
+            style={[{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: ap.onSurface, backgroundColor: '#fff', minHeight: 50 }, align]}
+          />
+          {!!error && <Text style={[{ fontSize: 12, color: '#b3261e' }, align]}>{error}</Text>}
+          <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 8 }}>
+            <Pressable onPress={save} disabled={saving} accessibilityRole="button"
+              style={{ backgroundColor: ap.primary, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14, opacity: saving ? 0.6 : 1 }}>
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{saving ? '…' : needsApproval ? (he ? 'שליחה לאישור' : 'Send for approval') : (he ? 'שמירה' : 'Save')}</Text>
+            </Pressable>
+            <Pressable onPress={() => setEditing(false)} disabled={saving} accessibilityRole="button"
+              style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 }}>
+              <Text style={{ fontSize: 13, color: ap.onSurface }}>{he ? 'ביטול' : 'Cancel'}</Text>
+            </Pressable>
           </View>
-        );
-      })}
+        </View>
+      )}
     </View>
   );
 }
 
-function SeminarDateCard({ seminar, row, lang, isRtl, onSaved }: {
+/** Inside the seminar milestone's own card: its date with the seminar
+ *  calendar's set/change dialog, and once the seminar time has started,
+ *  "performed" / "not performed" (components/SeminarsPanel.tsx). Not
+ *  performed goes straight to picking a new date. Mirrors web's SeminarInline. */
+function SeminarInline({ seminar, row, lang, isRtl, onSaved }: {
   seminar: RoadmapMilestone; row: SeminarRow; lang: 'he' | 'en'; isRtl: boolean; onSaved: () => Promise<void> | void;
 }) {
   const he = lang === 'he';
   const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
-  const [open, setOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState<SeminarRow | null>(null);
+  const [outcome, setOutcome] = useState<boolean | null | undefined>(undefined);
+  // Re-checked every 30s so the outcome buttons appear once the time arrives.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
   const slot = seminar.seminarSchedule ?? null;
   const awaiting = seminar.status === 'seminar_awaiting_date';
   const scheduled = seminar.status === 'seminar_scheduled';
-  const startsAt = slot?.date && slot?.time ? Date.parse(`${slot.date}T${slot.time}:00`) : NaN;
-  const started = scheduled && !isNaN(startsAt) && startsAt <= Date.now();
-  const name = he ? seminar.nameHe : seminar.nameEn;
+  const started = scheduled && seminarHasStarted(slot, now);
+  const btn = { borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12 };
+
   return (
-    <View style={styles.card}>
-      <Text style={[styles.sectionTitle, align]}>📅 {he ? 'מועד סמינר' : 'Seminar date'}{name ? ` — ${name}` : ''}</Text>
-      <Text style={[{ fontSize: 13, color: ap.onSurface }, align]}>
+    <View style={{ marginTop: 8, backgroundColor: '#F5F3FF', borderRadius: 10, padding: 10 }}>
+      <Text style={[{ fontSize: 12, fontWeight: '700', color: SEMINAR_COLOR }, align]}>📅 {he ? 'מועד הסמינר' : 'Seminar date'}</Text>
+      <Text style={[{ fontSize: 13, color: ap.onSurface, marginTop: 2 }, align]}>
         {slot?.date ? `${formatSeminarDay(slot.date, lang)} ${he ? 'בשעה' : 'at'} ${slot.time}${slot.location ? ` · ${slot.location}` : ''}` : (he ? 'טרם נקבע מועד' : 'No date set yet')}
       </Text>
-      {awaiting || (scheduled && !started) ? (
-        <Pressable onPress={() => setOpen(true)} accessibilityRole="button"
-          style={{ marginTop: 8, backgroundColor: SEMINAR_COLOR, borderRadius: 8, paddingVertical: 10, alignItems: 'center' }}>
-          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{awaiting ? (he ? 'קביעת מועד' : 'Set date') : (he ? 'שינוי מועד' : 'Change date')}</Text>
-        </Pressable>
-      ) : (
+      <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+        {(awaiting || (scheduled && !started)) && (
+          <Pressable onPress={() => setDateOpen(row)} accessibilityRole="button" style={[btn, { backgroundColor: SEMINAR_COLOR }]}>
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{awaiting ? (he ? '📅 קביעת מועד' : '📅 Set date') : (he ? '✏️ שינוי מועד' : '✏️ Change date')}</Text>
+          </Pressable>
+        )}
+        {started && (
+          <>
+            <Pressable onPress={() => setOutcome(true)} accessibilityRole="button" style={[btn, { backgroundColor: '#10B981' }]}>
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>✅ {he ? 'הסמינר בוצע' : 'Performed'}</Text>
+            </Pressable>
+            <Pressable onPress={() => setOutcome(false)} accessibilityRole="button" style={[btn, { backgroundColor: '#EF4444' }]}>
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>✗ {he ? 'הסמינר לא בוצע' : 'Not performed'}</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
+      {scheduled && !started && !!slot?.time && (
         <Text style={[{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 6 }, align]}>
-          {started
-            ? (he ? 'מועד הסמינר כבר התחיל — יש לסמן בלוח הסמינרים אם התקיים, ואז אפשר לקבוע מועד חדש.' : 'The seminar time has started — record in the seminar calendar whether it took place first.')
-            : slot
-              ? (he ? 'הסמינר הושלם.' : 'The seminar is done.')
-              : (he ? 'הסטודנט/ית עוד לא הגיע/ה לשלב קביעת מועד הסמינר (ממתין לאישור המנחה).' : 'Not at the seminar-date stage yet (waiting for the supervisor).')}
+          🕐 {he ? `אישור או דחייה (בוצע / לא בוצע) אפשריים החל ממועד הסמינר, ${slot.time}` : `Performed / not performed can be recorded from the seminar time, ${slot.time}`}
         </Text>
       )}
-      {open && (
+      {!awaiting && !scheduled && (
+        <Text style={[{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 4 }, align]}>
+          {slot
+            ? (he ? 'הסמינר הושלם.' : 'The seminar is done.')
+            : (he ? 'הסטודנט/ית עוד לא הגיע/ה לשלב קביעת מועד הסמינר (ממתין לאישור המנחה).' : 'Not at the seminar-date stage yet (waiting for the supervisor).')}
+        </Text>
+      )}
+      {!!dateOpen && (
         <SeminarDateModal
-          seminar={row}
-          initialDate={slot?.date ?? ''}
+          seminar={dateOpen}
+          initialDate={dateOpen.schedule?.date ?? ''}
           lang={lang}
           isRtl={isRtl}
-          onClose={() => setOpen(false)}
-          onSaved={() => { setOpen(false); onSaved(); }}
+          onClose={() => setDateOpen(null)}
+          onSaved={() => { setDateOpen(null); onSaved(); }}
+        />
+      )}
+      {outcome !== undefined && (
+        <SeminarOutcomeModal
+          seminar={row}
+          choice={outcome}
+          lang={lang}
+          isRtl={isRtl}
+          onClose={() => setOutcome(undefined)}
+          onSaved={async (performed) => {
+            setOutcome(undefined);
+            await onSaved();
+            if (!performed) setDateOpen({ ...row, status: 'seminar_awaiting_date', schedule: null });
+          }}
         />
       )}
     </View>

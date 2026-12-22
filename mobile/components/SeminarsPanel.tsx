@@ -336,7 +336,8 @@ export function SeminarDateModal({ seminar, initialDate, lang, isRtl, onClose, o
   );
 }
 
-function SeminarOutcomeModal({ seminar, choice, lang, isRtl, onClose, onSaved }: {
+/** Also opened from the student page's seminar milestone card. */
+export function SeminarOutcomeModal({ seminar, choice, lang, isRtl, onClose, onSaved }: {
   seminar: SeminarRow;
   choice: boolean | null;
   lang: 'he' | 'en';

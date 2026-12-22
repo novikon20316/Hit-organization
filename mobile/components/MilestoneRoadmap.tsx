@@ -71,6 +71,10 @@ interface Props {
   milestones: RoadmapMilestone[];
   lang: 'he' | 'en';
   isRtl: boolean;
+  /** Extra controls a screen puts inside a milestone's own card (above the
+   *  approval chain) — e.g. the student page's due-date and seminar
+   *  date/outcome actions. */
+  renderExtra?: (milestone: RoadmapMilestone) => React.ReactNode;
 }
 
 // Duplicated locally rather than imported — this repo's own convention is a
@@ -350,7 +354,7 @@ function ApprovalChain({ milestone, lang, isRtl }: { milestone: RoadmapMilestone
   );
 }
 
-export function MilestoneRoadmap({ milestones, lang, isRtl }: Props) {
+export function MilestoneRoadmap({ milestones, lang, isRtl, renderExtra }: Props) {
   if (milestones.length === 0) {
     return (
       <View style={s.empty}>
@@ -482,6 +486,8 @@ export function MilestoneRoadmap({ milestones, lang, isRtl }: Props) {
                 </View>
               </View>
             )}
+
+            {renderExtra?.(m)}
 
             <ApprovalChain milestone={m} lang={lang} isRtl={isRtl} />
           </View>
