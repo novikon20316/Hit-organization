@@ -22,7 +22,7 @@ import { isSupervisorWithoutHigherRole } from '@/firebase/roles';
 import { ap } from '@/constants/theme';
 import type { Lang } from './i18n';
 import type { Application, MyProject } from '@/types';
-import { underADayLeftLabel } from '@/utils/timeLeft';
+import { underADayLeftLabel, waitsForStudent } from '@/utils/timeLeft';
 
 /** The fields this panel reads off a pending-grade row — the supervisor
  *  dashboard keeps its own richer PendingMilestone type. */
@@ -123,7 +123,9 @@ export function QuickTasksPanel<T extends PendingGradeLike>({ lang, myProjects, 
           daysLeft === null
             ? ''
             : daysLeft < 0
-              ? he ? `באיחור של ${Math.abs(daysLeft)} ימים` : `${Math.abs(daysLeft)} days overdue`
+              ? waitsForStudent(p.currentMilestone!)
+                ? (he ? `באיחור של ${Math.abs(daysLeft)} ימים` : `${Math.abs(daysLeft)} days overdue`)
+                : (he ? `עברו ${Math.abs(daysLeft)} ימים מתאריך היעד` : `${Math.abs(daysLeft)} days since the due date`)
               : (p.currentMilestone!.type !== 'defense' && underADayLeftLabel(p.currentMilestone!.dueDate, lang)) || (he ? `${daysLeft} ימים נותרו` : `${daysLeft} days left`),
         onPress: () => onOpenProject(p),
       };

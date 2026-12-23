@@ -480,7 +480,7 @@ export function AssignmentCard({ milestone: m, uid, onChanged, onGrade, onGradeK
         ) : isBeforeDefense ? (
           <span className="block rounded-lg bg-[#FFF7ED] px-3 py-2 text-center text-xs font-semibold text-[#F97316]">
             🕐 {m.defenseDate
-              ? `${lang === 'he' ? 'ניתן לציין רק לאחר ההגנה' : 'Grading opens after the defense'} · ${new Date(m.defenseDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'long' })}`
+              ? `${lang === 'he' ? 'מתן הציון ייפתח ביום ההגנה' : 'Grading opens on the defense day'} · ${new Date(m.defenseDate).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'long' })}`
               : (lang === 'he' ? 'ניתן לציין רק לאחר שייקבע מועד הגנה מוסכם' : 'Grading opens once a defense date has been agreed')}
           </span>
         ) : isThreeRubric ? (

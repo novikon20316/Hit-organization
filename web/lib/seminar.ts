@@ -4,6 +4,8 @@
 // for a seminar — none of the defense calendar's urgency colours (red, amber,
 // green), so the two can't be mistaken for each other.
 
+import { israelClock } from './israelTime';
+
 export const SEMINAR_COLOR = '#7C3AED';
 /** Defenses on the administrative coordinator's seminar calendar. */
 export const DEFENSE_CALENDAR_COLOR = '#3E6C8C';
@@ -13,9 +15,6 @@ export interface SeminarSlot {
   time: string;
   location?: string;
   note?: string;
-  /** ISO instant the talk starts (Israel time) — only on the administrative
-   *  coordinator's seminar list. */
-  startsAt?: string;
 }
 
 export interface SeminarAttempt {
@@ -43,6 +42,6 @@ export function formatSeminarDay(date: string, lang: 'he' | 'en', opts: Intl.Dat
 
 /** The yes/no on whether the talk took place opens from its booked time —
  *  same rule the server enforces. */
-export function seminarHasStarted(slot: SeminarSlot | null | undefined, now: number): boolean {
-  return !!slot?.startsAt && Date.parse(slot.startsAt) <= now;
+export function seminarHasStarted(slot: Pick<SeminarSlot, 'date' | 'time'> | null | undefined, now: number): boolean {
+  return !!slot?.date && !!slot.time && `${slot.date}T${slot.time}` <= israelClock(now);
 }

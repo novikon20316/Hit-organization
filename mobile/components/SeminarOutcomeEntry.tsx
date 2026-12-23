@@ -7,6 +7,7 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, Alert } from 'react-native';
 import { apiClient } from '../src/api/apiClient';
+import { seminarHasStarted } from '../utils/seminar';
 import type { Lang } from './i18n';
 
 interface Props {
@@ -28,7 +29,7 @@ export default function SeminarOutcomeEntry({ milestoneId, status, schedule, lan
   }
   const [y, mo, d] = schedule.date.split('-');
   const when = `${d}/${mo}/${y} ${schedule.time}${schedule.location ? ` · ${schedule.location}` : ''}`;
-  const started = new Date(`${schedule.date}T${schedule.time}:00`).getTime() <= Date.now();
+  const started = seminarHasStarted(schedule, Date.now());
 
   const save = async (performed: boolean) => {
     setSaving(true);

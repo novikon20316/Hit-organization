@@ -16,7 +16,7 @@ import {
   setSupervisorPaymentRates,
   type SupervisorPaymentRates,
 } from '../services/coordinatorStatistics.js';
-import { FACULTY_NAMES, STUCK_THRESHOLD_DAYS, computeProjectProgress } from '../services/studentProgress.js';
+import { FACULTY_NAMES, STUCK_THRESHOLD_DAYS, computeProjectProgress, isPastDue } from '../services/studentProgress.js';
 import { resolveMilestoneOrder, isDefenseDateConfirmed } from '../services/workflowTemplates.js';
 import { computeAverageGrade, computeMedianGrade } from '../services/gradeEngine.js';
 import { countMilestoneRejections } from '../services/milestoneRevisions.js';
@@ -252,14 +252,13 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         (m) => m.status === 'submitted' || m.status === 'supervisor_graded' || m.status === 'graded',
       ).length;
 
-      const overdueMilestones = projectMilestones.filter(
-        (m) => m.status === 'pending' && m.dueDate?.toDate?.() && m.dueDate.toDate().getTime() < now,
-      );
+      const progress = computeProjectProgress(projectMilestones, data);
+      // Nothing is late while the project's clock is paused.
+      const overdueMilestones = progress.isActivelyPaused ? [] : projectMilestones.filter((m) => isPastDue(m, now));
       const isOverdue = overdueMilestones.length > 0;
       if (isOverdue) overdueGroups++;
       // "Stuck" = too long in the current stage, whatever its due date — the
       // same measure the school/grad school head dashboards count.
-      const progress = computeProjectProgress(projectMilestones, data);
       if (progress.isStuck) stuckGroups++;
       if (data.status === 'active' || data.status === 'in_progress') activeGroups++;
       if (data.defenseDate) scheduledDefenses++;

@@ -17,6 +17,7 @@ import { DateConflictModal } from './DateConflictModal';
 import { ReserveDateModal } from './ReserveDateModal';
 import type { AssignedMilestone, CoordinatorPendingMilestone, ExaminerUser, Project } from './types';
 import { SEMINAR_COLOR, isSeminarInProgress, seminarDayToDate } from '@/lib/seminar';
+import { defenseIsOver } from '@/lib/israelTime';
 import { useAuth } from '@/contexts/AuthContext';
 import { datePickParticipants, isCoordinatorPickMilestone } from '@/lib/defenseDatePicks';
 import { DatePicksSummary } from './DatePicksSummary';
@@ -167,7 +168,7 @@ export function buildDefenseCards(allMilestones: CoordinatorPendingMilestone[], 
       .filter((m) => {
         if (m.type !== 'defense' || m.status !== 'scheduled') return false;
         const d = parseServerDate(m.dueDate);
-        return !!d && d.getTime() >= now;
+        return !!d && !defenseIsOver(d, m, now);
       })
       .map((m) => ({ project: p, milestone: m }))
   );
@@ -177,7 +178,7 @@ export function buildDefenseCards(allMilestones: CoordinatorPendingMilestone[], 
       .filter((m) => {
         if (m.type !== 'defense' || m.status !== 'scheduled') return false;
         const d = parseServerDate(m.dueDate);
-        if (!d || d.getTime() >= now) return false;
+        if (!defenseIsOver(d, m, now)) return false;
         const grading = m.examinerGrading ?? {};
         return (m.defensePanel ?? []).some((member) => !grading[member.ref]?.gradedAt);
       })

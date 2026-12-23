@@ -7,7 +7,7 @@
 // scope (which faculties/degrees) differs between them.
 
 import { db } from '../config/firebase.js';
-import { computeProjectProgress, type MilestoneDoc } from './studentProgress.js';
+import { computeProjectProgress, isPastDue, type MilestoneDoc } from './studentProgress.js';
 import { resolveEnrolledTrack } from './studentTrack.js';
 import { resolveTrackPolicy } from '../config/studentTrack.js';
 import { resolveMilestoneOrder } from './workflowTemplates.js';
@@ -40,10 +40,7 @@ export interface StudentTableRow {
 /** A milestone of the project still waits for the student past its due date
  *  (never while the project's clock is paused). */
 export function hasOverdueMilestone(milestones: any[], isActivelyPaused: boolean): boolean {
-  const now = Date.now();
-  return !isActivelyPaused && milestones.some(
-    (m) => m.status === 'pending' && !!m.dueDate?.toDate && m.dueDate.toDate().getTime() < now,
-  );
+  return !isActivelyPaused && milestones.some((m) => isPastDue(m));
 }
 
 /** The defense got its final approval, or the project was closed. */

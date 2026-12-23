@@ -8,6 +8,7 @@
 // POST /api/milestones/:id/seminar-outcome.
 import { useState } from 'react';
 import { apiClient } from '@/lib/apiClient';
+import { seminarHasStarted } from '@/lib/seminar';
 
 interface SeminarOutcomeEntryProps {
   milestoneId: string;
@@ -27,7 +28,7 @@ export function SeminarOutcomeEntry({ milestoneId, status, schedule, lang, onSav
   }
   const [y, mo, d] = schedule.date.split('-');
   const when = `${d}/${mo}/${y} ${schedule.time}${schedule.location ? ` · ${schedule.location}` : ''}`;
-  const started = new Date(`${schedule.date}T${schedule.time}:00`).getTime() <= Date.now();
+  const started = seminarHasStarted(schedule, Date.now());
 
   const record = async (performed: boolean) => {
     if (!performed && !window.confirm(he ? 'לסמן שהסמינר לא התקיים? הרכזת תקבע מועד חדש.' : 'Mark the seminar as not performed? The coordinator will set a new date.')) return;

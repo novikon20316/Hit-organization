@@ -213,7 +213,10 @@ export const getSupervisorDashboard = async (req: AuthenticatedRequest, res: Res
 
       if (current) {
         const dueDate = current.dueDate?.toDate?.() ?? null;
-        const daysLeft = dueDate ? Math.ceil((dueDate.getTime() - now) / DAY_MS) : null;
+        // A date still waiting for the previous milestone, or for the student to
+        // sign up, is provisional — never counted down or "late".
+        const provisional = !!current.dueDateWaitsForPrevious || !!current.dueDatePausedUntilSignup;
+        const daysLeft = dueDate && !provisional ? Math.ceil((dueDate.getTime() - now) / DAY_MS) : null;
         // green: more than a week left · orange: 1-7 days left · red: due
         // today or already past due — see the supervisor dashboard's project
         // card border color.

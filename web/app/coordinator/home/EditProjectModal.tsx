@@ -14,6 +14,7 @@ import { Select } from '@/components/ui/Select';
 import { useMemo, useRef, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
+import { israelToday } from '@/lib/israelTime';
 import { degreeLevelsForFaculty } from '@/lib/permissions';
 import { TeamSizeField } from '@/components/TeamSizeField';
 import { useModalA11y } from '@/hooks/useModalA11y';
@@ -169,7 +170,7 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
                 {lang === 'he' ? 'תאריך תחילת הפרויקט' : 'Project start date'}
                 {project.startDateMissing && <span className="text-danger"> · {lang === 'he' ? 'חסר — יש להזין' : 'missing — please enter'}</span>}
               </span>
-              <IsraeliDateInput max={new Date().toISOString().slice(0, 10)} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
+              <IsraeliDateInput max={israelToday()} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
             </label>
           )}
         </div>

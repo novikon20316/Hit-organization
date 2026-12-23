@@ -16,6 +16,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, ApiError } from '@/lib/apiClient';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import { IsraeliDateInput } from '@/components/IsraeliDateTimeInputs';
+import { israelToday } from '@/lib/israelTime';
 
 export interface ImportedProjectFixTarget {
   id: string;
@@ -73,7 +74,7 @@ export function ImportedProjectFixModal({ project, onClose, onSaved }: {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalA11y(dialogRef, true, onClose);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = israelToday();
   const needTitle = !!project.titleIsPlaceholder;
   const needDate = !!project.startDateMissing;
   const canSave = (!needTitle || titleHe.trim()) && (!needDate || startDate) && (titleHe.trim() || startDate);

@@ -140,6 +140,15 @@ function asTimestamp(v: unknown): FirebaseFirestore.Timestamp | null {
   return null;
 }
 
+/** The student still has to submit this milestone and its due date passed.
+ *  A date still waiting for the previous milestone, or paused until the
+ *  student signs up (relativeDueDates.ts), is provisional: never late — the
+ *  same rule the deadline reminders use. */
+export function isPastDue(m: { status?: string; dueDate?: any; [key: string]: unknown }, now = Date.now()): boolean {
+  return m.status === 'pending' && !m.dueDateWaitsForPrevious && !m.dueDatePausedUntilSignup
+    && typeof m.dueDate?.toDate === 'function' && m.dueDate.toDate().getTime() < now;
+}
+
 export function computeMilestoneProgress(
   milestones: MilestoneDoc[],
   clockPauses: ClockPause[] = [],
@@ -188,11 +197,7 @@ export function computeMilestoneProgress(
   // subtracted-time math above works out — no escalation while on leave.
   const isActivelyPaused = clockPauses.some((p) => !p.resumedAt);
 
-  const isOverdue =
-    !isActivelyPaused &&
-    current.status === 'pending' &&
-    !!current.dueDate?.toDate &&
-    current.dueDate.toDate().getTime() < now;
+  const isOverdue = !isActivelyPaused && isPastDue(current, now);
 
   const isStuck = !isActivelyPaused && daysInStage > STUCK_THRESHOLD_DAYS && !DONE_STATUSES.has(current.status);
 

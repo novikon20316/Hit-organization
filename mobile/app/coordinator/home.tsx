@@ -23,6 +23,7 @@ import { pickAndImportStaff, exportUsers, ImportSummary } from '@/src/api/userIm
 import { pickAndImportStudentRoster, downloadStudentRosterTemplate } from '@/src/api/studentRoster';
 import {PendingMilestone, Project, InProgressProject, ExaminerUser, AssignedMilestone, DefensePanelMember, isDefenseDateConfirmed} from '@/types'
 import { datePickParticipants, isCoordinatorPickMilestone } from '@/utils/defenseDatePicks';
+import { defenseIsOver } from '@/utils/israelTime';
 import { DatePicksSummary } from '@/components/DatePicksSummary';
 import FloatingActionMenu from '@/components/FloatingActionMenu';
 import ChatbotFab from '@/components/ChatbotFab';
@@ -1206,7 +1207,7 @@ export default function CoordinatorHome() {
       .filter((m) => {
         if (m.type !== 'defense' || m.status !== 'scheduled') return false;
         const defenseDate = parseServerDate(m.dueDate);
-        if (!defenseDate || defenseDate.getTime() >= now) return false;
+        if (!defenseIsOver(defenseDate, m, now)) return false;
         const grading = m.examinerGrading ?? {};
         return (m.defensePanel ?? []).some((member) => !grading[member.ref]?.gradedAt);
       })
@@ -1222,7 +1223,7 @@ export default function CoordinatorHome() {
       .filter((m) => {
         if (m.type !== 'defense' || m.status !== 'scheduled') return false;
         const defenseDate = parseServerDate(m.dueDate);
-        return !!defenseDate && defenseDate.getTime() >= now;
+        return !!defenseDate && !defenseIsOver(defenseDate, m, now);
       })
       .map((m) => ({ project: p, milestone: m }))
   );

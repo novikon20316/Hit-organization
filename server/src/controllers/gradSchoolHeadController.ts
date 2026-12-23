@@ -15,7 +15,7 @@ import { Response } from 'express';
 import { db } from '../config/firebase.js';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import {
-  computeMilestoneProgress, computeProjectProgress,
+  computeMilestoneProgress, computeProjectProgress, isPastDue,
   facultyName,
   trackTypeOf,
   urgencyFromAge,
@@ -256,10 +256,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
       if (!defenseMilestone) return;
       const examinerIds = defenseMilestone.examinerIds ?? [];
       const now = Date.now();
-      const isOverdue =
-        defenseMilestone.status === 'pending' &&
-        !!defenseMilestone.dueDate?.toDate &&
-        defenseMilestone.dueDate.toDate().getTime() < now;
+      const isOverdue = isPastDue(defenseMilestone, now);
 
       examinerIds.forEach((eid, idx) => {
         if (!examinerLoadById[eid]) examinerLoadById[eid] = { activeReviews: 0, pending: 0, overdue: 0 };

@@ -201,7 +201,9 @@ export function ProjectCard({ project: p, onEdit, onChanged, pendingGrades, onGr
                   supervisorController.ts), so it prints its own minus sign
                   instead of needing a separate "overdue" phrasing. */}
               <span className="font-bold">
-                {(p.currentMilestone.type !== 'defense' && underADayLeftLabel(p.currentMilestone.dueDate, lang)) || (lang === 'he'
+                {(p.currentMilestone.type !== 'defense' && underADayLeftLabel(p.currentMilestone.dueDate, lang)) || (p.currentMilestone.daysLeft < 0
+                  ? (lang === 'he' ? `עברו ${-p.currentMilestone.daysLeft} ימים מתאריך היעד` : `${-p.currentMilestone.daysLeft} days since the due date`)
+                  : lang === 'he'
                   ? `${p.currentMilestone.daysLeft} ${Math.abs(p.currentMilestone.daysLeft) === 1 ? 'יום' : 'ימים'} עד תאריך היעד`
                   : `${p.currentMilestone.daysLeft} day${Math.abs(p.currentMilestone.daysLeft) === 1 ? '' : 's'} until due date`)}
               </span>

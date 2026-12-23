@@ -55,3 +55,10 @@ export function underADayParts(due: unknown, now: number = Date.now()): { hours:
   const total = Math.max(1, Math.floor(left / MINUTE_MS));
   return { hours: Math.floor(total / 60), minutes: total % 60 };
 }
+
+/** Past its date, only a milestone the student still has to submit is
+ *  "late"; one already submitted (or a defense already held) is not. Mirror
+ *  of web's app/supervisor/dashboard/types.ts. */
+export function waitsForStudent(m: { status?: string }): boolean {
+  return !m.status || m.status === 'pending' || m.status === 'rejected';
+}

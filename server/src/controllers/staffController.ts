@@ -64,7 +64,7 @@ export const getDeadLines = async (req: AuthenticatedRequest, res: Response) => 
             const dueDate = data.dueDate?.toDate?.() ?? null;
             // A sequential due date still waiting for the previous milestone
             // (services/relativeDueDates.ts) is provisional — never "late".
-            const daysLeft = dueDate && !data.dueDateWaitsForPrevious ? Math.ceil((dueDate.getTime() - now) / DAY_MS) : null;
+            const daysLeft = dueDate && !data.dueDateWaitsForPrevious && !data.dueDatePausedUntilSignup ? Math.ceil((dueDate.getTime() - now) / DAY_MS) : null;
             return {
                 id: doc.id,
                 ...data,

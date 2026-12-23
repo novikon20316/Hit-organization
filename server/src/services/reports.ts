@@ -18,6 +18,7 @@ import {
   facultyName,
   MilestoneDoc,
   STUCK_THRESHOLD_DAYS,
+  isPastDue,
 } from './studentProgress.js';
 import { resolveMilestoneOrder } from './workflowTemplates.js';
 
@@ -842,7 +843,7 @@ export async function milestoneTrackingReport(filters: ReportFilters): Promise<R
           daysLate = Math.ceil((submitted.getTime() - due.getTime()) / 86_400_000);
         }
       } else if (m.status === 'pending') {
-        if (due && due.getTime() < now && !r.clockPaused) {
+        if (due && isPastDue(m, now) && !r.clockPaused) {
           status = 'overdue';
           daysLate = Math.ceil((now - due.getTime()) / 86_400_000);
         } else if (m === current) {

@@ -30,7 +30,7 @@ import { milestonePalette } from '@/constants/milestoneTheme';
 import { GradeMilestoneModal } from '@/components/GradeMilestoneModal';
 import { examinerSignatureStyle } from '@/utils/examinerSignature';
 import { milestoneDisplayName } from '@/utils/milestoneLabel';
-import { underADayLeftLabel } from '@/utils/timeLeft';
+import { underADayLeftLabel, waitsForStudent } from '@/utils/timeLeft';
 import ChatbotFab from '@/components/ChatbotFab';
 import { useDashboardTab } from '@/hooks/useDashboardParams';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
@@ -1322,9 +1322,9 @@ export default function SupervisorHome() {
                         {p.currentMilestone.daysLeft !== null &&
                           ` — ${
                             p.currentMilestone.daysLeft < 0
-                              ? lang === 'he'
-                                ? `באיחור של ${Math.abs(p.currentMilestone.daysLeft)} ימים`
-                                : `${Math.abs(p.currentMilestone.daysLeft)}d overdue`
+                              ? waitsForStudent(p.currentMilestone)
+                                ? (lang === 'he' ? `באיחור של ${Math.abs(p.currentMilestone.daysLeft)} ימים` : `${Math.abs(p.currentMilestone.daysLeft)}d overdue`)
+                                : (lang === 'he' ? `עברו ${Math.abs(p.currentMilestone.daysLeft)} ימים מתאריך היעד` : `${Math.abs(p.currentMilestone.daysLeft)}d since the due date`)
                               : (p.currentMilestone.type !== 'defense' && underADayLeftLabel(p.currentMilestone.dueDate, lang)) || (lang === 'he'
                                 ? `${p.currentMilestone.daysLeft} ימים נותרו`
                                 : `${p.currentMilestone.daysLeft}d left`)

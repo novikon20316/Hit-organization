@@ -1025,8 +1025,8 @@ export default function ExaminerHome() {
                         <Text style={[styles.gradedBadgeText, { color: '#F97316' }]}>
                           🕐 {m.defenseDate
                             ? (lang === 'he'
-                                ? `ניתן לציין רק לאחר ההגנה · ${new Date(m.defenseDate).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' })}`
-                                : `Grading opens after the defense · ${new Date(m.defenseDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`)
+                                ? `מתן הציון ייפתח ביום ההגנה · ${new Date(m.defenseDate).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' })}`
+                                : `Grading opens on the defense day · ${new Date(m.defenseDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`)
                             : (lang === 'he' ? 'ניתן לציין רק לאחר שייקבע מועד הגנה מוסכם' : 'Grading opens once a defense date has been agreed')}
                         </Text>
                       </View>

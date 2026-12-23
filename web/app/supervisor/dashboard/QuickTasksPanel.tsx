@@ -31,7 +31,7 @@ import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { apiClient, type CommitteePendingReview } from '@/lib/apiClient';
 import { isSupervisorWithoutHigherRole } from '@/lib/roles';
 import type { MyProject, Application, SupervisorPendingMilestone, OpenMilestoneTarget } from './types';
-import { MILESTONE_LABEL, isThesisExamStep } from './types';
+import { MILESTONE_LABEL, isThesisExamStep, waitsForStudent } from './types';
 import { milestoneDisplayName } from '@/lib/milestoneLabel';
 import { underADayLeftLabel } from '@/lib/timeLeft';
 
@@ -130,9 +130,9 @@ export function QuickTasksPanel({ myProjects, applications, pendingGrades, onOpe
           daysLeft === null
             ? ''
             : daysLeft < 0
-              ? lang === 'he'
-                ? `באיחור של ${Math.abs(daysLeft)} ימים`
-                : `${Math.abs(daysLeft)} days overdue`
+              ? waitsForStudent(cm)
+                ? (lang === 'he' ? `באיחור של ${Math.abs(daysLeft)} ימים` : `${Math.abs(daysLeft)} days overdue`)
+                : (lang === 'he' ? `עברו ${Math.abs(daysLeft)} ימים מתאריך היעד` : `${Math.abs(daysLeft)} days since the due date`)
               : (p.currentMilestone!.type !== 'defense' && underADayLeftLabel(p.currentMilestone!.dueDate, lang)) || (lang === 'he'
                 ? `${daysLeft} ימים נותרו`
                 : `${daysLeft} days left`),

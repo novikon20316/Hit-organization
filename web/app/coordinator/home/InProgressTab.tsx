@@ -102,7 +102,9 @@ export function InProgressTab({ projects, onChanged }: InProgressTabProps) {
   };
 
   const daysUntilDueLabel = (daysLeft: number) =>
-    lang === 'he'
+    daysLeft < 0
+      ? (lang === 'he' ? `עברו ${-daysLeft} ימים מתאריך היעד` : `${-daysLeft} days since the due date`)
+    : lang === 'he'
       ? `${daysLeft} ${Math.abs(daysLeft) === 1 ? 'יום' : 'ימים'} עד תאריך היעד`
       : `${daysLeft} day${Math.abs(daysLeft) === 1 ? '' : 's'} until due date`;
 

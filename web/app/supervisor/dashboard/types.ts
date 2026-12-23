@@ -44,6 +44,12 @@ export function isThesisExamStep(m: { thesisExamFlow?: boolean; status?: string 
   return !!m?.thesisExamFlow && !!m.status?.startsWith('exam_');
 }
 
+/** Past its date, only a milestone the student still has to submit is
+ *  "late"; one already submitted (or a defense already held) is not. */
+export function waitsForStudent(m: { status?: string }): boolean {
+  return !m.status || m.status === 'pending' || m.status === 'rejected';
+}
+
 export interface MyProjectEnrolledStudent {
   id: string;
   name: string;
