@@ -24,6 +24,7 @@
 // just link to them via the ?modal= param it reads.
 
 import { SidebarShell } from '@/components/dashboard/SidebarShell';
+import { AiCreditBanner } from '@/components/AiCreditBanner';
 import { useAuth } from '@/contexts/AuthContext';
 import { getChromeForRole } from '@/lib/roleChrome';
 
@@ -35,6 +36,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <SidebarShell brand={chrome.brand} sections={chrome.sections} quickActions={chrome.quickActions} theme={chrome.theme}>
+      <AiCreditBanner />
       {children}
     </SidebarShell>
   );

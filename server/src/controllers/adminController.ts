@@ -13,6 +13,8 @@ import { clientMessage } from '../utils/clientError.js';
 import { VALID_ROLES, generateTempPassword, setTempPasswordHash, activatePlaceholderStaff } from '../services/userImportExport.js';
 import { blockSignIn } from '../services/accountSignIn.js';
 import { listPendingLockouts, liftLockout, clearStalePendingIncident } from '../services/loginSecurity.js';
+import { getAiCreditStatus } from '../services/aiCredit.js';
+import { pingModel } from '../services/anthropicClient.js';
 import { getSystemHealth, getDeliveryLog, DELIVERY_CHANNELS, type DeliveryChannel } from '../services/systemHealth.js';
 import { eraseProjectDirectly } from '../services/projectErasure.js';
 import { logAuditEvent } from '../services/auditLog.js';
@@ -1653,6 +1655,25 @@ export const getSystemHealthAdmin = async (req: AuthenticatedRequest, res: Respo
   } catch (error: any) {
     console.error('getSystemHealthAdmin error:', error);
     return res.status(500).json({ message: L(req, 'Failed to load system health.', 'טעינת מצב המערכת נכשלה.') });
+  }
+};
+
+/**
+ * GET  /api/admin/ai-credit        whether the AI account ran out of credit
+ * POST /api/admin/ai-credit/check  asks the AI service now, then the same
+ * system_admin only (services/aiCredit.ts).
+ */
+export const getAiCreditAdmin = async (req: AuthenticatedRequest, res: Response) => {
+  if (!hasAnyRole(req.user, ['system_admin'])) {
+    await logPermissionDenied(req, 'system', 'ai-credit');
+    return res.status(403).json({ message: L(req, 'Access denied: system_admin only.', 'הגישה נדחתה: מנהל מערכת בלבד.') });
+  }
+  try {
+    const works = req.method === 'POST' ? await pingModel() : null;
+    return res.status(200).json({ ...(await getAiCreditStatus()), works });
+  } catch (error: any) {
+    console.error('getAiCreditAdmin error:', error);
+    return res.status(500).json({ message: L(req, 'Failed to check the AI credit.', 'בדיקת הקרדיט של ה-AI נכשלה.') });
   }
 };
 

@@ -33,6 +33,7 @@ import { staffFacultyMajorLabel, type ScopeRule, type CoordinatorScope } from '.
 import type { RoleFacultyField } from '../../constants/roleFacultyPicker';
 import { getProgramByKey } from '../../constants/faculties';
 import { VALID_ROLES, isStaff } from '../../firebase/roles';
+import { AiCreditBanner } from '@/components/AiCreditBanner';
 import {
   TopBar,
   StatCard,
@@ -1296,6 +1297,10 @@ export default function PanelScreen() {
           unsubNotifsRef.current?.();
         }}
       />
+
+      <View style={{ paddingHorizontal: 16 }}>
+        <AiCreditBanner lang={lang} />
+      </View>
 
       <View style={styles.hero}>
         <Text style={[styles.heroTitle, isRtl && styles.textRight]}>

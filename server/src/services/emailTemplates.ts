@@ -97,6 +97,7 @@ export type NotificationType =
   | 'temp_password_issued'
   | 'suspicious_login_admin_alert'
   | 'system_error_admin_alert'
+  | 'ai_credit_empty'
   | 'two_factor_enforcement_notice'
   // The student's view-only final report link, sent once their final grade
   // is approved — see services/finalReport.ts.
@@ -819,6 +820,23 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
         ${d.location ? `<li>Approximate location: ${d.location}</li>` : ''}
       </ul>
       <p>The account remains disabled pending manual review. Open the admin panel for further detail and to restore access if needed.</p>
+    `,
+  },
+
+  ai_credit_empty: {
+    subjectHe: '💳 נגמר הקרדיט של ה-AI במערכת',
+    subjectEn: '💳 The System\'s AI Credit Has Run Out',
+    bodyHe: (d) => `
+      <p>שלום ${d.name || ''},</p>
+      <p>נגמר הקרדיט בחשבון ה-AI, ולכן המלצות ה-AI למנחים, עוזר ה-AI וניתוח התקלות אינם פועלים כרגע. שאר המערכת פועלת כרגיל.</p>
+      <p><a href="${d.creditUrl || ''}">להוספת קרדיט</a></p>
+      <p>לאחר ההוספה, לחצו "בדיקה עכשיו" בהודעה שבעמוד הבית של מנהל המערכת.</p>
+    `,
+    bodyEn: (d) => `
+      <p>Hello ${d.name || ''},</p>
+      <p>The AI account has run out of credit, so AI suggestions for supervisors, the AI assistant and error analysis are not working right now. The rest of the system works as usual.</p>
+      <p><a href="${d.creditUrl || ''}">Add credit</a></p>
+      <p>After adding it, press "Check now" in the notice on the system admin's home page.</p>
     `,
   },
 

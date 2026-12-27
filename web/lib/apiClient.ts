@@ -957,6 +957,16 @@ export const apiClient = {
     return request<SystemHealthResponse>('/api/admin/system-health', { method: 'GET' });
   },
 
+  /** GET /api/admin/ai-credit — system_admin only (server services/aiCredit.ts). */
+  async getAiCredit() {
+    return request<AiCreditStatus>('/api/admin/ai-credit', { method: 'GET' });
+  },
+
+  /** POST /api/admin/ai-credit/check — asks the AI service right now. */
+  async checkAiCredit() {
+    return request<AiCreditStatus>('/api/admin/ai-credit/check', { method: 'POST' });
+  },
+
   /** GET /api/admin/system-health/delivery-log — system_admin only: the
    *  individual sends behind one channel's counters, newest first. */
   async getDeliveryLog(channel: DeliveryChannel) {
@@ -4396,6 +4406,17 @@ export interface WorkflowTemplateReview {
     studentNames: string[];
     changes: Array<{ type: string; nameHe: string; nameEn: string; action: 'update' | 'create' | 'keep_started' | 'keep_removed'; status: string | null; dueBefore: string | null; dueAfter: string | null }>;
   }> | null;
+}
+
+// See server/src/services/aiCredit.ts.
+export interface AiCreditStatus {
+  /** The AI account has no prepaid credit left. */
+  out: boolean;
+  sinceMs: number | null;
+  /** Where to add credit. */
+  url: string;
+  /** Only after a check: whether the AI answered just now. */
+  works: boolean | null;
 }
 
 // See server/src/services/systemHealth.ts.

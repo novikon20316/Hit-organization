@@ -33,6 +33,7 @@ import { db } from '@/src/firebase/firebase';
 import { apiClient } from '@/src/api/apiClient';
 import { TopBar, StatCard } from '@/components/shared';
 import { MaintenanceModal } from '@/components/modals';
+import { AiCreditBanner } from '@/components/AiCreditBanner';
 import { BackgroundHealthCard } from '@/components/BackgroundHealthCard';
 import { RecoveryStatusCard } from '@/components/RecoveryStatusCard';
 import { ap } from '@/constants/theme';
@@ -266,6 +267,7 @@ export default function AdminOverviewScreen() {
         onToggleLang={() => setLang(lang === 'he' ? 'en' : 'he')}
       />
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        <AiCreditBanner lang={lang} />
         <View style={styles.wideTile}>
           <View>
             <Text style={styles.wideTileLabel}>{lang === 'he' ? 'משתמשים מחוברים כעת' : 'Active Now'}</Text>

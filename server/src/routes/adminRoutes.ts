@@ -36,6 +36,7 @@ import {
   getLockedUsers,
   liftLoginLockout,
   getSystemHealthAdmin,
+  getAiCreditAdmin,
   getDeliveryLogAdmin,
 } from '../controllers/adminController.js'
 import { getAllMissingProfileFieldsAdmin, getUserProfileFieldsAdmin, updateUserProfileFieldsAdmin } from '../controllers/profileFieldsController.js';
@@ -122,6 +123,8 @@ router.get('/students-list', verifyToken, listStudentsForScope);
 router.get('/login-security/locked', verifyToken, getLockedUsers);
 // system_admin only — background-job runs + notification delivery counts
 router.get('/system-health', verifyToken, getSystemHealthAdmin);
+router.get('/ai-credit', verifyToken, getAiCreditAdmin);
+router.post('/ai-credit/check', verifyToken, getAiCreditAdmin);
 router.get('/system-health/delivery-log', verifyToken, getDeliveryLogAdmin);
 router.get('/menu-usage', verifyToken, getMenuUsageAdmin);
 router.get('/system/2fa-enforcement-status', verifyToken, getTwoFactorEnforcementStatusAdmin);

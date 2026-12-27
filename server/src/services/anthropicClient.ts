@@ -33,6 +33,41 @@ function describeError(error: unknown): string {
   return `${status}: ${message}${cause}`.replace(/sk-ant-[\w-]+/g, '*****');
 }
 
+/** Anthropic's answer when the account has no prepaid credit left: a 400 (or
+ *  a billing_error) that only the message text sets apart. */
+export function isCreditError(error: unknown): boolean {
+  const e = error as { status?: unknown; message?: unknown } | null;
+  return e?.status === 402 || (e?.status === 400 && /credit balance is too low/i.test(String(e.message)));
+}
+
+/** Records whether the AI account has credit (services/aiCredit.ts), from the
+ *  outcome of a call: its error, or nothing when it worked. Other errors say
+ *  nothing about credit. Never throws. */
+async function reportAiCredit(error?: unknown): Promise<void> {
+  if (error !== undefined && !isCreditError(error)) return;
+  try {
+    const { noteAiCreditOut, noteAiWorked } = await import('./aiCredit.js');
+    await (error === undefined ? noteAiWorked() : noteAiCreditOut());
+  } catch (err) {
+    console.error('reportAiCredit failed:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** The smallest possible call, to find out whether the AI works right now. */
+export async function pingModel(): Promise<boolean> {
+  const anthropic = getClient();
+  if (!anthropic) return false;
+  try {
+    await anthropic.messages.create({ model: 'claude-haiku-5-5', max_tokens: 16, messages: [{ role: 'user', content: 'Reply OK' }] });
+  } catch (error) {
+    console.error(`pingModel error${describeError(error)}`);
+    await reportAiCredit(error);
+    return false;
+  }
+  await reportAiCredit();
+  return true;
+}
+
 function getClient(): Anthropic | null {
   const apiKey = getApiKey();
   if (!apiKey) return null;
@@ -59,12 +94,14 @@ export async function askClaude(params: {
       system: params.system,
       messages: [{ role: 'user', content: params.prompt }],
     });
+    void reportAiCredit();
     // Not content[0]: this model thinks by default, and a thinking block
     // then comes before the text.
     const block = response.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
     return block?.text ?? null;
   } catch (error) {
     console.error(`askClaude error${describeError(error)}`);
+    await reportAiCredit(error);
     return null;
   }
 }
@@ -116,6 +153,7 @@ export async function askAssistantModel(params: {
       body as unknown as Anthropic.MessageCreateParamsNonStreaming,
       { headers: { 'anthropic-beta': 'server-side-fallback-2026-07-01' } },
     );
+    void reportAiCredit();
     if ((response.stop_reason as string) === 'refusal') return { kind: 'refused' };
     const text = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
@@ -125,6 +163,7 @@ export async function askAssistantModel(params: {
     return text ? { kind: 'answer', text } : null;
   } catch (error) {
     console.error(`askAssistantModel error${describeError(error)}`);
+    await reportAiCredit(error);
     return null;
   }
 }
@@ -184,6 +223,7 @@ export async function askStructuredModel(params: {
       body as unknown as Anthropic.MessageCreateParamsNonStreaming,
       { headers: { 'anthropic-beta': 'server-side-fallback-2026-07-01' }, timeout: 170_000 },
     );
+    void reportAiCredit();
     if ((response.stop_reason as string) === 'refusal') return { kind: 'refused' };
     if (response.stop_reason === 'max_tokens') return { kind: 'truncated' };
     // The reply didn't match the schema — never use it.
@@ -197,6 +237,7 @@ export async function askStructuredModel(params: {
     return { kind: 'json', data: JSON.parse(text) };
   } catch (error) {
     console.error(`askStructuredModel error${describeError(error)}`);
+    await reportAiCredit(error);
     return null;
   }
 }

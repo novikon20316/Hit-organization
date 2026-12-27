@@ -46,6 +46,7 @@ const SECURITY_TYPES = new Set<NotificationType>([
   'temp_password_issued',
   'suspicious_login_admin_alert',
   'system_error_admin_alert',
+  'ai_credit_empty',
   'two_factor_enforcement_notice',
 ]);
 
