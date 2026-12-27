@@ -1832,6 +1832,7 @@ export const apiClient = {
         projects: Array<{
           id: string; titleHe: string; titleEn: string; descriptionHe: string; descriptionEn: string;
           projectTypes: string[]; major: string | null; remainingCapacity: number;
+          prerequisites?: Array<{ subject: string; minGrade?: number }>; requiredSkills?: string[];
         }>;
       }>;
     }>('/api/student/browse-supervisors', { method: 'GET' });

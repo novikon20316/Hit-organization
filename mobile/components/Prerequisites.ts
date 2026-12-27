@@ -82,3 +82,17 @@ export function meetsPrerequisite(pr: PrerequisiteSpec, completed: CompletedCour
   if (pr.minGrade == null) return true;
   return done.grade != null && done.grade >= pr.minGrade;
 }
+
+/** The note shown to a student whose record is missing some of a project's
+ *  prerequisites, or null when none are. A warning, not a block: the record is
+ *  often incomplete, and the gradesheet sent with an application is what
+ *  proves the courses. `applies` is false where they join with no application. */
+export function missingPrerequisitesNote(rawPrerequisites: unknown, completed: CompletedCourse[], lang: 'he' | 'en', applies = true): string | null {
+  const missing = normalizePrerequisites(rawPrerequisites).filter((pr) => !meetsPrerequisite(pr, completed));
+  if (missing.length === 0) return null;
+  const list = missing.map((c) => formatPrerequisite(c, lang)).join(', ');
+  if (lang === 'he') {
+    return `דרישות קדם שעדיין לא רשומות אצלך במערכת: ${list}.${applies ? ' אפשר להגיש בכל זאת, והדרישות ייבדקו מול גיליון הציונים שתצרף/י.' : ''}`;
+  }
+  return `Prerequisites not in your record yet: ${list}.${applies ? ' You can still apply; they will be checked against the gradesheet you attach.' : ''}`;
+}

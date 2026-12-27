@@ -18,6 +18,7 @@ import { auth, db } from '../../src/firebase/firebase';
 import { tx, type Lang } from '../../components/i18n';
 import { apiClient } from '../../src/api/apiClient';
 import type { DegreeType, PendingApplication } from '@/types';
+import { formatPrerequisite, missingPrerequisitesNote, normalizePrerequisites, type CompletedCourse, type PrerequisiteSpec } from '@/components/Prerequisites';
 import ApplicationStatusCard from '@/components/ApplicationStatusCard';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FieldGuideOverlay } from '@/components/guidance/FieldGuideOverlay';
@@ -38,6 +39,8 @@ interface BrowseSupervisorProject {
   projectTypes: string[];
   major: string | null;
   remainingCapacity: number;
+  prerequisites?: PrerequisiteSpec[];
+  requiredSkills?: string[];
 }
 
 interface BrowseSupervisorEntry {
@@ -56,6 +59,7 @@ interface Props {
   // picker below to a choice the server will actually accept.
   studentEffectiveTrack: 'project' | 'thesis';
   pendingApplications: PendingApplication[];
+  completedCourses?: CompletedCourse[];
   supervisorSelectionRequiresApproval: boolean;
   onApplicationsChanged: () => void;
 }
@@ -81,8 +85,12 @@ async function uploadFile(uri: string): Promise<string> {
   return response.data.url;
 }
 
-export default function BrowseSupervisors({ lang, isRtl, studentFaculty, studentDegree, studentEffectiveTrack, pendingApplications, supervisorSelectionRequiresApproval, onApplicationsChanged }: Props) {
+export default function BrowseSupervisors({ lang, isRtl, studentFaculty, studentDegree, studentEffectiveTrack, pendingApplications, completedCourses = [], supervisorSelectionRequiresApproval, onApplicationsChanged }: Props) {
   const appliedProjectIds = useMemo(() => pendingApplications.map((a) => a.projectId), [pendingApplications]);
+
+  // Someone joining directly attaches no gradesheet, so the note leaves that part out.
+  const missingNote = (p: BrowseSupervisorProject) =>
+    missingPrerequisitesNote(p.prerequisites, completedCourses, lang, supervisorSelectionRequiresApproval);
 
   const [supervisors, setSupervisors] = useState<BrowseSupervisorEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -326,6 +334,19 @@ export default function BrowseSupervisors({ lang, isRtl, studentFaculty, student
                           <Text style={{ marginTop: 2, fontSize: 12, color: '#8899BB' }}>
                             👥 {lang === 'he' ? 'מקומות פנויים:' : 'Open seats:'} {p.remainingCapacity}
                           </Text>
+                          {normalizePrerequisites(p.prerequisites).length > 0 && (
+                            <Text style={{ marginTop: 2, fontSize: 12, color: '#8899BB' }}>
+                              📚 {lang === 'he' ? 'דרישות קדם:' : 'Prerequisites:'} {normalizePrerequisites(p.prerequisites).map((pr) => formatPrerequisite(pr, lang)).join(', ')}
+                            </Text>
+                          )}
+                          {(p.requiredSkills ?? []).length > 0 && (
+                            <Text style={{ marginTop: 2, fontSize: 12, color: '#8899BB' }}>
+                              🛠️ {lang === 'he' ? 'כישורים נדרשים:' : 'Required skills:'} {(p.requiredSkills ?? []).join(', ')}
+                            </Text>
+                          )}
+                          {!alreadyApplied && missingNote(p) && (
+                            <Text style={{ color: '#B45309', fontSize: 12, marginTop: 6, textAlign: isRtl ? 'right' : 'left' }}>⚠️ {missingNote(p)}</Text>
+                          )}
                           {alreadyApplied ? (
                             <View style={{ marginTop: 8, backgroundColor: '#F59E0B', borderRadius: 8, paddingVertical: 8, alignItems: 'center' }}>
                               <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>
@@ -376,6 +397,9 @@ export default function BrowseSupervisors({ lang, isRtl, studentFaculty, student
                 ><Text style={{ fontSize: 16 }}>✕</Text></Pressable>
               </View>
               {applyTarget && <Text style={{ marginTop: 4, fontSize: 13, color: '#8899BB' }}>{lang === 'he' ? applyTarget.titleHe : applyTarget.titleEn}</Text>}
+              {applyTarget && missingNote(applyTarget) && (
+                <Text style={{ color: '#B45309', fontSize: 13, marginTop: 10, textAlign: isRtl ? 'right' : 'left' }}>⚠️ {missingNote(applyTarget)}</Text>
+              )}
 
               {applyTarget && applyTarget.projectTypes.length > 1 && (
                 <FieldGuideTarget fieldKey="track">
@@ -481,6 +505,9 @@ export default function BrowseSupervisors({ lang, isRtl, studentFaculty, student
               <Text style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>
                 {lang === 'he' ? `האם להצטרף ל"${joinTarget.titleHe}"? הצטרפות זו מיידית וללא צורך באישור.` : `Join "${joinTarget.titleEn}"? This enrolls you immediately, no approval needed.`}
               </Text>
+            )}
+            {joinTarget && missingNote(joinTarget) && (
+              <Text style={{ color: '#B45309', fontSize: 13, marginTop: 10, textAlign: isRtl ? 'right' : 'left' }}>⚠️ {missingNote(joinTarget)}</Text>
             )}
             {joinError && <Text style={{ marginTop: 8, fontSize: 13, color: '#EF4444' }}>{joinError}</Text>}
             <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>

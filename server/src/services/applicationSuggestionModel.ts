@@ -32,8 +32,14 @@ import type { PrerequisiteSpec } from './prerequisites.js';
 const MODEL = 'claude-opus-5-6';
 const DOWNLOAD_TIMEOUT_MS = 20_000;
 /** A HIT gradesheet prints a failed course as just a low number, with nothing
- *  marking it as failed, so the pass mark is applied here. */
-const PASS_GRADE = 60;
+ *  marking it as failed, so the pass mark is applied here. It goes by the
+ *  degree the GRADESHEET is from: a master's student often applies with the
+ *  bachelor's one. */
+const PASS_GRADE = { bachelors: 60, masters: 65 };
+type Degree = keyof typeof PASS_GRADE;
+/** HIT gradesheets don't print the degree. More credit points than any
+ *  master's degree has means it's the bachelor's one. */
+const MOST_MASTERS_CREDITS = 70;
 /** Same limit as the upload endpoint (applicationController.ts). */
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
@@ -78,6 +84,7 @@ export interface GradesheetCourse {
 
 export interface GradesheetReading {
   courses: GradesheetCourse[];
+  passGrade: number;
   /** Printed total of credits EARNED. */
   printedTotalCredits: number | null;
   /** Printed total of credits REGISTERED for (HIT: סה"כ נ"ז אליהן נרשם). It
@@ -99,9 +106,10 @@ const NULLABLE_NUMBER = { anyOf: [{ type: 'number' }, { type: 'null' }] };
 const GRADESHEET_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['isGradesheet', 'courses', 'printedTotalCredits', 'printedRegisteredCredits', 'printedAverage', 'matches'],
+  required: ['isGradesheet', 'degree', 'courses', 'printedTotalCredits', 'printedRegisteredCredits', 'printedAverage', 'matches'],
   properties: {
     isGradesheet: { type: 'boolean' },
+    degree: { type: 'string', enum: ['bachelors', 'masters', 'unknown'] },
     courses: {
       type: 'array',
       items: {
@@ -139,6 +147,8 @@ const GRADESHEET_SCHEMA = {
 const GRADESHEET_SYSTEM = `You read a university student's gradesheet (transcript), usually in Hebrew, and copy it into structured data. Another program does all calculations and decisions, so report exactly what is printed.
 
 isGradesheet: false if the document is not a gradesheet; then leave the lists empty.
+
+degree: the degree these courses were taken for, only if the sheet says so: "bachelors" (תואר ראשון, בוגר, B.Sc., B.A.) or "masters" (תואר שני, מוסמך, M.Sc., M.A.). Otherwise "unknown"; don't infer it from the course names.
 
 courses: every course row, on every page, numbered from 1.
 - subject: the course name. Right-to-left text can come out scrambled, with a number stuck to the wrong word or the start of the name moved: "למדעי המחשב1מתמטיקה בדידה" is "מתמטיקה בדידה 1 למדעי המחשב", and "2אלגברה" is "אלגברה 2". Use how the page looks and write the name in its natural order, keeping its number.
@@ -221,10 +231,17 @@ const inRange = (v: unknown, max: number): number | null =>
 
 /** Checks the AI's reply before any of it is used: impossible grades or
  *  credits become null, rows with a duplicate number are dropped, and a grade
- *  below the pass mark is a failed course whatever the AI called it. */
-export function parseGradesheetReading(data: unknown): GradesheetReading | null {
+ *  below the pass mark is a failed course whatever the AI called it.
+ *  When the sheet names no degree, the student's own degree and the number of
+ *  credit points on the sheet decide the pass mark. */
+export function parseGradesheetReading(data: unknown, studentDegree?: string): GradesheetReading | null {
   const d = data as Record<string, any> | null;
   if (!d || d.isGradesheet !== true || !Array.isArray(d.courses) || !Array.isArray(d.matches)) return null;
+  const creditsOnSheet = d.courses.reduce((sum: number, c: any) => sum + (inRange(c?.credits, 60) ?? 0), 0);
+  const degree: Degree = d.degree === 'bachelors' || d.degree === 'masters'
+    ? d.degree
+    : studentDegree === 'masters' && creditsOnSheet <= MOST_MASTERS_CREDITS ? 'masters' : 'bachelors';
+  const passGrade = PASS_GRADE[degree];
   const courses = new Map<number, GradesheetCourse>();
   for (const c of d.courses) {
     if (!Number.isInteger(c?.number) || courses.has(c.number)) continue;
@@ -236,12 +253,13 @@ export function parseGradesheetReading(data: unknown): GradesheetReading | null 
       subject: c.subject.trim(),
       grade,
       credits: inRange(c.credits, 60),
-      status: c.status === 'passed' && grade !== null && grade < PASS_GRADE ? 'failed' : c.status,
+      status: c.status === 'passed' && grade !== null && grade < passGrade ? 'failed' : c.status,
     });
   }
   if (courses.size === 0) return null;
   return {
     courses: [...courses.values()],
+    passGrade,
     printedTotalCredits: inRange(d.printedTotalCredits, 1000),
     printedRegisteredCredits: inRange(d.printedRegisteredCredits, 1000),
     printedAverage: inRange(d.printedAverage, 100),
@@ -263,7 +281,7 @@ type GradesheetResult =
  *  both calls: the prerequisites first, then the required skills. */
 const needsOf = (r: ProjectRequirements) => [...r.prerequisites.map((p) => p.subject), ...r.requiredSkills];
 
-async function readGradesheet(url: string, needs: string[]): Promise<GradesheetResult> {
+async function readGradesheet(url: string, needs: string[], studentDegree?: string): Promise<GradesheetResult> {
   const pdf = await downloadPdf(url);
   if (!pdf) return { ok: false, why: 'file' };
   const reply = await askStructuredModel({
@@ -277,7 +295,7 @@ async function readGradesheet(url: string, needs: string[]): Promise<GradesheetR
     effort: 'medium',
   });
   if (reply?.kind !== 'json') return { ok: false, why: 'ai' };
-  const reading = parseGradesheetReading(reply.data);
+  const reading = parseGradesheetReading(reply.data, studentDegree);
   return reading ? { ok: true, reading } : { ok: false, why: 'not_gradesheet' };
 }
 
@@ -286,7 +304,7 @@ export interface CvReading {
   requirements: Array<{ number: number; result: 'shown' | 'not_shown' | 'unclear'; evidence: BilingualText | null }>;
 }
 
-type CvResult = { ok: true; reading: CvReading } | { ok: false };
+type CvResult = { ok: true; reading: CvReading } | { ok: false; why: 'file' | 'ai' | 'not_cv' };
 
 const bilingual = (he: unknown, en: unknown): BilingualText | null =>
   typeof he === 'string' && typeof en === 'string' && he.trim() && en.trim() ? { he: he.trim(), en: en.trim() } : null;
@@ -304,7 +322,7 @@ export function parseCvReading(data: unknown): CvReading | null {
 
 async function readCv(url: string, projectTitle: string, needs: string[]): Promise<CvResult> {
   const pdf = await downloadPdf(url);
-  if (!pdf) return { ok: false };
+  if (!pdf) return { ok: false, why: 'file' };
   const reply = await askStructuredModel({
     model: MODEL,
     system: CV_SYSTEM,
@@ -315,8 +333,9 @@ async function readCv(url: string, projectTitle: string, needs: string[]): Promi
     schema: CV_SCHEMA,
     effort: 'medium',
   });
-  const reading = reply?.kind === 'json' ? parseCvReading(reply.data) : null;
-  return reading ? { ok: true, reading } : { ok: false };
+  if (reply?.kind !== 'json') return { ok: false, why: 'ai' };
+  const reading = parseCvReading(reply.data);
+  return reading ? { ok: true, reading } : { ok: false, why: 'not_cv' };
 }
 
 // ─── Deciding (plain code) ───────────────────────────────────────────────────
@@ -344,11 +363,17 @@ function creditsMisread(reading: GradesheetReading): number {
   return Math.min(...gaps);
 }
 
+const CV_PROBLEM = {
+  file: { he: 'לא ניתן היה לפתוח את קורות החיים', en: 'the CV file could not be opened' },
+  ai: { he: 'לא נבדק, כי שירות ה-AI אינו זמין כרגע', en: 'not checked, because the AI service is unavailable right now' },
+  not_cv: { he: 'הקובץ שהועלה אינו נראה כקורות חיים', en: 'the uploaded file does not look like a CV' },
+} satisfies Record<string, BilingualText>;
+
 /** Knowledge a gradesheet doesn't show, looked for in the CV. */
 function checkInCv(id: string, name: string, number: number, cv: CvResult): SuggestionReason {
   const line = (passed: boolean | null, he: string, en: string): SuggestionReason =>
     ({ id, passed, text: { he: `${name}: ${he}`, en: `${name}: ${en}` } });
-  if (!cv.ok) return line(null, 'לא ניתן היה לקרוא את קורות החיים', 'the CV could not be read');
+  if (!cv.ok) return line(null, CV_PROBLEM[cv.why].he, CV_PROBLEM[cv.why].en);
   const found = cv.reading.requirements.find((r) => r.number === number);
   const because = { he: found?.evidence ? ` (${found.evidence.he})` : '', en: found?.evidence ? ` (${found.evidence.en})` : '' };
   if (found?.result === 'shown') return line(true, `מופיע בקורות החיים${because.he}`, `shown in the CV${because.en}`);
@@ -402,8 +427,12 @@ function checkPrerequisite(p: PrerequisiteSpec, index: number, reading: Gradeshe
 
   const passed = passedCourses(rows);
   if (passed.length === 0) {
-    return rows.some((c) => c.status === 'in_progress')
-      ? line(false, 'הקורס טרם הושלם', 'the course is not completed yet')
+    if (rows.some((c) => c.status === 'in_progress')) {
+      return line(false, 'הקורס טרם הושלם', 'the course is not completed yet');
+    }
+    const low = rows.map((c) => c.grade).filter((g): g is number => g !== null && g < reading.passGrade);
+    return low.length > 0
+      ? line(false, `הקורס לא עבר בהצלחה (ציון ${low.join(', ')}, ציון עובר ${reading.passGrade})`, `the course was not passed (grade ${low.join(', ')}, pass mark ${reading.passGrade})`)
       : line(false, 'הקורס לא עבר בהצלחה', 'the course was not passed');
   }
   const grades = passed.map((c) => c.grade).filter((g): g is number => g !== null);
@@ -525,10 +554,11 @@ export async function suggestForApplication(params: {
   cvUrl: string;
   requirements: ProjectRequirements;
   projectTitle: string;
+  studentDegree?: string;
 }): Promise<{ suggestion: ApplicationSuggestion; courses: GradesheetCourse[] }> {
   const needs = needsOf(params.requirements);
   const [gradesheet, cv] = await Promise.all([
-    readGradesheet(params.transcriptUrl, needs),
+    readGradesheet(params.transcriptUrl, needs, params.studentDegree),
     readCv(params.cvUrl, params.projectTitle, needs),
   ]);
   return {

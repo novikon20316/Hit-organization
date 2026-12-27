@@ -6,7 +6,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, ApiError } from '@/lib/apiClient';
-import { normalizePrerequisites, formatPrerequisite, meetsPrerequisite, type CompletedCourse } from '@/lib/prerequisites';
+import { normalizePrerequisites, formatPrerequisite, meetsPrerequisite, missingPrerequisitesNote, type CompletedCourse } from '@/lib/prerequisites';
 import { CompletedCoursesList } from './CompletedCoursesList';
 import { ApplicationStatusCard } from './ApplicationStatusCard';
 import { useModalA11y } from '@/hooks/useModalA11y';
@@ -71,17 +71,7 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
   // prerequisite with a minGrade is only met if the recorded grade meets
   // it, not just by having taken the course.
   const getMissingCourses = (p: ProjectProposal) => normalizePrerequisites(p.prerequisites).filter((pr) => !meetsPrerequisite(pr, completedCourses));
-
-  // A warning, not a block: the record is often incomplete, and the
-  // gradesheet sent with the application is what proves the courses.
-  const missingCoursesNote = (p: ProjectProposal): string | null => {
-    const missing = getMissingCourses(p);
-    if (missing.length === 0) return null;
-    const list = missing.map((c) => formatPrerequisite(c, lang)).join(', ');
-    return lang === 'he'
-      ? `דרישות קדם שעדיין לא רשומות אצלך במערכת: ${list}. אפשר להגיש בכל זאת, והדרישות ייבדקו מול גיליון הציונים שתצרף/י.`
-      : `Prerequisites not in your record yet: ${list}. You can still apply; they will be checked against the gradesheet you attach.`;
-  };
+  const missingCoursesNote = (p: ProjectProposal) => missingPrerequisitesNote(p.prerequisites, completedCourses, lang);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();

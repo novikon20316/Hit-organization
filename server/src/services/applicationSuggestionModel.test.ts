@@ -10,6 +10,7 @@ const reading = (over: Partial<GradesheetReading> = {}): { ok: true; reading: Gr
   ok: true,
   reading: {
     courses: [course(1, 'אלגוריתמים', 85, 5), course(2, 'מבני נתונים', 72, 4.5), course(3, 'אנגלית', null, 2)],
+    passGrade: 60,
     printedTotalCredits: null,
     printedRegisteredCredits: null,
     printedAverage: null,
@@ -26,7 +27,7 @@ const cvWith = (...results: Array<'shown' | 'not_shown' | 'unclear'>) => ({
   ok: true as const,
   reading: { summary: null, requirements: results.map((result, i) => ({ number: i + 1, result, evidence: result === 'shown' ? { he: 'רישיון', en: 'pilot licence' } : null })) },
 });
-const buildSuggestion = (r: Parameters<typeof build>[0], g: Parameters<typeof build>[1], cv: Parameters<typeof build>[2] = { ok: false }) => build(r, g, cv);
+const buildSuggestion = (r: Parameters<typeof build>[0], g: Parameters<typeof build>[1], cv: Parameters<typeof build>[2] = { ok: false, why: 'file' }) => build(r, g, cv);
 
 test('YES when every prerequisite and minimum grade is met', () => {
   const r = buildSuggestion(need({ prerequisites: [{ subject: 'Algorithms', minGrade: 85 }, { subject: 'Data Structures' }] }), reading());
@@ -146,7 +147,7 @@ test('outside knowledge is decided by the CV', () => {
   assert.match(yes.reasons[0]!.text.en, /shown in the CV \(pilot licence\)/);
   assert.equal(buildSuggestion(skills, notCourse, cvWith('not_shown')).suggestion, 'no');
   assert.equal(buildSuggestion(skills, notCourse, cvWith('unclear')).suggestion, null);
-  assert.equal(buildSuggestion(skills, notCourse, { ok: false }).suggestion, null, 'unreadable CV');
+  assert.equal(buildSuggestion(skills, notCourse, { ok: false, why: 'file' }).suggestion, null, 'unreadable CV');
   assert.equal(buildSuggestion(skills, notCourse, cvWith()).suggestion, null, 'the AI skipped it');
   // The same thing typed under Prerequisites, without and with a grade.
   assert.equal(buildSuggestion(need({ prerequisites: [{ subject: 'Flying drones' }] }), notCourse, cvWith('shown')).suggestion, 'yes');
@@ -194,4 +195,31 @@ test('a prerequisite line says it is a required course', () => {
   const { text } = buildSuggestion(need({ prerequisites: [{ subject: 'Algebra 2' }] }), g).reasons[0]!;
   assert.equal(text.en, 'Required course "Algebra 2": the course is not on the gradesheet');
   assert.equal(text.he, 'קורס נדרש "Algebra 2": הקורס לא מופיע בגיליון הציונים');
+});
+
+test('the AI being down is not blamed on the CV', () => {
+  const down = { ok: false as const, why: 'ai' as const };
+  const r = buildSuggestion(need({ requiredSkills: ['Python'] }), down, down);
+  assert.equal(r.suggestion, null);
+  assert.equal(r.reasons[0]!.text.en, 'Python: not checked, because the AI service is unavailable right now');
+});
+
+test('the pass mark is 65 on a master\'s gradesheet and 60 on a bachelor\'s one', () => {
+  const status = (degree: string, studentDegree: string, grade: number) => parseGradesheetReading({
+    isGradesheet: true, degree, matches: [], courses: [{ number: 1, subject: 'A', grade, credits: 5, status: 'passed' }],
+  }, studentDegree)!.courses[0]!.status;
+  assert.equal(status('masters', 'masters', 64), 'failed');
+  assert.equal(status('masters', 'masters', 65), 'passed');
+  assert.equal(status('bachelors', 'masters', 62), 'passed', 'a master\'s student with the bachelor\'s gradesheet');
+  assert.equal(status('unknown', 'masters', 62), 'failed');
+  assert.equal(status('unknown', 'bachelors', 62), 'passed');
+  const many = Array.from({ length: 24 }, (_, i) => ({ number: i + 1, subject: `C${i}`, grade: 62, credits: 5, status: 'passed' }));
+  assert.equal(parseGradesheetReading({ isGradesheet: true, degree: 'unknown', matches: [], courses: many }, 'masters')!.passGrade, 60, '120 credits: the bachelor\'s gradesheet');
+});
+
+test('a failed course shows its grade and the pass mark', () => {
+  const g = reading({ passGrade: 65, courses: [course(1, 'X', 62, 3, 'failed')] });
+  const line = buildSuggestion(need({ prerequisites: [{ subject: 'X' }] }), g).reasons[0]!;
+  assert.equal(line.passed, false);
+  assert.match(line.text.en, /not passed \(grade 62, pass mark 65\)/);
 });

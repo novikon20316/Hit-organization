@@ -292,7 +292,7 @@ export const applyApplication = async(req:AuthenticatedRequest,res:Response) =>{
         // directly with any projectId. `?? [scalar]` keeps this correct
         // against pre-migration projects that only ever had the single
         // scalar degreeType/projectType field, no arrays yet.
-        if (projectData.status && projectData.status !== 'active') {
+        if (projectData.isArchived || (projectData.status && projectData.status !== 'active')) {
         return res.status(400).json({ success: false, message: L(req, 'This project is no longer accepting applications.', 'פרויקט זה אינו מקבל בקשות הצטרפות יותר.') });
         }
 
@@ -408,7 +408,7 @@ export const applyApplication = async(req:AuthenticatedRequest,res:Response) =>{
         // it doesn't finish, the supervisor can run it from the application
         // card (refreshApplicationSuggestion below). The courses it read also
         // fill in the student's own completedCourses/accumulatedCredits.
-        suggestForApplication(suggestionInput({ transcriptUrl, cvUrl }, projectData))
+        suggestForApplication(suggestionInput({ transcriptUrl, cvUrl, degreeType: studentData.degreeType }, projectData))
             .then(async ({ suggestion, courses }) => {
                 await newApplicationRef.update({ aiSuggestion: suggestion });
                 await mergeExtractedGradesIntoCompletedCourses(studentId, courses);
@@ -425,12 +425,13 @@ export const applyApplication = async(req:AuthenticatedRequest,res:Response) =>{
 };
 
 function suggestionInput(
-    application: { transcriptUrl?: string; cvUrl?: string },
+    application: { transcriptUrl?: string; cvUrl?: string; degreeType?: string },
     projectData: admin.firestore.DocumentData,
 ): Parameters<typeof suggestForApplication>[0] {
     return {
         transcriptUrl: application.transcriptUrl ?? '',
         cvUrl: application.cvUrl ?? '',
+        studentDegree: application.degreeType ?? '',
         requirements: {
             // normalizePrerequisites also accepts the legacy plain string[]
             // shape, for any project created before minGrade shipped.

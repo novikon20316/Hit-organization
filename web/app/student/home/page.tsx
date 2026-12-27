@@ -127,6 +127,7 @@ function StudentHomeContent() {
               studentDegree={studentDegree}
               studentEffectiveTrack={studentEffectiveTrack}
               pendingApplications={pendingApplications}
+              completedCourses={studentCompletedCourses}
               supervisorSelectionRequiresApproval={supervisorSelectionRequiresApproval}
               onApplicationsChanged={refresh}
             />

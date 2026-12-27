@@ -9,6 +9,7 @@ import {
 } from '../services/workflowTemplates.js';
 import { computeProjectFinalGrade } from '../services/gradeEngine.js';
 import { isGradeReleasedToStudent } from '../services/milestoneVisibility.js';
+import { normalizePrerequisites, type PrerequisiteSpec } from '../services/prerequisites.js';
 import { enrollStudentInProject } from '../services/projectEnrollment.js';
 import { resolveEffectiveTrack } from '../config/studentTrack.js';
 import { L } from '../utils/localize.js';
@@ -235,6 +236,7 @@ export const getBrowseSupervisors = async (req: AuthenticatedRequest, res: Respo
       projects: Array<{
         id: string; titleHe: string; titleEn: string; descriptionHe: string; descriptionEn: string;
         projectTypes: string[]; major: string | null; remainingCapacity: number;
+        prerequisites: PrerequisiteSpec[]; requiredSkills: string[];
       }>;
     }> = {};
 
@@ -258,6 +260,8 @@ export const getBrowseSupervisors = async (req: AuthenticatedRequest, res: Respo
         projectTypes: p.projectTypes ?? (p.projectType ? [p.projectType] : []),
         major: p.major ?? null,
         remainingCapacity: capacity - (p.enrolledStudentIds ?? []).length,
+        prerequisites: normalizePrerequisites(p.prerequisites),
+        requiredSkills: Array.isArray(p.requiredSkills) ? p.requiredSkills : [],
       });
     });
 

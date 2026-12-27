@@ -139,6 +139,7 @@ export default function StudentHome() {
           studentDegree={studentDegree}
           studentEffectiveTrack={studentEffectiveTrack}
           pendingApplications={pendingApplications}
+          completedCourses={studentCompletedCourses}
           supervisorSelectionRequiresApproval={supervisorSelectionRequiresApproval}
           onApplicationsChanged={refresh}
         />

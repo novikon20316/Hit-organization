@@ -14,6 +14,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient, ApiError } from '@/lib/apiClient';
+import { formatPrerequisite, missingPrerequisitesNote, normalizePrerequisites, type CompletedCourse, type PrerequisiteSpec } from '@/lib/prerequisites';
 import { ApplicationStatusCard } from './ApplicationStatusCard';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import type { DegreeType, PendingApplication } from './types';
@@ -35,6 +36,8 @@ interface BrowseSupervisorProject {
   projectTypes: string[];
   major: string | null;
   remainingCapacity: number;
+  prerequisites?: PrerequisiteSpec[];
+  requiredSkills?: string[];
 }
 
 interface BrowseSupervisorEntry {
@@ -51,13 +54,18 @@ interface BrowseSupervisorsProps {
   // below to a choice the server will actually accept.
   studentEffectiveTrack: 'project' | 'thesis';
   pendingApplications: PendingApplication[];
+  completedCourses?: CompletedCourse[];
   supervisorSelectionRequiresApproval: boolean;
   onApplicationsChanged: () => void;
 }
 
-export function BrowseSupervisors({ studentFaculty, studentDegree, studentEffectiveTrack, pendingApplications, supervisorSelectionRequiresApproval, onApplicationsChanged }: BrowseSupervisorsProps) {
+export function BrowseSupervisors({ studentFaculty, studentDegree, studentEffectiveTrack, pendingApplications, completedCourses = [], supervisorSelectionRequiresApproval, onApplicationsChanged }: BrowseSupervisorsProps) {
   const { lang, t } = useLanguage();
   const appliedProjectIds = useMemo(() => pendingApplications.map((a) => a.projectId), [pendingApplications]);
+
+  // Someone joining directly attaches no gradesheet, so the note leaves that part out.
+  const missingNote = (p: BrowseSupervisorProject) =>
+    missingPrerequisitesNote(p.prerequisites, completedCourses, lang, supervisorSelectionRequiresApproval);
 
   const [supervisors, setSupervisors] = useState<BrowseSupervisorEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -306,6 +314,20 @@ export function BrowseSupervisors({ studentFaculty, studentDegree, studentEffect
                             <p className="mt-1 text-xs text-student-on-surface-variant">
                               👥 {lang === 'he' ? 'מקומות פנויים:' : 'Open seats:'} {p.remainingCapacity}
                             </p>
+                            {normalizePrerequisites(p.prerequisites).length > 0 && (
+                              <p className="mt-1 text-xs text-student-on-surface-variant">
+                                📚 {lang === 'he' ? 'דרישות קדם:' : 'Prerequisites:'}{' '}
+                                {normalizePrerequisites(p.prerequisites).map((pr) => formatPrerequisite(pr, lang)).join(', ')}
+                              </p>
+                            )}
+                            {(p.requiredSkills ?? []).length > 0 && (
+                              <p className="mt-1 text-xs text-student-on-surface-variant">
+                                🛠️ {lang === 'he' ? 'כישורים נדרשים:' : 'Required skills:'} {(p.requiredSkills ?? []).join(', ')}
+                              </p>
+                            )}
+                            {!alreadyApplied && missingNote(p) && (
+                              <p className="mt-2 rounded-student bg-amber-100 px-3 py-2 text-xs text-amber-900">⚠️ {missingNote(p)}</p>
+                            )}
 
                             {alreadyApplied ? (
                               <span className="mt-2 inline-block rounded-lg bg-[#F59E0B] px-3 py-2 text-center text-xs font-semibold text-white">
@@ -358,6 +380,9 @@ export function BrowseSupervisors({ studentFaculty, studentDegree, studentEffect
               </button>
             </div>
             <p className="mt-1 text-sm text-student-on-surface-variant">{lang === 'he' ? applyTarget.project.titleHe : applyTarget.project.titleEn}</p>
+            {missingNote(applyTarget.project) && (
+              <p className="mt-3 rounded-student bg-amber-100 px-3 py-2 text-xs text-amber-900">⚠️ {missingNote(applyTarget.project)}</p>
+            )}
 
             {applyTarget.project.projectTypes.length > 1 && (
               <div data-field-guide-id="track" className="mt-4">
@@ -468,6 +493,9 @@ export function BrowseSupervisors({ studentFaculty, studentDegree, studentEffect
                 ? `האם להצטרף ל"${joinTarget.titleHe}"? הצטרפות זו מיידית וללא צורך באישור.`
                 : `Join "${joinTarget.titleEn}"? This enrolls you immediately, no approval needed.`}
             </p>
+            {missingNote(joinTarget) && (
+              <p className="mt-3 rounded-student bg-amber-100 px-3 py-2 text-xs text-amber-900">⚠️ {missingNote(joinTarget)}</p>
+            )}
             {joinError && <p className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{joinError}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <button
