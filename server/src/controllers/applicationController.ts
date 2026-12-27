@@ -9,6 +9,7 @@ import { notifyUser } from '../services/notify.js'
 import { enrollStudentInProject } from '../services/projectEnrollment.js'
 import { resolveEffectiveTrack } from '../config/studentTrack.js'
 import { createMeetingEvent, isCalendarConnected } from '../services/googleCalendarService.js'
+import { deleteUnusedApplicationFiles } from '../services/applicationFiles.js';
 import { L } from '../utils/localize.js';
 import { clientMessage } from '../utils/clientError.js';
 import { authenticatedPathOf, isAuthenticatedCloudinaryUrl, signedUrlForStoredFile, unsignedStoredUrl } from '../services/protectedFiles.js';
@@ -512,6 +513,7 @@ export const withdrawApplication = async(req:AuthenticatedRequest,res:Response) 
             });
         }
         await applyRef.delete();
+        await deleteUnusedApplicationFiles(applicationData, student);
 
         return res.status(200).json({ 
             success: true, 

@@ -188,7 +188,7 @@ export function ApplicationStatusCard({ application, onWithdrawn }: ApplicationS
       <ConfirmDialog
         open={confirmOpen}
         title={lang === 'he' ? 'משיכת מועמדות' : 'Withdraw Application'}
-        message={lang === 'he' ? 'האם אתה בטוח שברצונך למשוך את המועמדות?' : 'Are you sure you want to withdraw your application?'}
+        message={lang === 'he' ? 'האם אתה בטוח שברצונך למשוך את המועמדות? גיליון הציונים וקורות החיים שהעלית יימחקו, אלא אם מועמדות אחרת שלך משתמשת בהם.' : 'Are you sure you want to withdraw your application? The gradesheet and CV you uploaded will be deleted, unless another of your applications uses them.'}
         confirmLabel={lang === 'he' ? 'משוך' : 'Withdraw'}
         cancelLabel={t('cancel')}
         destructive
