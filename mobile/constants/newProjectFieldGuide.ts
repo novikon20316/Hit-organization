@@ -2,10 +2,7 @@
 // Mirrors web's components/newProjectFieldGuide.ts — same keys/copy, same
 // guideKey ('new-project-form') so seenFieldGuides is shared cross-platform:
 // dismissing this walkthrough on one platform hides it on the other too,
-// since it's the same conceptual form. Mobile's shared
-// components/modals/NewProjectModal.tsx has no 'skills' field (a pre-
-// existing web/mobile parity gap, not something this pass adds), so that key
-// is simply never used here.
+// since it's the same conceptual form.
 import type { FieldGuideStep } from '@/components/guidance/types';
 
 export const NEW_PROJECT_FORM_GUIDE_KEY = 'new-project-form';
@@ -76,11 +73,19 @@ const NEW_PROJECT_FIELD_GUIDE: FieldGuideStep[] = [
     },
   },
   {
+    key: 'skills',
+    label: { he: 'כישורים נדרשים', en: 'Required Skills' },
+    description: {
+      he: 'ידע וכישורים שהסטודנט/ית צריך/ה, כולל ידע שנרכש מחוץ ללימודים, מופרדים בפסיקים. המלצת ה-AI בודקת כל אחד מהם בקורות החיים (או בקורס מתאים בגיליון הציונים). מה שלא מופיע שם מוביל להמלצה "לא", ולכן יש לרשום רק מה שבאמת נדרש.',
+      en: 'Knowledge and skills the student needs, including knowledge gained outside college, separated by commas. The AI suggestion looks for each one in the CV (or in a matching course on the gradesheet). Anything missing leads to a "NO" suggestion, so list only what is really required.',
+    },
+  },
+  {
     key: 'prerequisites',
     label: { he: 'קורסי דרישת קדם', en: 'Prerequisites' },
     description: {
-      he: 'קורסים נדרשים (ואופציונלית ציון מינימלי בהם) לפני הצטרפות לפרויקט. המערכת בודקת זאת מול גיליון הציונים של הסטודנט/ית.',
-      en: "Courses required (optionally with a minimum grade) before joining this project. The system checks this against the student's transcript.",
+      he: 'קורסים נדרשים (ואופציונלית ציון מינימלי בהם) לפני הצטרפות לפרויקט. המערכת בודקת זאת מול גיליון הציונים של הסטודנט/ית. ידע שאינו קורס אקדמי יש לרשום ב"כישורים נדרשים".',
+      en: "Courses required (optionally with a minimum grade) before joining this project. The system checks this against the student's transcript. Put knowledge that isn't an academic course under Required Skills.",
     },
   },
 ];

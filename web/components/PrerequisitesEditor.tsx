@@ -7,14 +7,14 @@
 // so a project can require e.g. "Computer Science, minimum grade 80" instead
 // of just a bare course name. minGrade is per-subject and optional — a
 // subject with no grade set just means "must have taken this course," no
-// threshold. See server/src/services/cvScreeningService.ts, which reads
+// threshold. See server/src/services/applicationSuggestionModel.ts, which reads
 // minGrade into its AI screening prompt.
 //
 // Also renders two project-wide (not per-course) requirements underneath:
 // minAverageGrade and minCreditPoints — checked, when set, against the
 // average/accumulated-credits read off the transcript a student submits
 // with their application, not any specific course. See server's
-// applicationReviewService.ts's checkMinAverageGrade/checkMinCreditPoints.
+// applicationSuggestionModel.ts.
 
 export interface PrerequisiteSpec {
   subject: string;
@@ -29,12 +29,12 @@ interface PrerequisitesEditorProps {
    *  distinct from each PrerequisiteSpec's own per-course minGrade above:
    *  checked against the average of EVERY grade on the transcript submitted
    *  with an application, not one specific course. null = no requirement.
-   *  See server's applicationReviewService.ts's checkMinAverageGrade. */
+   *  See server's applicationSuggestionModel.ts's checkAverage. */
   minAverageGrade: number | null;
   onMinAverageGradeChange: (v: number | null) => void;
   /** Optional minimum accumulated credit-points requirement, same
    *  transcript-derived check as minAverageGrade above (see
-   *  applicationReviewService.ts's checkMinCreditPoints). null = no
+   *  applicationSuggestionModel.ts's checkCredits). null = no
    *  requirement. */
   minCreditPoints: number | null;
   onMinCreditPointsChange: (v: number | null) => void;

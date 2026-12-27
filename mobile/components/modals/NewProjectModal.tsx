@@ -27,7 +27,7 @@ import { FieldGuideTarget } from '../guidance/FieldGuideTarget';
 import { NEW_PROJECT_FORM_GUIDE_KEY, newProjectFieldInfo, pickNewProjectSteps } from '../../constants/newProjectFieldGuide';
 
 const FIELD_GUIDE_STEPS = pickNewProjectSteps([
-  'title', 'description', 'faculty', 'teamSize', 'degreeType', 'major', 'projectType', 'prerequisites', 'supervisors',
+  'title', 'description', 'faculty', 'teamSize', 'degreeType', 'major', 'projectType', 'skills', 'prerequisites', 'supervisors',
 ]);
 
 // Mirrors web's TeamSizeField.tsx — options offered once "Team Project" is
@@ -67,8 +67,7 @@ type Props = {
   prerequisites: PrerequisiteSpec[]; setPrerequisites: (v: PrerequisiteSpec[]) => void;
   // Project-wide (not per-course) requirements, checked against the average/
   // accumulated-credits read off the transcript a student submits with their
-  // application — see server's applicationReviewService.ts's
-  // checkMinAverageGrade/checkMinCreditPoints. null = no requirement.
+  // application — see server's applicationSuggestionModel.ts. null = no requirement.
   minAverageGrade: number | null; setMinAverageGrade: (v: number | null) => void;
   minCreditPoints: number | null; setMinCreditPoints: (v: number | null) => void;
 
@@ -632,6 +631,30 @@ export default function NewProjectModal({
           lang={lang}
         />
 
+        {/* ── Required skills (checked against the CV) ──────────────────────────── */}
+        <FieldGuideTarget fieldKey="skills">
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 4 }}>
+            <Text style={[styles.fieldLabel, !isRtl && styles.textRight]}>
+              {lang === "he" ? "כישורים נדרשים (מופרדים בפסיק)" : "Required Skills (comma-separated)"}
+            </Text>
+            <InfoTooltip textHe={newProjectFieldInfo('skills').he} textEn={newProjectFieldInfo('skills').en} />
+          </View>
+          <TextInput accessibilityLabel={lang === "he" ? "כישורים נדרשים" : "Required Skills"}
+            style={[styles.input, { textAlign: isRtl ? "right" : "left" }]}
+            value={skills}
+            onChangeText={setSkills}
+            placeholder="React, Python, ..."
+            placeholderTextColor="#9BA8C0"
+          />
+          <Text style={{ fontSize: 12, color: '#8899BB', marginTop: 4, marginBottom: 16, textAlign: isRtl ? 'right' : 'left' }}>
+            {lang === "he"
+              ? "גם ידע מחוץ ללימודים. נבדק מול קורות החיים של הסטודנט/ית."
+              : "Including knowledge from outside college. Checked against the student's CV."}
+          </Text>
+        </View>
+        </FieldGuideTarget>
+
         {/* ── Prerequisites ─────────────────────────────────────────────────────── */}
         <FieldGuideTarget fieldKey="prerequisites">
         <View>
@@ -681,7 +704,7 @@ export default function NewProjectModal({
         </Pressable>
 
         {/* Project-wide (not per-course) requirements — see server's
-            applicationReviewService.ts's checkMinAverageGrade/checkMinCreditPoints. */}
+            applicationSuggestionModel.ts. */}
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.fieldLabel, !isRtl && styles.textRight, { marginBottom: 4 }]}>

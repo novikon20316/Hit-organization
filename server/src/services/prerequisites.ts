@@ -55,7 +55,7 @@ export function formatPrerequisite(p: PrerequisiteSpec, lang: 'he' | 'en' = 'en'
 /** A project's optional minimum preliminary-average requirement (0-100) —
  *  unlike PrerequisiteSpec.minGrade (per specific course), this is checked
  *  against the average of EVERY grade on the transcript submitted with an
- *  application (see applicationReviewService.ts's checkMinAverageGrade).
+ *  application (see applicationSuggestionModel.ts's checkAverage).
  *  Returns null (no requirement) for anything not a finite number in
  *  [0, 100], same discipline as normalizePrerequisites' own minGrade. */
 export function normalizeMinAverageGrade(raw: unknown): number | null {
@@ -64,7 +64,7 @@ export function normalizeMinAverageGrade(raw: unknown): number | null {
 
 /** A project's optional minimum accumulated credit-points requirement —
  *  checked against the credits read off the same submitted transcript (see
- *  applicationReviewService.ts's checkMinCreditPoints). No upper bound
+ *  applicationSuggestionModel.ts's checkCredits). No upper bound
  *  (unlike a grade); null means no requirement. */
 export function normalizeMinCreditPoints(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : null;
@@ -74,7 +74,7 @@ export function normalizeMinCreditPoints(raw: unknown): number | null {
 // `completedCourses` on their users/{uid} doc, checked against a project's
 // PrerequisiteSpec.minGrade above. Populated two ways: automatically from a
 // transcript the AI reads during application review (see
-// applicationReviewService.ts's extractedGrades + applicationController.ts),
+// applicationSuggestionModel.ts + applicationController.ts),
 // or manually by a system_admin (adminController.ts) as a stopgap for
 // courses the AI pass never saw. Some accounts still have a legacy plain
 // string[] (from before grades were tracked) — normalizeCompletedCourses

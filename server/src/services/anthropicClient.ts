@@ -1,8 +1,8 @@
 // src/services/anthropicClient.ts
 //
 // Thin shared wrapper around the Anthropic SDK. Used by feedbackService.ts
-// (feedback-chat triage), cvScreeningService.ts (CV-vs-prerequisites
-// screening on applications) and assistantService.ts (in-app help chat).
+// (feedback-chat triage), applicationSuggestionModel.ts (the YES/NO
+// suggestion on applications), errorAiAnalysis.ts and assistantService.ts (in-app help chat).
 // Every caller must treat a missing/invalid key or a failed call as
 // non-fatal — see each service's own fallback behavior.
 
@@ -59,8 +59,10 @@ export async function askClaude(params: {
       system: params.system,
       messages: [{ role: 'user', content: params.prompt }],
     });
-    const block = response.content[0];
-    return block?.type === 'text' ? block.text : null;
+    // Not content[0]: this model thinks by default, and a thinking block
+    // then comes before the text.
+    const block = response.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
+    return block?.text ?? null;
   } catch (error) {
     console.error(`askClaude error${describeError(error)}`);
     return null;
@@ -137,13 +139,17 @@ export type StructuredReply =
 /**
  * Single-turn call that must come back as JSON matching `schema`
  * (structured outputs, `output_config.format`). Used by the System Health
- * "AI solution" analysis (services/errorAiAnalysis.ts). Returns null if no
- * API key is configured or the call fails.
+ * "AI solution" analysis (services/errorAiAnalysis.ts) and the application
+ * suggestion (services/applicationSuggestionModel.ts), which attaches a PDF.
+ * Returns null if no API key is configured or the call fails.
  */
 export async function askStructuredModel(params: {
   system: string;
   prompt: string;
   schema: Record<string, unknown>;
+  model?: string;
+  /** A PDF for the model to read, placed before the prompt. */
+  pdfBase64?: string;
   effort?: 'low' | 'medium' | 'high';
   maxTokens?: number;
 }): Promise<StructuredReply | null> {
@@ -151,10 +157,18 @@ export async function askStructuredModel(params: {
   if (!anthropic) return null;
 
   const body = {
-    model: ERROR_ANALYSIS_MODEL,
+    model: params.model ?? ERROR_ANALYSIS_MODEL,
     max_tokens: params.maxTokens ?? 16000,
     system: params.system,
-    messages: [{ role: 'user', content: params.prompt }],
+    messages: [{
+      role: 'user',
+      content: params.pdfBase64
+        ? [
+            { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: params.pdfBase64 } },
+            { type: 'text', text: params.prompt },
+          ]
+        : params.prompt,
+    }],
     output_config: {
       effort: params.effort ?? 'medium',
       format: { type: 'json_schema', schema: params.schema },
@@ -172,6 +186,8 @@ export async function askStructuredModel(params: {
     );
     if ((response.stop_reason as string) === 'refusal') return { kind: 'refused' };
     if (response.stop_reason === 'max_tokens') return { kind: 'truncated' };
+    // The reply didn't match the schema — never use it.
+    if ((response.stop_reason as string) === 'schema_enforcement_failed') return null;
     const text = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)

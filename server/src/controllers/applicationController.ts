@@ -3,9 +3,7 @@ import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js'
 import { Response, RequestHandler } from 'express'
 import multer from 'multer'
 import { v2 as cloudinary } from 'cloudinary'
-import { screenApplication } from '../services/cvScreeningService.js'
-import { reviewApplication } from '../services/applicationReviewService.js'
-import { extractCompletedCourses, computeAccumulatedCredits, type ExtractedCourse } from '../services/transcriptExtractionService.js'
+import { suggestForApplication, sumCredits, type GradesheetCourse } from '../services/applicationSuggestionModel.js'
 import { normalizePrerequisites, normalizeCompletedCourses, normalizeMinAverageGrade, normalizeMinCreditPoints } from '../services/prerequisites.js'
 import { notifyUser } from '../services/notify.js'
 import { enrollStudentInProject } from '../services/projectEnrollment.js'
@@ -19,7 +17,7 @@ const db = admin.firestore();
 
 // ─── Multer setup for application document uploads (transcript/CV) ─────────
 // PDF-only — applyApplication below requires transcriptUrl/cvUrl to end in
-// .pdf (isPdfUrl), and transcriptExtractionService can only read PDFs, so
+// .pdf (isPdfUrl), and applicationSuggestionModel can only read PDFs, so
 // there's no reason to accept anything else here. Same
 // memoryStorage+fileFilter+size-limit shape as milestoneController.ts's
 // uploadMiddleware.
@@ -56,7 +54,7 @@ export const handleUploadDocumentError: import('express').ErrorRequestHandler = 
 // preset name from the client bundle — see
 // AUDIT_CODE_QUALITY_BUTTONS_CLOUDINARY_2026_09_24.md finding #1). Uploads to
 // the same Cloudinary destination/shape (raw, .pdf) the old client-side path
-// used, so the rest of the apply flow (isPdfUrl, transcriptExtractionService)
+// used, so the rest of the apply flow (isPdfUrl, applicationSuggestionModel)
 // is unaffected — only who's allowed to trigger an upload changed.
 export const uploadApplicationDocument = async (req: AuthenticatedRequest, res: Response) => {
   // Only students apply (CV / transcript). Checked before the Cloudinary
@@ -91,14 +89,14 @@ export const uploadApplicationDocument = async (req: AuthenticatedRequest, res: 
 };
 
 // Auto-populates a student's completedCourses from whatever courses/grades
-// transcriptExtractionService actually read off their uploaded transcript —
+// applicationSuggestionModel actually read off their uploaded transcript —
 // the first real signal this system ever has for a student's grades,
 // instead of relying solely on a system_admin's manual entry
 // (adminController.ts; students can no longer self-report this themselves).
 // Upserts by subject: a freshly-read grade overwrites whatever was there
 // before (from an earlier, possibly less complete, transcript).
-// Also writes accumulatedCredits (see transcriptExtractionService.ts's
-// computeAccumulatedCredits) in the SAME transaction as the completedCourses
+// Also writes accumulatedCredits (see applicationSuggestionModel.ts's
+// sumCredits) in the SAME transaction as the completedCourses
 // merge below — both are derived from the one transcript this application
 // upload just supplied, so there's no reason to risk them landing under
 // separate, potentially-interleaved writes. Unlike completedCourses (which
@@ -107,16 +105,19 @@ export const uploadApplicationDocument = async (req: AuthenticatedRequest, res: 
 // single running total for "credits so far", and a fresh transcript
 // supersedes whatever total the previous one implied entirely, not just the
 // courses it happens to repeat. A transcript with no credits column at all
-// (computeAccumulatedCredits returns null) leaves accumulatedCredits
+// (sumCredits returns null) leaves accumulatedCredits
 // untouched rather than blanking out a total a staff member may have entered
 // manually.
 async function mergeExtractedGradesIntoCompletedCourses(
   studentId: string,
-  extractedCourses: ExtractedCourse[]
+  gradesheetCourses: GradesheetCourse[]
 ) {
+  // Only completed courses: a failed one must not count as "taken" when the
+  // browse list checks prerequisites.
+  const extractedCourses = gradesheetCourses.filter((c) => c.status === 'passed');
   if (extractedCourses.length === 0) return;
   const studentRef = db.collection('users').doc(studentId);
-  const accumulatedCredits = computeAccumulatedCredits(extractedCourses);
+  const accumulatedCredits = sumCredits(extractedCourses);
 
   // A plain get()-then-update() here raced against a system_admin's manual
   // edit landing in between: whichever write committed last silently
@@ -131,7 +132,7 @@ async function mergeExtractedGradesIntoCompletedCourses(
 
     const existing = normalizeCompletedCourses(studentSnap.data()?.completedCourses);
     const merged = new Map(existing.map((c) => [c.subject, c]));
-    for (const g of extractedCourses) merged.set(g.subject, { subject: g.subject, grade: g.grade });
+    for (const g of extractedCourses) merged.set(g.subject, g.grade !== null ? { subject: g.subject, grade: g.grade } : { subject: g.subject });
 
     tx.update(studentRef, {
       completedCourses: [...merged.values()],
@@ -215,10 +216,11 @@ export const pendingApplication = async(req:AuthenticatedRequest,res:Response) =
             .get();
 
         // 5. Format the documents into a clean array
-        const pendingApps = applicationsSnapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
+        // — without the AI suggestion, which is written for the supervisor.
+        const pendingApps = applicationsSnapshot.docs.map(doc => {
+            const { aiSuggestion: _aiSuggestion, aiReview: _aiReview, aiScreening: _aiScreening, ...application } = doc.data();
+            return { id: doc.id, ...application };
+        });
 
         // 6. Return exactly what the frontend is looking for: { applications: [...] }
         return res.status(200).json({ 
@@ -400,58 +402,79 @@ export const applyApplication = async(req:AuthenticatedRequest,res:Response) =>{
             }
         }
 
-        // MEDIUM FIX: this used to `await screenApplication(...)` before
-        // responding — the application doc was already saved by this point,
-        // so a slow AI provider held the student's HTTP response open for
-        // no reason (the data-loss risk this was guarding against doesn't
-        // exist; the write already succeeded). Respond first, screen in the
-        // background — a screening failure still can't affect the
-        // already-submitted application, same as before, it just no longer
-        // makes the student's request hang while it happens.
-        screenApplication({
-            cvUrl: cvUrl ?? '',
-            // normalizePrerequisites also accepts the legacy plain string[]
-            // shape, for any project created before minGrade shipped.
-            prerequisites: normalizePrerequisites(projectData.prerequisites),
-            requiredSkills: projectData.requiredSkills ?? [],
-        })
-            .then((aiScreening) => newApplicationRef.update({ aiScreening }))
-            .catch((screeningError) => {
-                console.error(`CV screening failed for application ${newApplicationRef.id}:`, screeningError);
-            });
-
-        // A separate, independent AI pass — a set of pass/fail checks (today:
-        // grades vs. prerequisites, read off the transcript; more coming
-        // later) rolled up into an approve/meeting/reject recommendation.
-        // Best-effort, same as the CV screening above — never blocks or
-        // affects the already-submitted application.
-        reviewApplication({
-            transcriptUrl: transcriptUrl ?? '',
-            prerequisites: normalizePrerequisites(projectData.prerequisites),
-            minAverageGrade: normalizeMinAverageGrade(projectData.minAverageGrade),
-            minCreditPoints: normalizeMinCreditPoints(projectData.minCreditPoints),
-        })
-            .then((aiReview) => newApplicationRef.update({ aiReview }))
-            .catch((reviewError) => {
-                console.error(`AI application review failed for application ${newApplicationRef.id}:`, reviewError);
-            });
-
-        // Separate, best-effort pass over the SAME transcript — reads every
-        // course + grade on it (not just this project's prerequisites, unlike
-        // reviewApplication above) to populate the student's own
-        // completedCourses. Runs on every submission, not just a literal
-        // "first ever" upload — upserting is safe and keeps the record
-        // current if a later transcript is more complete or corrected.
-        extractCompletedCourses({ transcriptUrl: transcriptUrl ?? '' })
-            .then((courses) => mergeExtractedGradesIntoCompletedCourses(studentId, courses))
-            .catch((extractError) => {
-                console.error(`Transcript course extraction failed for application ${newApplicationRef.id}:`, extractError);
+        // The AI suggestion for the supervisor (applicationSuggestionModel.ts)
+        // runs in the background: the application is already saved, so the
+        // student never waits for it and it can't fail their submission. If
+        // it doesn't finish, the supervisor can run it from the application
+        // card (refreshApplicationSuggestion below). The courses it read also
+        // fill in the student's own completedCourses/accumulatedCredits.
+        suggestForApplication(suggestionInput({ transcriptUrl, cvUrl }, projectData))
+            .then(async ({ suggestion, courses }) => {
+                await newApplicationRef.update({ aiSuggestion: suggestion });
+                await mergeExtractedGradesIntoCompletedCourses(studentId, courses);
+            })
+            .catch((suggestionError) => {
+                console.error(`AI suggestion failed for application ${newApplicationRef.id}:`, suggestionError);
             });
 
         return res.status(201).json({ success: true, message: 'Application submitted successfully.' });
     } catch (error) {
         console.error('applyApplication error:', error);
         return res.status(500).json({ message: L(req, 'Internal server error', 'שגיאת שרת פנימית.') });
+    }
+};
+
+function suggestionInput(
+    application: { transcriptUrl?: string; cvUrl?: string },
+    projectData: admin.firestore.DocumentData,
+): Parameters<typeof suggestForApplication>[0] {
+    return {
+        transcriptUrl: application.transcriptUrl ?? '',
+        cvUrl: application.cvUrl ?? '',
+        requirements: {
+            // normalizePrerequisites also accepts the legacy plain string[]
+            // shape, for any project created before minGrade shipped.
+            prerequisites: normalizePrerequisites(projectData.prerequisites),
+            requiredSkills: (Array.isArray(projectData.requiredSkills) ? projectData.requiredSkills : [])
+                .filter((s: unknown): s is string => typeof s === 'string')
+                .map((s: string) => s.trim())
+                .filter(Boolean),
+            minAverageGrade: normalizeMinAverageGrade(projectData.minAverageGrade),
+            minCreditPoints: normalizeMinCreditPoints(projectData.minCreditPoints),
+        },
+        projectTitle: projectData.titleEn || projectData.titleHe || '',
+    };
+}
+
+// ─── POST /api/applications/:id/ai-suggestion ────────────────────────────────
+// Runs the AI suggestion again, on the project's CURRENT requirements — for an
+// application that has none (submitted before this existed, or the AI was
+// down), or after the supervisor changed the requirements. Same people as the
+// decision itself: the project's supervisors, plus system_admin.
+export const refreshApplicationSuggestion = async (req: AuthenticatedRequest, res: Response) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ message: L(req, 'Unauthorized', 'אין הרשאה.') });
+    const { id } = req.params;
+    if (!id || typeof id !== 'string') return res.status(400).json({ message: L(req, 'Invalid request.', 'בקשה לא תקינה.') });
+    try {
+        const applicationRef = db.collection('applications').doc(id);
+        const application = (await applicationRef.get()).data();
+        if (!application) return res.status(404).json({ message: L(req, 'Application not found.', 'הבקשה לא נמצאה.') });
+        const projectData = application.projectId
+            ? (await db.collection('projects').doc(application.projectId).get()).data()
+            : undefined;
+        const allowed = application.supervisorId === uid
+            || projectData?.secondarySupervisorId === uid
+            || hasAnyRole(req.user, ['system_admin']);
+        if (!allowed) return res.status(403).json({ message: L(req, 'Access denied.', 'הגישה נדחתה.') });
+        if (!projectData) return res.status(404).json({ message: L(req, 'Project not found.', 'הפרויקט לא נמצא.') });
+
+        const { suggestion } = await suggestForApplication(suggestionInput(application, projectData));
+        await applicationRef.update({ aiSuggestion: suggestion });
+        return res.status(200).json({ aiSuggestion: suggestion });
+    } catch (error) {
+        console.error('refreshApplicationSuggestion error:', error);
+        return res.status(500).json({ message: L(req, 'The AI suggestion failed. Please try again.', 'הפקת המלצת ה-AI נכשלה. יש לנסות שוב.') });
     }
 };
 

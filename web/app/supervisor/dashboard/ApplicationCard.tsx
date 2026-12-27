@@ -7,6 +7,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { apiClient } from '@/lib/apiClient';
 import { openApplicationDocument } from '@/lib/openApplicationDocument';
 import type { Application } from './types';
+import { AiSuggestionBox } from './AiSuggestionBox';
 
 const STATUS_LABEL: Record<string, { he: string; en: string }> = {
   applied: { he: 'ממתין', en: 'Pending' },
@@ -22,32 +23,6 @@ const REVIEWED_LABEL: Record<string, { he: string; en: string }> = {
   approved: { he: 'אושר בתאריך:', en: 'Approved:' },
   rejected: { he: 'נדחה בתאריך:', en: 'Rejected:' },
   meeting_requested: { he: 'פגישה נקבעה בתאריך:', en: 'Meeting requested:' },
-};
-
-export const SCREENING_STYLE: Record<string, { bg: string; text: string }> = {
-  strong_fit: { bg: 'var(--success-bg)', text: 'var(--success)' },
-  partial_fit: { bg: '#FBF3E3', text: 'var(--accent)' },
-  weak_fit: { bg: 'var(--danger-bg)', text: 'var(--danger)' },
-  unable_to_assess: { bg: '#F1F0EC', text: '#6B7280' },
-};
-
-export const SCREENING_LABEL: Record<string, { he: string; en: string }> = {
-  strong_fit: { he: 'התאמה גבוהה', en: 'Strong fit' },
-  partial_fit: { he: 'התאמה חלקית', en: 'Partial fit' },
-  weak_fit: { he: 'התאמה חלשה', en: 'Weak fit' },
-  unable_to_assess: { he: 'לא ניתן להעריך', en: 'Unable to assess' },
-};
-
-export const RECOMMENDATION_STYLE: Record<string, { bg: string; text: string }> = {
-  approve: { bg: 'var(--success-bg)', text: 'var(--success)' },
-  meeting: { bg: '#FBF3E3', text: 'var(--accent)' },
-  reject: { bg: 'var(--danger-bg)', text: 'var(--danger)' },
-};
-
-export const RECOMMENDATION_LABEL: Record<string, { he: string; en: string }> = {
-  approve: { he: '✓ מומלץ לאשר', en: '✓ Recommend approving' },
-  meeting: { he: '📅 מומלץ לתאם פגישה', en: '📅 Recommend a meeting' },
-  reject: { he: '✕ מומלץ לדחות', en: '✕ Recommend rejecting' },
 };
 
 interface ApplicationCardProps {
@@ -123,7 +98,7 @@ export function ApplicationCard({ application: app, onDecided, onProposeMeeting,
     }
   };
 
-  const screening = app.aiScreening ? SCREENING_STYLE[app.aiScreening.verdict] : null;
+  const canDecide = ['applied', 'meeting_requested', 'meeting_proposed', 'meeting_confirmed'].includes(app.status);
 
   return (
     <div
@@ -207,30 +182,12 @@ export function ApplicationCard({ application: app, onDecided, onProposeMeeting,
             </button>
           </div>
 
-          {app.aiScreening && screening && (
-            <div className="rounded-lg p-2.5" style={{ backgroundColor: screening.bg }}>
-              <p className="text-xs font-semibold" style={{ color: screening.text }}>
-                🤖 {lang === 'he' ? 'התאמת קורות חיים לדרישות:' : 'CV-vs-prerequisites fit:'} {SCREENING_LABEL[app.aiScreening.verdict][lang]}
-              </p>
-              <p className="mt-1 text-xs text-supervisor-on-surface">{app.aiScreening.reasoning}</p>
-            </div>
-          )}
-
-          {app.aiReview && (
-            <div className="rounded-lg p-2.5" style={{ backgroundColor: RECOMMENDATION_STYLE[app.aiReview.recommendation].bg }}>
-              <p className="text-xs font-semibold" style={{ color: RECOMMENDATION_STYLE[app.aiReview.recommendation].text }}>
-                🤖 {lang === 'he' ? 'בדיקת AI:' : 'AI review:'} {RECOMMENDATION_LABEL[app.aiReview.recommendation][lang]}
-              </p>
-              <div className="mt-1.5 grid gap-1">
-                {app.aiReview.checks.map((c) => (
-                  <p key={c.id} className="text-xs text-supervisor-on-surface">
-                    {c.passed === true ? '✅' : c.passed === false ? '❌' : '❓'} {lang === 'he' ? c.labelHe : c.labelEn}
-                    {c.reasoning ? ` — ${c.reasoning}` : ''}
-                  </p>
-                ))}
-              </div>
-            </div>
-          )}
+          <AiSuggestionBox
+            applicationId={app.id}
+            suggestion={app.aiSuggestion}
+            canRefresh={canDecide}
+            onRefreshed={onDecided}
+          />
 
           {error && <p className="rounded-md bg-danger-bg px-2.5 py-1.5 text-xs text-danger" role="alert">{error}</p>}
 
@@ -252,7 +209,7 @@ export function ApplicationCard({ application: app, onDecided, onProposeMeeting,
             </p>
           )}
 
-          {['applied', 'meeting_requested', 'meeting_proposed', 'meeting_confirmed'].includes(app.status) && (
+          {canDecide && (
             <div className="flex gap-1.5">
               <button
                 type="button"

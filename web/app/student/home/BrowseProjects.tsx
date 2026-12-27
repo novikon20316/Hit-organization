@@ -72,6 +72,17 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
   // it, not just by having taken the course.
   const getMissingCourses = (p: ProjectProposal) => normalizePrerequisites(p.prerequisites).filter((pr) => !meetsPrerequisite(pr, completedCourses));
 
+  // A warning, not a block: the record is often incomplete, and the
+  // gradesheet sent with the application is what proves the courses.
+  const missingCoursesNote = (p: ProjectProposal): string | null => {
+    const missing = getMissingCourses(p);
+    if (missing.length === 0) return null;
+    const list = missing.map((c) => formatPrerequisite(c, lang)).join(', ');
+    return lang === 'he'
+      ? `דרישות קדם שעדיין לא רשומות אצלך במערכת: ${list}. אפשר להגיש בכל זאת, והדרישות ייבדקו מול גיליון הציונים שתצרף/י.`
+      : `Prerequisites not in your record yet: ${list}. You can still apply; they will be checked against the gradesheet you attach.`;
+  };
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return proposals.filter((p) => {
@@ -88,8 +99,8 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
       // `?? [scalar]` keeps this correct against pre-migration projects that
       // only ever had the single scalar projectType field.
       const typeOk = typeFilter === 'all' || (p.projectTypes ?? [p.projectType]).includes(typeFilter);
-      // Independent of the type filter above — "can apply" means the
-      // student has already met every prerequisite and hasn't already applied.
+      // Independent of the type filter above — "eligible" means every
+      // prerequisite is already on the student's record and they haven't applied.
       const eligibilityOk =
         eligibilityFilter === 'all' || (getMissingCourses(p).length === 0 && !appliedProjectIds.includes(p.id));
       return textOk && typeOk && eligibilityOk;
@@ -265,8 +276,8 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
                       ? 'כל הפרויקטים'
                       : 'All projects'
                     : lang === 'he'
-                      ? 'פרויקטים שניתן להגיש להם'
-                      : 'Projects you can apply to'}
+                      ? 'עומד/ת בדרישות הקדם'
+                      : 'Prerequisites met'}
                 </button>
               ))}
             </div>
@@ -283,8 +294,7 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
             {filtered.length === 0 && <p className="text-sm text-student-on-surface-variant">{lang === 'he' ? '📭 לא נמצאו פרויקטים' : '📭 No projects found'}</p>}
             {filtered.map((p) => {
               const isExpanded = expandedId === p.id;
-              const missingCourses = getMissingCourses(p);
-              const isQualified = missingCourses.length === 0;
+              const missingNote = missingCoursesNote(p);
               const alreadyApplied = appliedProjectIds.includes(p.id);
               const initials = (p.supervisorName || '??')
                 .split(' ')
@@ -349,13 +359,7 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
                           📄 {lang === 'he' ? 'קובץ פרויקט' : 'Project File'}
                         </a>
                       )}
-                      {!isQualified && (
-                        <p className="text-xs text-danger">
-                          {lang === 'he'
-                            ? `אינך זכאי/ת לביצוע פרויקט/תזה זה. עליך ללמוד את: ${missingCourses.map((c) => formatPrerequisite(c, lang)).join(', ')}`
-                            : `Not qualified for this project/thesis. You need to have studied: ${missingCourses.map((c) => formatPrerequisite(c, lang)).join(', ')}`}
-                        </p>
-                      )}
+                      {missingNote && <p className="rounded-student bg-amber-100 px-3 py-2 text-xs text-amber-900">⚠️ {missingNote}</p>}
                     </div>
                   )}
 
@@ -382,9 +386,8 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
                     ) : (
                       <button
                         type="button"
-                        disabled={!isQualified}
                         onClick={() => openApply(p)}
-                        className="rounded-student border border-student-primary px-3 py-1.5 text-xs font-semibold text-student-primary hover:bg-student-primary-fixed/40 disabled:opacity-40"
+                        className="rounded-student border border-student-primary px-3 py-1.5 text-xs font-semibold text-student-primary hover:bg-student-primary-fixed/40"
                       >
                         {lang === 'he' ? 'הגש מועמדות' : 'Apply'}
                       </button>
@@ -417,6 +420,9 @@ export function BrowseProjects({ proposals, studentDegree, studentEffectiveTrack
               </button>
             </div>
             <p className="mt-1 text-sm text-student-on-surface-variant">{lang === 'he' ? selected.titleHe : selected.titleEn}</p>
+            {missingCoursesNote(selected) && (
+              <p className="mt-3 rounded-student bg-amber-100 px-3 py-2 text-xs text-amber-900">⚠️ {missingCoursesNote(selected)}</p>
+            )}
 
             {projectTypesOf(selected).length > 1 && (
               <div data-field-guide-id="track" className="mt-4">

@@ -7,6 +7,7 @@
 import React, { useState } from 'react';
 import { Modal, View, Text, ScrollView, Pressable } from 'react-native';
 import { ap } from '../../constants/theme';
+import { reasonMark, suggestionLook } from '../AiSuggestionBox';
 import type { Lang } from '../i18n';
 import type { Application } from '@/types';
 // L8: CV/transcript links are fetched on tap (access-checked server-side).
@@ -24,18 +25,6 @@ export function comparableProjects(applications: Application[]) {
     .filter(([, apps]) => apps.length >= 2)
     .map(([projectId, apps]) => ({ projectId, titleHe: apps[0]!.projectTitleHe, titleEn: apps[0]!.projectTitleEn, apps }));
 }
-
-const RECOMMENDATION: Record<string, { he: string; en: string; color: string }> = {
-  approve: { he: '✓ מומלץ לאשר', en: '✓ Recommend approving', color: '#15803D' },
-  meeting: { he: '📅 מומלץ לתאם פגישה', en: '📅 Recommend a meeting', color: '#B45309' },
-  reject: { he: '✕ מומלץ לדחות', en: '✕ Recommend rejecting', color: '#B91C1C' },
-};
-const SCREENING: Record<string, { he: string; en: string }> = {
-  strong_fit: { he: 'התאמה גבוהה', en: 'Strong fit' },
-  partial_fit: { he: 'התאמה חלקית', en: 'Partial fit' },
-  weak_fit: { he: 'התאמה חלשה', en: 'Weak fit' },
-  unable_to_assess: { he: 'לא ניתן להעריך', en: 'Unable to assess' },
-};
 
 type Align = 'right' | 'left';
 
@@ -64,12 +53,13 @@ export default function CompareApplicantsModal({ visible, lang, applications, on
   const [projectId, setProjectId] = useState(projects[0]?.projectId ?? '');
   const current = projects.find((p) => p.projectId === projectId) ?? projects[0];
 
-  const checkRows: Array<{ id: string; labelHe: string; labelEn: string }> = [];
-  for (const a of current?.apps ?? []) {
-    for (const c of a.aiReview?.checks ?? []) {
-      if (!checkRows.some((r) => r.id === c.id)) checkRows.push({ id: c.id, labelHe: c.labelHe, labelEn: c.labelEn });
-    }
-  }
+  // One row per requirement. Applicants can have been checked against
+  // different versions of the project's requirements, so take the union.
+  const reasonIds = [...new Set((current?.apps ?? []).flatMap((a) => a.aiSuggestion?.reasons.map((r) => r.id) ?? []))];
+  const reasonTitle = (id: string) =>
+    id === 'min_credit_points' ? (he ? 'נקודות זכות' : 'Credit points')
+      : id === 'min_average_grade' ? (he ? 'ממוצע' : 'Average')
+        : `${id.startsWith('skill') ? (he ? 'כישור נדרש' : 'Required skill') : (he ? 'דרישת קדם' : 'Prerequisite')} ${id.split('_')[1]}`;
 
   const small = { fontSize: 12, color: ap.onSurfaceVariant, textAlign: align } as const;
 
@@ -103,37 +93,37 @@ export default function CompareApplicantsModal({ visible, lang, applications, on
           <Text style={[small, { marginTop: 16 }]}>{he ? 'אין פרויקט עם שתי מועמדויות פתוחות או יותר.' : 'No project has two or more open applications.'}</Text>
         ) : (
           <>
-            <Section align={align} title={he ? 'המלצת AI' : 'AI recommendation'}>
-              {current.apps.map((a) => (
-                <Line align={align} key={a.id} name={a.studentName}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', textAlign: align, color: RECOMMENDATION[a.aiReview?.recommendation ?? '']?.color ?? ap.onSurfaceVariant }}>
-                    {a.aiReview ? (RECOMMENDATION[a.aiReview.recommendation]?.[lang] ?? a.aiReview.recommendation) : '—'}
-                  </Text>
-                </Line>
-              ))}
+            <Section align={align} title={he ? 'המלצת AI' : 'AI suggestion'}>
+              {current.apps.map((a) => {
+                const look = suggestionLook(a.aiSuggestion?.suggestion ?? null);
+                return (
+                  <Line align={align} key={a.id} name={a.studentName}>
+                    <Text style={[small, a.aiSuggestion && { fontWeight: '600', color: look.color }]}>
+                      {a.aiSuggestion ? `${look[lang]} — ${a.aiSuggestion.summary[lang]}` : '—'}
+                    </Text>
+                  </Line>
+                );
+              })}
             </Section>
-            <Section align={align} title={he ? 'התאמת קורות חיים' : 'CV fit'}>
-              {current.apps.map((a) => (
-                <Line align={align} key={a.id} name={a.studentName}>
-                  <Text style={small}>{a.aiScreening ? `${SCREENING[a.aiScreening.verdict]?.[lang] ?? a.aiScreening.verdict} — ${a.aiScreening.reasoning}` : '—'}</Text>
-                </Line>
-              ))}
-            </Section>
-            {checkRows.map((row) => (
-              <Section align={align} key={row.id} title={he ? row.labelHe : row.labelEn}>
+            {reasonIds.map((id) => (
+              <Section align={align} key={id} title={reasonTitle(id)}>
                 {current.apps.map((a) => {
-                  const c = a.aiReview?.checks.find((x) => x.id === row.id);
+                  const r = a.aiSuggestion?.reasons.find((x) => x.id === id);
                   return (
                     <Line align={align} key={a.id} name={a.studentName}>
-                      <Text style={{ fontSize: 12, fontWeight: '600', textAlign: align, color: c?.passed === true ? '#15803D' : c?.passed === false ? '#B91C1C' : ap.onSurfaceVariant }}>
-                        {!c ? '—' : c.passed === true ? (he ? '✓ עומד' : '✓ Pass') : c.passed === false ? (he ? '✕ לא עומד' : '✕ Fail') : (he ? '– לא ניתן להעריך' : '– Not assessed')}
-                      </Text>
-                      {c ? <Text style={small}>{c.reasoning}</Text> : null}
+                      <Text style={small}>{r ? `${reasonMark(r.passed)} ${r.text[lang]}` : '—'}</Text>
                     </Line>
                   );
                 })}
               </Section>
             ))}
+            <Section align={align} title={he ? 'מקורות החיים' : 'From the CV'}>
+              {current.apps.map((a) => (
+                <Line align={align} key={a.id} name={a.studentName}>
+                  <Text style={small}>{a.aiSuggestion?.cvSummary?.[lang] ?? '—'}</Text>
+                </Line>
+              ))}
+            </Section>
             <Section align={align} title={he ? 'מכתב פנייה וקבצים' : 'Cover note & files'}>
               {current.apps.map((a) => (
                 <Line align={align} key={a.id} name={a.studentName}>

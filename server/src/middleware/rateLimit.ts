@@ -245,6 +245,21 @@ export const assistantLimiter = rateLimit({
   }),
 });
 
+// POST /api/applications/:id/ai-suggestion — paid Claude calls on two PDFs.
+// Mount AFTER verifyToken so it keys per account.
+export const applicationSuggestionLimiter = rateLimit({
+  store: new FirestoreRateLimitStore('applicationSuggestion'),
+  passOnStoreError: true,
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: (req: Request) => ({
+    message: L(req, 'Too many AI checks in the last hour. Please try again later.', 'יותר מדי בדיקות AI בשעה האחרונה. נסו שוב מאוחר יותר.'),
+  }),
+});
+
 // Menu-click counter (controllers/menuUsageController.ts) — far above real
 // clicking, so one account can't flood a day's counts. In-memory + background
 // sync like apiLimiter: no Firestore write per click just for the limit.

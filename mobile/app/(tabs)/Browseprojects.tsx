@@ -79,6 +79,17 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
   const getMissingCourses = (p: ProjectProposal) =>
     normalizePrerequisites(p.prerequisites).filter((pr) => !meetsPrerequisite(pr, completedCourses));
 
+  // A warning, not a block: the record is often incomplete, and the
+  // gradesheet sent with the application is what proves the courses.
+  const missingCoursesNote = (p: ProjectProposal): string | null => {
+    const missing = getMissingCourses(p);
+    if (missing.length === 0) return null;
+    const list = missing.map((c) => formatPrerequisite(c, lang)).join(', ');
+    return lang === 'he'
+      ? `דרישות קדם שעדיין לא רשומות אצלך במערכת: ${list}. אפשר להגיש בכל זאת, והדרישות ייבדקו מול גיליון הציונים שתצרף/י.`
+      : `Prerequisites not in your record yet: ${list}. You can still apply; they will be checked against the gradesheet you attach.`;
+  };
+
   // ── Filtered proposals ─────────────────────────────────────────────────────
   const filtered = useMemo(() => {
     const searchLower = (search || '').toLowerCase();
@@ -110,8 +121,8 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
       // only ever had the single scalar projectType field.
       const typeOk =
         typeFilter === 'all' || (p.projectTypes ?? [p.projectType]).includes(typeFilter);
-      // Independent of the type filter above — "can apply" means the
-      // student has already met every prerequisite and hasn't already applied.
+      // Independent of the type filter above — "eligible" means every
+      // prerequisite is already on the student's record and they haven't applied.
       const eligibilityOk =
         eligibilityFilter === 'all' ||
         (getMissingCourses(p).length === 0 && !appliedProjectIds.includes(p.id));
@@ -345,7 +356,7 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
               <Text style={[styles.chipText, eligibilityFilter === ef && styles.chipTextActive]}>
                 {ef === 'all'
                   ? (lang === 'he' ? 'כל הפרויקטים' : 'All projects')
-                  : (lang === 'he' ? 'פרויקטים שניתן להגיש להם' : 'Projects you can apply to')}
+                  : (lang === 'he' ? 'עומד/ת בדרישות הקדם' : 'Prerequisites met')}
               </Text>
             </Pressable>
           ))}
@@ -526,44 +537,32 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
                           {normalizePrerequisites(p.prerequisites).map((pr) => formatPrerequisite(pr, lang)).join(', ')}
                         </Text>
                       )}
-                      {/* Apply / qualification-request button */}
+                      {/* Apply button */}
                       {appliedProjectIds.includes(p.id) ? (
                         <View style={[styles.applyBtn, { backgroundColor: '#F59E0B' }]}>
                           <Text style={[styles.applyBtnText, { color: '#fff' }]}>
                             {lang === 'he' ? '✓ בקשה נשלחה' : '✓ Sent Application'}
                           </Text>
                         </View>
-                      ) : (() => {
-                        const missingCourses = getMissingCourses(p);
-                        const isQualified = missingCourses.length === 0;
-                        return (
-                          <>
-                            <Pressable
-                              style={[styles.applyBtn, !isQualified && { backgroundColor: '#E2E8F0' }]}
-                              disabled={!isQualified}
-                              onPress={(e) => {
-                                e.stopPropagation?.();
-                                openApply(p);
-                              }}
-                              accessibilityRole="button"
-                            >
-                              <Text style={[styles.applyBtnText, !isQualified && { color: '#94A3B8' }]}>
-                                {tx('applyBtn', lang)}
-                              </Text>
-                            </Pressable>
-                            {!isQualified && (
-                              <Text style={{
-                                color: '#DC2626', fontSize: 12, marginTop: 6,
-                                textAlign: isRtl ? 'right' : 'left',
-                              }}>
-                                {lang === 'he'
-                                  ? `אינך זכאי/ת לביצוע פרויקט/תזה זה. עליך ללמוד את: ${missingCourses.map((c) => formatPrerequisite(c, lang)).join(', ')}`
-                                  : `You are not qualified to do this project/thesis. You had to study ${missingCourses.map((c) => formatPrerequisite(c, lang)).join(', ')}`}
-                              </Text>
-                            )}
-                          </>
-                        );
-                      })()}
+                      ) : (
+                        <>
+                          <Pressable
+                            style={styles.applyBtn}
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              openApply(p);
+                            }}
+                            accessibilityRole="button"
+                          >
+                            <Text style={styles.applyBtnText}>{tx('applyBtn', lang)}</Text>
+                          </Pressable>
+                          {missingCoursesNote(p) && (
+                            <Text style={{ color: '#B45309', fontSize: 12, marginTop: 6, textAlign: isRtl ? 'right' : 'left' }}>
+                              ⚠️ {missingCoursesNote(p)}
+                            </Text>
+                          )}
+                        </>
+                      )}
                     </View>
                   )}
                 </Pressable>
@@ -603,6 +602,11 @@ export default function BrowseProjects({ proposals, lang, isRtl, studentDegree, 
                 {lang === 'he' ? selected.titleHe : selected.titleEn}
               </Text>
             </View>
+          )}
+          {selected && missingCoursesNote(selected) && (
+            <Text style={{ color: '#B45309', fontSize: 13, marginTop: 10, textAlign: isRtl ? 'right' : 'left' }}>
+              ⚠️ {missingCoursesNote(selected)}
+            </Text>
           )}
 
           {selected && projectTypesOf(selected).length > 1 && (

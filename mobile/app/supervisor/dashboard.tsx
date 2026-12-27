@@ -10,6 +10,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context'
 import { apiClient } from '@/src/api/apiClient';
 import { openApplicationDocument } from '@/src/api/applicationDocuments';
+import AiSuggestionBox from '@/components/AiSuggestionBox';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useScreenLang } from '@/hooks/useScreenLang';
 import { tx } from '../../components/i18n';
@@ -564,8 +565,7 @@ export default function SupervisorHome() {
                 reviewedAt:     data.reviewedAt     ?? null,
                 degreeType:     data.degreeType     ?? '',
                 autoClosedReason: data.autoClosedReason ?? undefined,
-                aiScreening:    data.aiScreening    ?? undefined,
-                aiReview:       data.aiReview       ?? undefined,
+                aiSuggestion:   data.aiSuggestion   ?? undefined,
               } as Application;
             });
           // Not filtered to a single status here — the Applications tab's
@@ -1576,54 +1576,12 @@ export default function SupervisorHome() {
                           ) : null}
                         </View>
 
-                        {/* AI CV-vs-prerequisites screening */}
-                        {app.aiScreening && (
-                          <View style={[
-                            styles.coverNote,
-                            {
-                              backgroundColor: app.aiScreening.verdict === 'strong_fit' ? '#ECFDF5'
-                                : app.aiScreening.verdict === 'partial_fit' ? '#FFFBEB'
-                                : app.aiScreening.verdict === 'weak_fit' ? '#FEF2F2'
-                                : '#F1F5F9',
-                            },
-                          ]}>
-                            <Text style={[styles.cardMeta, isRtl && styles.textRight, { fontWeight: '700', marginBottom: 4 }]}>
-                              🤖 {lang === 'he' ? 'התאמת קורות חיים לדרישות:' : 'CV-vs-prerequisites fit:'}{' '}
-                              {app.aiScreening.verdict === 'strong_fit' ? (lang === 'he' ? 'התאמה גבוהה' : 'Strong fit')
-                                : app.aiScreening.verdict === 'partial_fit' ? (lang === 'he' ? 'התאמה חלקית' : 'Partial fit')
-                                : app.aiScreening.verdict === 'weak_fit' ? (lang === 'he' ? 'התאמה חלשה' : 'Weak fit')
-                                : (lang === 'he' ? 'לא ניתן להעריך' : 'Unable to assess')}
-                            </Text>
-                            <Text style={[styles.coverNoteText, isRtl && styles.textRight]}>
-                              {app.aiScreening.reasoning}
-                            </Text>
-                          </View>
-                        )}
-
-                        {/* AI review — independent pass/fail checks rolled into one recommendation */}
-                        {app.aiReview && (
-                          <View style={[
-                            styles.coverNote,
-                            {
-                              backgroundColor: app.aiReview.recommendation === 'approve' ? '#ECFDF5'
-                                : app.aiReview.recommendation === 'meeting' ? '#FFFBEB'
-                                : '#FEF2F2',
-                            },
-                          ]}>
-                            <Text style={[styles.cardMeta, isRtl && styles.textRight, { fontWeight: '700', marginBottom: 4 }]}>
-                              🤖 {lang === 'he' ? 'בדיקת AI:' : 'AI review:'}{' '}
-                              {app.aiReview.recommendation === 'approve' ? (lang === 'he' ? '✓ מומלץ לאשר' : '✓ Recommend approving')
-                                : app.aiReview.recommendation === 'meeting' ? (lang === 'he' ? '📅 מומלץ לתאם פגישה' : '📅 Recommend a meeting')
-                                : (lang === 'he' ? '✕ מומלץ לדחות' : '✕ Recommend rejecting')}
-                            </Text>
-                            {app.aiReview.checks.map((c) => (
-                              <Text key={c.id} style={[styles.coverNoteText, isRtl && styles.textRight]}>
-                                {c.passed === true ? '✅' : c.passed === false ? '❌' : '❓'} {lang === 'he' ? c.labelHe : c.labelEn}
-                                {c.reasoning ? ` — ${c.reasoning}` : ''}
-                              </Text>
-                            ))}
-                          </View>
-                        )}
+                        <AiSuggestionBox
+                          applicationId={app.id}
+                          suggestion={app.aiSuggestion}
+                          lang={lang}
+                          canRefresh={['applied', 'meeting_requested', 'meeting_proposed', 'meeting_confirmed'].includes(app.status)}
+                        />
 
                         {app.status === 'meeting_proposed' && !!app.meetingSlots?.length && (
                           <View style={[styles.coverNote, { backgroundColor: '#FFFBEB' }]}>
@@ -2150,6 +2108,8 @@ export default function SupervisorHome() {
               { label: lang === 'he' ? 'כותרת באנגלית *'  : 'English Title *',       value: editTitleEn, set: setEditTitleEn, dir: 'ltr' },
               { label: lang === 'he' ? 'תיאור בעברית'     : 'Hebrew Description',    value: editDescHe,  set: setEditDescHe,  dir: 'rtl', multi: true },
               { label: lang === 'he' ? 'תיאור באנגלית'    : 'English Description',   value: editDescEn,  set: setEditDescEn,  dir: 'ltr', multi: true },
+              // Checked against the student's CV by the AI suggestion.
+              { label: lang === 'he' ? 'כישורים נדרשים (מופרדים בפסיק)' : 'Required Skills (comma-separated)', value: editSkills, set: setEditSkills, dir: isRtl ? 'rtl' : 'ltr' },
             ].map((field) => (
               <View key={field.label}>
                 <Text style={[styles.fieldLabel, isRtl && styles.textRight]}>{field.label}</Text>

@@ -723,7 +723,7 @@ export const createAdminProject = async (req: AuthenticatedRequest, res: Respons
     // project's optional whole-transcript minimum average / accumulated
     // credit-points requirements (see prerequisites.ts's
     // normalizeMinAverageGrade/normalizeMinCreditPoints and
-    // applicationReviewService.ts's checks #2/#3).
+    // applicationSuggestionModel.ts's buildSuggestion).
     const minAverageGrade = normalizeMinAverageGrade(projectData.minAverageGrade);
     const minCreditPoints = normalizeMinCreditPoints(projectData.minCreditPoints);
 

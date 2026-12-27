@@ -2,8 +2,8 @@
 
 // app/supervisor/dashboard/CompareApplicantsModal.tsx
 // Side-by-side view of the still-open applications to one project: when
-// each applied, the AI recommendation and CV fit, every AI check lined up
-// by row, the cover note, and the same transcript/CV links the cards show.
+// each applied, the AI suggestion, every requirement it checked lined up
+// by row, what the CV shows, the cover note, and the same transcript/CV links the cards show.
 // Read-only and built only from what the supervisor's application cards
 // already contain — decisions are still made on each card.
 
@@ -12,7 +12,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import type { Application } from './types';
 import { openApplicationDocument } from '@/lib/openApplicationDocument';
-import { RECOMMENDATION_LABEL, RECOMMENDATION_STYLE, SCREENING_LABEL, SCREENING_STYLE } from './ApplicationCard';
+import { reasonMark, suggestionLook } from './AiSuggestionBox';
 
 /** Statuses where a decision is still to be made. */
 export const OPEN_APPLICATION_STATUSES = new Set(['applied', 'meeting_requested', 'meeting_proposed', 'meeting_confirmed']);
@@ -43,13 +43,13 @@ export function CompareApplicantsModal({ applications, onClose }: { applications
   const [projectId, setProjectId] = useState(projects[0]?.projectId ?? '');
   const current = projects.find((p) => p.projectId === projectId) ?? projects[0];
 
-  // Union of every check any applicant has, in first-seen order.
-  const checkRows: Array<{ id: string; labelHe: string; labelEn: string }> = [];
-  for (const a of current?.apps ?? []) {
-    for (const c of a.aiReview?.checks ?? []) {
-      if (!checkRows.some((r) => r.id === c.id)) checkRows.push({ id: c.id, labelHe: c.labelHe, labelEn: c.labelEn });
-    }
-  }
+  // One row per requirement. Applicants can have been checked against
+  // different versions of the project's requirements, so take the union.
+  const reasonIds = [...new Set((current?.apps ?? []).flatMap((a) => a.aiSuggestion?.reasons.map((r) => r.id) ?? []))];
+  const reasonTitle = (id: string) =>
+    id === 'min_credit_points' ? (he ? 'נקודות זכות' : 'Credit points')
+      : id === 'min_average_grade' ? (he ? 'ממוצע' : 'Average')
+        : `${id.startsWith('skill') ? (he ? 'כישור נדרש' : 'Required skill') : (he ? 'דרישת קדם' : 'Prerequisite')} ${id.split('_')[1]}`;
 
   const cell = 'border-b border-supervisor-outline-variant/60 px-3 py-2 align-top text-xs';
   const head = `${cell} sticky start-0 bg-supervisor-surface-container-lowest font-medium text-supervisor-on-surface-variant`;
@@ -100,52 +100,34 @@ export function CompareApplicantsModal({ applications, onClose }: { applications
                   {current.apps.map((a) => <td key={a.id} className={cell}>{submittedLabel(a.submittedAt, lang)}</td>)}
                 </tr>
                 <tr>
-                  <th scope="row" className={head}>{he ? 'המלצת AI' : 'AI recommendation'}</th>
-                  {current.apps.map((a) => (
-                    <td key={a.id} className={cell}>
-                      {a.aiReview ? (
-                        <span className="rounded px-1.5 py-0.5 font-semibold" style={{ backgroundColor: RECOMMENDATION_STYLE[a.aiReview.recommendation]?.bg, color: RECOMMENDATION_STYLE[a.aiReview.recommendation]?.text }}>
-                          {RECOMMENDATION_LABEL[a.aiReview.recommendation]?.[lang] ?? a.aiReview.recommendation}
-                        </span>
-                      ) : '—'}
-                    </td>
-                  ))}
+                  <th scope="row" className={head}>{he ? 'המלצת AI' : 'AI suggestion'}</th>
+                  {current.apps.map((a) => {
+                    const look = suggestionLook(a.aiSuggestion?.suggestion ?? null);
+                    return (
+                      <td key={a.id} className={cell}>
+                        {a.aiSuggestion ? (
+                          <>
+                            <span className="rounded px-1.5 py-0.5 font-semibold" style={{ backgroundColor: look.bg, color: look.text }}>{look[lang]}</span>
+                            <span className="mt-1 block text-supervisor-on-surface-variant">{a.aiSuggestion.summary[lang]}</span>
+                          </>
+                        ) : '—'}
+                      </td>
+                    );
+                  })}
                 </tr>
-                <tr>
-                  <th scope="row" className={head}>{he ? 'התאמת קורות חיים' : 'CV fit'}</th>
-                  {current.apps.map((a) => (
-                    <td key={a.id} className={cell}>
-                      {a.aiScreening ? (
-                        <>
-                          <span className="rounded px-1.5 py-0.5 font-semibold" style={{ backgroundColor: SCREENING_STYLE[a.aiScreening.verdict]?.bg, color: SCREENING_STYLE[a.aiScreening.verdict]?.text }}>
-                            {SCREENING_LABEL[a.aiScreening.verdict]?.[lang] ?? a.aiScreening.verdict}
-                          </span>
-                          <span className="mt-1 block text-supervisor-on-surface-variant">{a.aiScreening.reasoning}</span>
-                        </>
-                      ) : '—'}
-                    </td>
-                  ))}
-                </tr>
-                {checkRows.map((row) => (
-                  <tr key={row.id}>
-                    <th scope="row" className={head}>{he ? row.labelHe : row.labelEn}</th>
+                {reasonIds.map((id) => (
+                  <tr key={id}>
+                    <th scope="row" className={head}>{reasonTitle(id)}</th>
                     {current.apps.map((a) => {
-                      const c = a.aiReview?.checks.find((x) => x.id === row.id);
-                      return (
-                        <td key={a.id} className={cell}>
-                          {!c ? '—' : (
-                            <>
-                              <span className={`font-semibold ${c.passed === true ? 'text-success' : c.passed === false ? 'text-danger' : 'text-supervisor-on-surface-variant'}`}>
-                                {c.passed === true ? (he ? '✓ עומד' : '✓ Pass') : c.passed === false ? (he ? '✕ לא עומד' : '✕ Fail') : (he ? '– לא ניתן להעריך' : '– Not assessed')}
-                              </span>
-                              <span className="mt-1 block text-supervisor-on-surface-variant">{c.reasoning}</span>
-                            </>
-                          )}
-                        </td>
-                      );
+                      const r = a.aiSuggestion?.reasons.find((x) => x.id === id);
+                      return <td key={a.id} className={`${cell} text-supervisor-on-surface`}>{r ? `${reasonMark(r.passed)} ${r.text[lang]}` : '—'}</td>;
                     })}
                   </tr>
                 ))}
+                <tr>
+                  <th scope="row" className={head}>{he ? 'מקורות החיים' : 'From the CV'}</th>
+                  {current.apps.map((a) => <td key={a.id} className={`${cell} text-supervisor-on-surface-variant`}>{a.aiSuggestion?.cvSummary?.[lang] ?? '—'}</td>)}
+                </tr>
                 <tr>
                   <th scope="row" className={head}>{he ? 'מכתב פנייה' : 'Cover note'}</th>
                   {current.apps.map((a) => <td key={a.id} className={`${cell} whitespace-pre-wrap text-supervisor-on-surface`}>{a.coverNote || '—'}</td>)}

@@ -83,16 +83,16 @@ const NEW_PROJECT_FIELD_GUIDE: FieldGuideStep[] = [
     key: 'skills',
     label: { he: 'כישורים נדרשים', en: 'Required Skills' },
     description: {
-      he: 'רשימת כישורים/טכנולוגיות מופרדת בפסיקים, מוצגת לסטודנטים כדי לעזור להם להעריך התאמה — אינה נבדקת אוטומטית.',
-      en: "A comma-separated list of skills/technologies, shown to students to help them judge fit — not automatically enforced.",
+      he: 'ידע וכישורים שהסטודנט/ית צריך/ה, כולל ידע שנרכש מחוץ ללימודים, מופרדים בפסיקים. המלצת ה-AI בודקת כל אחד מהם בקורות החיים (או בקורס מתאים בגיליון הציונים). מה שלא מופיע שם מוביל להמלצה "לא", ולכן יש לרשום רק מה שבאמת נדרש.',
+      en: 'Knowledge and skills the student needs, including knowledge gained outside college, separated by commas. The AI suggestion looks for each one in the CV (or in a matching course on the gradesheet). Anything missing leads to a "NO" suggestion, so list only what is really required.',
     },
   },
   {
     key: 'prerequisites',
     label: { he: 'דרישות קדם', en: 'Prerequisites' },
     description: {
-      he: 'קורסים נדרשים (ואופציונלית ציון מינימלי בהם) לפני הצטרפות לפרויקט. המערכת בודקת זאת מול גיליון הציונים של הסטודנט/ית.',
-      en: "Courses required (optionally with a minimum grade) before joining this project. The system checks this against the student's transcript.",
+      he: 'קורסים נדרשים (ואופציונלית ציון מינימלי בהם) לפני הצטרפות לפרויקט. המערכת בודקת זאת מול גיליון הציונים של הסטודנט/ית. ידע שאינו קורס אקדמי יש לרשום ב"כישורים נדרשים".',
+      en: "Courses required (optionally with a minimum grade) before joining this project. The system checks this against the student's transcript. Put knowledge that isn't an academic course under Required Skills.",
     },
   },
 ];

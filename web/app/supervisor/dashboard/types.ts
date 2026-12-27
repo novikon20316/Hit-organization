@@ -114,6 +114,16 @@ export interface MyProject {
   thesisClosingForm?: { status: 'open' | 'submitted' } | null;
 }
 
+/** Mirrors ApplicationSuggestion in server/src/services/applicationSuggestionModel.ts. */
+export interface AiSuggestion {
+  /** null = at least one requirement couldn't be checked and none is known to fail. */
+  suggestion: 'yes' | 'no' | null;
+  summary: { he: string; en: string };
+  reasons: { id: string; passed: boolean | null; text: { he: string; en: string } }[];
+  cvSummary: { he: string; en: string } | null;
+  generatedAt: string;
+}
+
 export interface Application {
   id: string;
   projectId: string;
@@ -145,25 +155,7 @@ export interface Application {
   /** The slot the student picked, once status is 'meeting_confirmed' — see
    *  server/src/controllers/applicationController.ts's confirmMeetingSlot. */
   meetingDate?: string | null;
-  aiScreening?: {
-    verdict: 'strong_fit' | 'partial_fit' | 'weak_fit' | 'unable_to_assess';
-    reasoning: string;
-    generatedAt: string;
-  };
-  /** A separate AI pass — independent pass/fail checks (today: grades vs.
-   *  prerequisites off the transcript) rolled into one recommendation. See
-   *  server/src/services/applicationReviewService.ts. */
-  aiReview?: {
-    checks: Array<{
-      id: string;
-      labelHe: string;
-      labelEn: string;
-      passed: boolean | null;
-      reasoning: string;
-    }>;
-    recommendation: 'approve' | 'meeting' | 'reject';
-    generatedAt: string;
-  };
+  aiSuggestion?: AiSuggestion;
 }
 
 // Mirrors GradingComponentSpec in server/src/services/workflowTemplates.ts.

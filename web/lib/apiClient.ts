@@ -1737,6 +1737,13 @@ export const apiClient = {
     return request<{ url: string }>(`/api/applications/${encodeURIComponent(applicationId)}/document-url?kind=${kind}`, { method: 'GET' });
   },
 
+  /** Runs the AI suggestion on an application again (server's
+   *  applicationSuggestionModel.ts); the result is saved on the application.
+   *  Reading the documents takes far longer than a normal request. */
+  async refreshApplicationSuggestion(applicationId: string) {
+    return request<{ aiSuggestion: unknown }>(`/api/applications/${encodeURIComponent(applicationId)}/ai-suggestion`, { method: 'POST', timeoutMs: 60_000 });
+  },
+
   /** A signed link to one of a milestone's grade files / evaluation records /
    *  staff records, after a server-side access check (L8 — new uploads are
    *  stored privately). A legacy public file's URL comes back unchanged. */

@@ -167,6 +167,9 @@ export function EditProjectModal({ project, onClose, onSaved }: EditProjectModal
               <InfoTooltip text={newProjectFieldInfo('skills')} />
             </span>
             <input value={skills} onChange={(e) => setSkills(e.target.value)} className={inputCls} placeholder="React, Python, ..." />
+            <span className="mt-1.5 block text-xs text-supervisor-on-surface-variant">
+              {lang === 'he' ? 'גם ידע מחוץ ללימודים. נבדק מול קורות החיים של הסטודנט/ית.' : "Including knowledge from outside college. Checked against the student's CV."}
+            </span>
           </label>
           <div data-field-guide-id="prerequisites">
             <PrerequisitesEditor
