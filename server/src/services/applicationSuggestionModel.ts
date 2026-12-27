@@ -374,14 +374,23 @@ function checkSkill(skill: string, index: number, number: number, gradesheet: Gr
 }
 
 function checkPrerequisite(p: PrerequisiteSpec, index: number, reading: GradesheetReading, cv: CvResult): SuggestionReason {
+  const id = `prerequisite_${index + 1}`;
+  // Says "required course" so the name isn't mistaken for the project's own.
   const line = (passed: boolean | null, he: string, en: string): SuggestionReason =>
-    ({ id: `prerequisite_${index + 1}`, passed, text: { he: `${p.subject}: ${he}`, en: `${p.subject}: ${en}` } });
+    ({ id, passed, text: { he: `קורס נדרש "${p.subject}": ${he}`, en: `Required course "${p.subject}": ${en}` } });
 
   const match = reading.matches.find((m) => m.prerequisiteNumber === index + 1);
   if (match?.result === 'not_a_course') {
     // A CV can't prove a minimum grade.
-    if (p.minGrade == null) return checkInCv(`prerequisite_${index + 1}`, p.subject, index + 1, cv);
-    return line(null, `אינו קורס בגיליון הציונים, ולכן לא ניתן לבדוק ציון מינימלי של ${p.minGrade}`, `not a course on the gradesheet, so a minimum grade of ${p.minGrade} can't be checked`);
+    if (p.minGrade == null) return checkInCv(id, p.subject, index + 1, cv);
+    return {
+      id,
+      passed: null,
+      text: {
+        he: `${p.subject}: אינו קורס בגיליון הציונים, ולכן לא ניתן לבדוק ציון מינימלי של ${p.minGrade}`,
+        en: `${p.subject}: not a course on the gradesheet, so a minimum grade of ${p.minGrade} can't be checked`,
+      },
+    };
   }
   if (match?.result === 'not_on_gradesheet') {
     return line(false, 'הקורס לא מופיע בגיליון הציונים', 'the course is not on the gradesheet');

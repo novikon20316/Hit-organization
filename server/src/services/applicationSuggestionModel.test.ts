@@ -188,3 +188,10 @@ test('unreadable gradesheet: only a skills-only project can still be decided', (
 test('a document that is not a CV is not used', () => {
   assert.equal(parseCvReading({ isCv: false, summaryHe: '', summaryEn: '', requirements: [{ number: 1, result: 'shown' }] }), null);
 });
+
+test('a prerequisite line says it is a required course', () => {
+  const g = reading({ matches: [{ prerequisiteNumber: 1, result: 'not_on_gradesheet', courseNumbers: [] }] });
+  const { text } = buildSuggestion(need({ prerequisites: [{ subject: 'Algebra 2' }] }), g).reasons[0]!;
+  assert.equal(text.en, 'Required course "Algebra 2": the course is not on the gradesheet');
+  assert.equal(text.he, 'קורס נדרש "Algebra 2": הקורס לא מופיע בגיליון הציונים');
+});
