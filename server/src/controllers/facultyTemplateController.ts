@@ -55,12 +55,14 @@ export const getFacultyTemplateDashboard = async (req: AuthenticatedRequest, res
       return res.status(400).json({ message: L(req, 'facultyId could not be resolved.', 'לא ניתן לזהות את מזהה הפקולטה.') });
     }
 
-    const snap = await db.collection('facultyTemplates')
-      .where('facultyId', '==', facultyId)
-      .orderBy('createdAt', 'desc')
-      .get();
+    // Sorted here, not with .orderBy: that needs a composite index this
+    // project doesn't have, so every call failed with a 500.
+    const snap = await db.collection('facultyTemplates').where('facultyId', '==', facultyId).get();
 
-    const templates = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const createdMs = (d: FirebaseFirestore.DocumentData) => d.createdAt?.toMillis?.() ?? (Date.parse(d.createdAt) || 0);
+    const templates = snap.docs
+      .sort((a, b) => createdMs(b.data()) - createdMs(a.data()))
+      .map((doc) => ({ id: doc.id, ...doc.data() }));
 
     // Split into approved/published templates and pending proposals
     const approved = templates.filter((t: any) => t.status === 'approved' || t.status === 'published');

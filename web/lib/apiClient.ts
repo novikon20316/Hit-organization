@@ -2752,6 +2752,8 @@ export const apiClient = {
         rejectedAt?: string;
         rejectionReason?: string;
       }>;
+      /** Programs of the faculty that have a template in force or pending. */
+      available?: Array<{ processType: string; major: string | null; status: string }>;
     }>('/api/workflow-templates', { method: 'GET', params: { facultyId, major: major === null ? 'all' : major } });
   },
 

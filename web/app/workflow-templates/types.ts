@@ -385,6 +385,18 @@ export function majorOptionsFor(facultyId: string, processType: ProcessType, lan
     .map((p) => ({ slug: p.slug, label: p.label[lang] }));
 }
 
+export interface AvailableTemplate { processType: string; major: string | null; status: string }
+
+/** The program to open on when the viewer hasn't picked one: null ("all
+ *  programs") if a faculty-wide template exists, else the first program that
+ *  has one. On the pending tab, templates awaiting approval come first. */
+export function defaultMajorFor(available: AvailableTemplate[], processType: ProcessType, preferPending: boolean): string | null {
+  const mine = available.filter((a) => a.processType === processType);
+  const first = preferPending ? 'pending_approval' : 'approved';
+  const pool = mine.some((a) => a.status === first) ? mine.filter((a) => a.status === first) : mine;
+  return pool.some((a) => a.major === null) ? null : pool[0]?.major ?? null;
+}
+
 export function makeId(): string {
   return Math.random().toString(36).slice(2, 10);
 }

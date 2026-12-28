@@ -380,6 +380,18 @@ function majorOptionsFor(facultyId: string, processType: ProcessType, lang: Lang
     .map((p) => ({ slug: p.slug, label: p.label[lang] }));
 }
 
+interface AvailableTemplate { processType: string; major: string | null; status: string }
+
+/** The program to open on when the viewer hasn't picked one: null ("all
+ *  programs") if a faculty-wide template exists, else the first program that
+ *  has one. On the pending tab, templates awaiting approval come first. */
+function defaultMajorFor(available: AvailableTemplate[], processType: ProcessType, preferPending: boolean): string | null {
+  const mine = available.filter((a) => a.processType === processType);
+  const first = preferPending ? 'pending_approval' : 'approved';
+  const pool = mine.some((a) => a.status === first) ? mine.filter((a) => a.status === first) : mine;
+  return pool.some((a) => a.major === null) ? null : pool[0]?.major ?? null;
+}
+
 // Used by the "current template" display below to summarize a chain — the
 // full editable chain UI (ChainEditor) now lives in
 // WorkflowTemplateEditor.tsx, alongside the milestone-row sub-editor and its
@@ -403,7 +415,12 @@ export default function WorkflowTemplateManager() {
   const [userRole, setUserRole]   = useState<string | null>(null);
   const [ownFacultyId, setOwnFacultyId] = useState<string | null>(null);
   const [selectedFacultyId, setSelectedFacultyId] = useState<string | null>(null);
-  const [selectedMajor, setSelectedMajor] = useState<string | null>(null);
+  // undefined = not picked yet: opens on a program that has a template.
+  const [selectedMajor, setSelectedMajor] = useState<string | null | undefined>(undefined);
+  const [available, setAvailable] = useState<{ facultyId: string; list: AvailableTemplate[] } | null>(null);
+  const [loadedKey, setLoadedKey] = useState('');
+  const [activeProcessType, setActiveProcessType] = useState<ProcessType>('msc_thesis');
+  const [activeTab, setActiveTab] = useState<'current' | 'pending' | 'history'>('current');
   // The administrative coordinator's own assigned subject(s) — {facultyId, major?}
   // tuples on her own user doc's coordinatorScopes (same generic field the
   // 'coordinator' role uses; see server/src/controllers/
@@ -452,15 +469,18 @@ export default function WorkflowTemplateManager() {
   // server's own coordinatorScopes fallback elsewhere. Mirrors the identical
   // fix in web/app/workflow-templates/page.tsx — keep the two in sync.
   const ownCoordinatorScope = coordinatorScopes.find((s) => s.facultyId === ownFacultyId);
-  const activeMajor: string | null =
-    userRole === 'system_admin' ? selectedMajor
-    : isCoordinator ? (coordinatorScope?.major ?? null)
+  const fixedMajor: string | null =
+    isCoordinator ? (coordinatorScope?.major ?? null)
     : userRole === 'coordinator' ? (ownCoordinatorScope?.major ?? null)
     : null;
+  // Everyone not tied to one program picks which one to look at — mirrors web.
+  const canPickMajor = !!facultyId && !fixedMajor;
+  const activeMajor: string | null =
+    !canPickMajor ? fixedMajor
+    : selectedMajor !== undefined ? selectedMajor
+    : available?.facultyId === facultyId ? defaultMajorFor(available.list, activeProcessType, activeTab === 'pending') : null;
 
   const [templates, setTemplates] = useState<WorkflowTemplateDoc[]>([]);
-  const [activeProcessType, setActiveProcessType] = useState<ProcessType>('msc_thesis');
-  const [activeTab, setActiveTab] = useState<'current' | 'pending' | 'history'>('current');
 
   // Auto-pick the major when this faculty+process-type combination only ever
   // offers one — there's nothing to actually choose, so force it (and the
@@ -471,14 +491,14 @@ export default function WorkflowTemplateManager() {
   // picker is unlocked again. Mirrors the identical fix in
   // web/app/workflow-templates/page.tsx — keep the two in sync.
   useEffect(() => {
-    if (userRole !== 'system_admin' || !facultyId) return;
+    if (!canPickMajor || !facultyId) return;
     const options = majorOptionsFor(facultyId, activeProcessType, lang);
     if (options.length === 1) {
       if (selectedMajor !== options[0]!.slug) setSelectedMajor(options[0]!.slug);
     } else if (selectedMajor && !options.some((m) => m.slug === selectedMajor)) {
-      setSelectedMajor(null);
+      setSelectedMajor(undefined);
     }
-  }, [userRole, facultyId, activeProcessType, lang]);
+  }, [canPickMajor, facultyId, activeProcessType, lang]);
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   // Approve, for a template proposed with applyMode 'now', shows a preview
@@ -553,10 +573,14 @@ export default function WorkflowTemplateManager() {
       const res = await apiClient.get('/api/workflow-templates', { params: { facultyId, major: activeMajor === null ? 'all' : activeMajor } });
       if (seq !== loadTemplatesSeqRef.current) return;
       setTemplates(res.data.templates || []);
+      setAvailable({ facultyId, list: res.data.available ?? [] });
     } catch {
       if (seq !== loadTemplatesSeqRef.current) return;
     } finally {
-      if (seq === loadTemplatesSeqRef.current) setLoading(false);
+      if (seq === loadTemplatesSeqRef.current) {
+        setLoading(false);
+        setLoadedKey(`${facultyId}|${activeMajor}`);
+      }
     }
   }, [facultyId, activeMajor]);
 
@@ -718,7 +742,7 @@ export default function WorkflowTemplateManager() {
                 backgroundColor: selectedFacultyId === id ? '#7C3AED' : '#fff',
                 borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8,
               }}
-              onPress={() => setSelectedFacultyId(id)}
+              onPress={() => { setSelectedFacultyId(id); setSelectedMajor(undefined); }}
               accessibilityRole="button"
             >
               <Text style={{ color: selectedFacultyId === id ? '#fff' : '#7C3AED', fontWeight: '600', fontSize: 13 }}>
@@ -749,7 +773,7 @@ export default function WorkflowTemplateManager() {
                 backgroundColor: coordinatorScopeIndex === i ? '#7C3AED' : '#fff',
                 borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8,
               }}
-              onPress={() => setCoordinatorScopeIndex(i)}
+              onPress={() => { setCoordinatorScopeIndex(i); setSelectedMajor(undefined); }}
               accessibilityRole="button"
             >
               <Text style={{ color: coordinatorScopeIndex === i ? '#fff' : '#7C3AED', fontWeight: '600', fontSize: 13 }}>
@@ -780,10 +804,9 @@ export default function WorkflowTemplateManager() {
         ))}
       </ScrollView>
 
-      {/* Subject/major selector — system_admin only; administrative_secretary
-          is auto-resolved from her own scope above, everyone else stays
-          whole-faculty (major: null). */}
-      {userRole === 'system_admin' && facultyId && (() => {
+      {/* Subject/major selector — for everyone whose scope isn't already
+          one program. */}
+      {canPickMajor && facultyId && (() => {
         const options = majorOptionsFor(facultyId, activeProcessType, lang);
         const locked = options.length === 1;
         return (
@@ -791,14 +814,14 @@ export default function WorkflowTemplateManager() {
             {!locked && (
               <Pressable
                 style={{
-                  borderWidth: 1.5, borderColor: selectedMajor === null ? '#7C3AED' : '#DDD6FE',
-                  backgroundColor: selectedMajor === null ? '#7C3AED' : '#fff',
+                  borderWidth: 1.5, borderColor: activeMajor === null ? '#7C3AED' : '#DDD6FE',
+                  backgroundColor: activeMajor === null ? '#7C3AED' : '#fff',
                   borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8,
                 }}
                 onPress={() => setSelectedMajor(null)}
                 accessibilityRole="button"
               >
-                <Text style={{ color: selectedMajor === null ? '#fff' : '#7C3AED', fontWeight: '600', fontSize: 13 }}>
+                <Text style={{ color: activeMajor === null ? '#fff' : '#7C3AED', fontWeight: '600', fontSize: 13 }}>
                   {lang === 'he' ? 'כל המגמות' : 'All majors'}
                 </Text>
               </Pressable>
@@ -808,15 +831,15 @@ export default function WorkflowTemplateManager() {
                 key={m.slug}
                 disabled={locked}
                 style={{
-                  borderWidth: 1.5, borderColor: selectedMajor === m.slug ? '#7C3AED' : '#DDD6FE',
-                  backgroundColor: selectedMajor === m.slug ? '#7C3AED' : '#fff',
+                  borderWidth: 1.5, borderColor: activeMajor === m.slug ? '#7C3AED' : '#DDD6FE',
+                  backgroundColor: activeMajor === m.slug ? '#7C3AED' : '#fff',
                   borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8,
                   opacity: locked ? 0.7 : 1,
                 }}
                 onPress={() => setSelectedMajor(m.slug)}
                 accessibilityRole="button"
               >
-                <Text style={{ color: selectedMajor === m.slug ? '#fff' : '#7C3AED', fontWeight: '600', fontSize: 13 }}>
+                <Text style={{ color: activeMajor === m.slug ? '#fff' : '#7C3AED', fontWeight: '600', fontSize: 13 }}>
                   {m.label}
                 </Text>
               </Pressable>
@@ -864,7 +887,10 @@ export default function WorkflowTemplateManager() {
 
       <ResponsiveScreen>
       <ScrollView contentContainerStyle={{ padding: 16 }}>
-        {activeTab === 'current' && (
+        {/* Nothing until this program's own answer is in: never a wrong "no template". */}
+        {!!facultyId && loadedKey !== `${facultyId}|${activeMajor}` ? (
+          <ActivityIndicator color="#7C3AED" style={{ marginTop: 24 }} />
+        ) : activeTab === 'current' && (
           <>
             {approvedForActive ? (
               <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 14 }}>

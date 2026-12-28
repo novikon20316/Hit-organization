@@ -21,8 +21,8 @@ import { semesterEndLabel } from '@/lib/semesterEnd';
 import { RejectModal } from './RejectModal';
 import { TemplateReviewModal } from './TemplateReviewModal';
 import {
-  PROCESS_TYPES, canApproveTemplate, isMastersProcess, processTypeLabel, majorOptionsFor, chainRoleLabel, DEFAULT_ROUTING,
-  type ProcessType, type WorkflowTemplateDoc, type MilestoneRoutingSpec,
+  PROCESS_TYPES, canApproveTemplate, isMastersProcess, processTypeLabel, majorOptionsFor, defaultMajorFor, chainRoleLabel, DEFAULT_ROUTING,
+  type AvailableTemplate, type ProcessType, type WorkflowTemplateDoc, type MilestoneRoutingSpec,
 } from './types';
 
 // Renders a chain's stages as "Role (grades/approves)" joined by arrows —
@@ -95,7 +95,10 @@ function WorkflowTemplatesContent() {
   const isFreeChoiceCrossFaculty = !!role && FREE_CHOICE_CROSS_FACULTY_ROLES.includes(role);
 
   const [selectedFacultyId, setSelectedFacultyId] = useState<string>('');
-  const [selectedMajor, setSelectedMajor] = useState<string | null>(null);
+  // undefined = not picked yet: opens on a program that has a template.
+  const [selectedMajor, setSelectedMajor] = useState<string | null | undefined>(undefined);
+  const [available, setAvailable] = useState<{ facultyId: string; list: AvailableTemplate[] } | null>(null);
+  const [loadedKey, setLoadedKey] = useState('');
   const [coordinatorScopeIndex, setCoordinatorScopeIndex] = useState(0);
 
   // The administrative coordinator's own assigned subject(s) — {facultyId, major?}
@@ -136,11 +139,18 @@ function WorkflowTemplatesContent() {
   // filter — her whole faculty) when she has no matching scope, same as the
   // server's own coordinatorScopes fallback elsewhere.
   const ownCoordinatorScope = coordinatorScopes.find((s) => s.facultyId === userData?.facultyId);
-  const major: string | null =
-    role === 'system_admin' ? selectedMajor
-    : isCoordinator ? (coordinatorScope?.major ?? null)
+  const fixedMajor: string | null =
+    isCoordinator ? (coordinatorScope?.major ?? null)
     : role === 'coordinator' ? (ownCoordinatorScope?.major ?? null)
     : null;
+  // Everyone not tied to one program picks which one to look at. This used to
+  // be system_admin only, so heads were stuck on "all programs" — empty in a
+  // faculty whose templates all belong to a program.
+  const canPickMajor = !!facultyId && !fixedMajor;
+  const major: string | null =
+    !canPickMajor ? fixedMajor
+    : selectedMajor !== undefined ? selectedMajor
+    : available?.facultyId === facultyId ? defaultMajorFor(available.list, activeProcessType, tab === 'pending') : null;
 
   // administrative_secretary has no Pending Approval tab (see the tabs list
   // further below) — correct for the `?tab=pending` redirect case (or any
@@ -157,7 +167,7 @@ function WorkflowTemplatesContent() {
     }
   }, [isFreeChoiceCrossFaculty, selectedFacultyId]);
 
-  const majorOptions = role === 'system_admin' && facultyId ? majorOptionsFor(facultyId, activeProcessType, lang) : [];
+  const majorOptions = canPickMajor && facultyId ? majorOptionsFor(facultyId, activeProcessType, lang) : [];
 
   // Auto-pick the major when this faculty+process-type combination only ever
   // offers one — there's nothing to actually choose, so force it (and the
@@ -167,14 +177,14 @@ function WorkflowTemplatesContent() {
   // different faculty/tab picked), so a forced value never lingers once the
   // picker is unlocked again.
   useEffect(() => {
-    if (role !== 'system_admin' || !facultyId) return;
+    if (!canPickMajor) return;
     if (majorOptions.length === 1) {
       if (selectedMajor !== majorOptions[0]!.slug) setSelectedMajor(majorOptions[0]!.slug);
     } else if (selectedMajor && !majorOptions.some((m) => m.slug === selectedMajor)) {
-      setSelectedMajor(null);
+      setSelectedMajor(undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- majorOptions is a fresh array each render; its content only ever depends on facultyId/activeProcessType/lang, listed here instead
-  }, [role, facultyId, activeProcessType, lang]);
+  }, [canPickMajor, facultyId, activeProcessType, lang]);
 
   // facultyId/major can each change across two separate renders in quick
   // succession (e.g. picking a faculty here also auto-selects its one major
@@ -194,12 +204,16 @@ function WorkflowTemplatesContent() {
       const data = await apiClient.getWorkflowTemplates(facultyId, major);
       if (seq !== fetchSeqRef.current) return;
       setTemplates((data.templates ?? []) as unknown as WorkflowTemplateDoc[]);
+      setAvailable({ facultyId, list: data.available ?? [] });
       setLoadError('');
     } catch (err) {
       if (seq !== fetchSeqRef.current) return;
       setLoadError(err instanceof Error ? err.message : lang === 'he' ? 'טעינת התבניות נכשלה' : 'Failed to load templates');
     } finally {
-      if (seq === fetchSeqRef.current) setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+        setLoadedKey(`${facultyId}|${major}`);
+      }
     }
   }, [facultyId, major, lang]);
 
@@ -338,7 +352,7 @@ function WorkflowTemplatesContent() {
           </span>
           <Select
             value={selectedFacultyId}
-            onChange={(e) => setSelectedFacultyId(e.target.value)}
+            onChange={(e) => { setSelectedFacultyId(e.target.value); setSelectedMajor(undefined); }}
             className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
           >
             {SELECTABLE_FACULTY_IDS.map((id) => (
@@ -362,7 +376,7 @@ function WorkflowTemplatesContent() {
           </span>
           <Select
             value={coordinatorScopeIndex}
-            onChange={(e) => setCoordinatorScopeIndex(Number(e.target.value))}
+            onChange={(e) => { setCoordinatorScopeIndex(Number(e.target.value)); setSelectedMajor(undefined); }}
             className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
           >
             {coordinatorScopes.map((s, i) => (
@@ -390,13 +404,13 @@ function WorkflowTemplatesContent() {
         ))}
       </div>
 
-      {role === 'system_admin' && facultyId && (
+      {canPickMajor && (
         <label className="mb-4 block max-w-xs">
           <span className="mb-1.5 block text-xs font-medium text-muted">
             {lang === 'he' ? 'מגמה / תחום' : 'Subject / Major'}
           </span>
           <Select
-            value={selectedMajor ?? ''}
+            value={major ?? ''}
             onChange={(e) => setSelectedMajor(e.target.value || null)}
             disabled={majorOptions.length === 1}
             className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
@@ -437,7 +451,8 @@ function WorkflowTemplatesContent() {
       {loadError && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{loadError}</p>}
       {actionError && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{actionError}</p>}
 
-      {loading ? (
+      {/* Nothing until this program's own answer is in: never a wrong "no template". */}
+      {loading || (!!facultyId && loadedKey !== `${facultyId}|${major}`) ? (
         <p className="text-sm text-muted">{t('loading')}</p>
       ) : tab === 'current' ? (
         <div>

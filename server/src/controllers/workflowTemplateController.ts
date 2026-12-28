@@ -115,7 +115,21 @@ function resolveCoordinatorScope(
     return null;
   }
   const match = scopes.find((s) => s.facultyId === requested.facultyId && (s.major ?? null) === (requested.major ?? null));
-  return match ? { facultyId: match.facultyId, major: match.major ?? null } : null;
+  if (match) return { facultyId: match.facultyId, major: match.major ?? null };
+  // A whole-faculty scope covers each of its programs too.
+  return requested.major && scopes.some((s) => s.facultyId === requested.facultyId && !s.major)
+    ? { facultyId: requested.facultyId, major: requested.major }
+    : null;
+}
+
+/** Which programs of the faculty have a template in force or waiting for
+ *  approval. A template belongs to one program or (major null) to the whole
+ *  faculty, and the screen shows one program at a time — this lets it open
+ *  on one that has something instead of an empty "all programs" view. */
+async function programsWithTemplates(facultyId: string): Promise<{ processType: string; major: string | null; status: string }[]> {
+  return (await listWorkflowTemplates(facultyId))
+    .filter((t) => t.status === 'approved' || t.status === 'pending_approval')
+    .map((t) => ({ processType: t.processType, major: t.major ?? null, status: t.status }));
 }
 
 // A single-major faculty (e.g. data_science: one major, named after the
@@ -622,7 +636,15 @@ export const getWorkflowTemplates = async (req: AuthenticatedRequest, res: Respo
   const requestedFacultyId = (req.query.facultyId as string | undefined) ?? undefined;
   const requestedMajor = req.query.major === 'all' ? null : (req.query.major as string | undefined) ?? undefined;
 
-  if (hasAnyRole(req.user, ['administrative_secretary'])) {
+  const isCrossFaculty = hasAnyRole(req.user, GRAD_SCHOOL_APPROVER_ROLES);
+  // A head who is ALSO an administrative coordinator keeps the head's view:
+  // the coordinator scope below used to win, so e.g. a grad school head with
+  // both roles got an empty list for every other faculty.
+  const headOfFaculty = isCrossFaculty
+    || (hasAnyRole(req.user, ['faculty_admin', 'program_head', 'division_head', 'dean', 'school_head'])
+      && (!requestedFacultyId || requestedFacultyId === req.user.facultyId));
+
+  if (hasAnyRole(req.user, ['administrative_secretary']) && !headOfFaculty) {
     const scope = resolveCoordinatorScope(effectiveCoordinatorScopes(req.user), { facultyId: requestedFacultyId, major: requestedMajor });
     if (!scope) {
       // No scope assigned yet, or the requested one isn't hers — either
@@ -631,14 +653,15 @@ export const getWorkflowTemplates = async (req: AuthenticatedRequest, res: Respo
     }
     try {
       const templates = await listWorkflowTemplates(scope.facultyId, scope.major);
-      return res.status(200).json({ facultyId: scope.facultyId, major: scope.major, templates });
+      const wholeFaculty = effectiveCoordinatorScopes(req.user).some((s) => s.facultyId === scope.facultyId && !s.major);
+      const available = wholeFaculty ? await programsWithTemplates(scope.facultyId) : [];
+      return res.status(200).json({ facultyId: scope.facultyId, major: scope.major, templates, available });
     } catch (error: any) {
       console.error('getWorkflowTemplates error:', error);
       return res.status(500).json({ message: L(req, 'Failed to load workflow templates.', 'טעינת תבניות התהליך נכשלה.') });
     }
   }
 
-  const isCrossFaculty = hasAnyRole(req.user, GRAD_SCHOOL_APPROVER_ROLES);
   const facultyId = isCrossFaculty ? (requestedFacultyId ?? req.user?.facultyId) : req.user?.facultyId;
 
   if (!facultyId) return res.status(400).json({ message: L(req, 'facultyId could not be resolved.', 'לא ניתן לאתר את מזהה הפקולטה.') });
@@ -648,7 +671,7 @@ export const getWorkflowTemplates = async (req: AuthenticatedRequest, res: Respo
 
   try {
     const templates = await listWorkflowTemplates(facultyId, requestedMajor);
-    return res.status(200).json({ facultyId, major: requestedMajor ?? null, templates });
+    return res.status(200).json({ facultyId, major: requestedMajor ?? null, templates, available: await programsWithTemplates(facultyId) });
   } catch (error: any) {
     console.error('getWorkflowTemplates error:', error);
     return res.status(500).json({ message: L(req, 'Failed to load workflow templates.', 'טעינת תבניות התהליך נכשלה.') });
