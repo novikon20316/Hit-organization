@@ -511,11 +511,11 @@
    ]
   },
   {
-   "key": "students",
+   "key": "group_students",
    "icon": "🧑‍🎓",
    "label": {
-    "he": "דוח סטודנטים",
-    "en": "Students Report"
+    "he": "סטודנטים",
+    "en": "Students"
    },
    "screens": [
     {
@@ -524,6 +524,14 @@
      "label": {
       "he": "דוח סטודנטים",
       "en": "Students Report"
+     }
+    },
+    {
+     "key": "signup-requests",
+     "icon": "🆕",
+     "label": {
+      "he": "בקשות הרשמה",
+      "en": "Signup Requests"
      }
     }
    ]
@@ -1517,11 +1525,11 @@
    ]
   },
   {
-   "key": "studentRoster",
+   "key": "group_students",
    "icon": "📋",
    "label": {
-    "he": "רשימת סטודנטים",
-    "en": "Student Roster"
+    "he": "סטודנטים",
+    "en": "Students"
    },
    "screens": [
     {
@@ -1530,6 +1538,14 @@
      "label": {
       "he": "רשימת סטודנטים",
       "en": "Student Roster"
+     }
+    },
+    {
+     "key": "signup-requests",
+     "icon": "🆕",
+     "label": {
+      "he": "בקשות הרשמה",
+      "en": "Signup Requests"
      }
     }
    ]

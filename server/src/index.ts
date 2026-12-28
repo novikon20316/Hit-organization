@@ -73,6 +73,8 @@ import { runTrackedJob, runTrackedJobIfDue } from './services/systemHealth.js';
 import { refreshSemesterCalendar, startSemesterCalendarWatcher } from './services/semesterCalendar.js';
 import { sweepPausedMilestoneDates } from './services/relativeDueDates.js';
 import { sendEmailDigests } from './services/emailDigest.js';
+import signupRequestRoutes from './routes/signupRequests.js';
+import { sweepSignupRequests } from './services/signupRequests.js';
 import { sendScheduledReminders } from './services/supervisorReminders.js';
 import { startUsersChangeWatcher } from './services/usersChangeSignal.js';
 import { startMilestoneChangeWatcher } from './services/milestoneChangeSignal.js';
@@ -255,6 +257,7 @@ app.use('/api/thesis-exam',   thesisExamRoutes);
 app.use('/api/thesis-closing-forms', thesisClosingFormRoutes);
 app.use('/api/proposal-approval-forms', proposalApprovalFormRoutes);
 app.use('/api/stuck-milestones', stuckMilestoneRoutes);
+app.use('/api/signup-requests', signupRequestRoutes);
 app.use('/api/admin/decision-relay-config', decisionRelayConfigRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/feedback',      feedbackRoutes);
@@ -390,6 +393,11 @@ setInterval(() => {
 setInterval(() => {
   void runTrackedJob('sweepPausedMilestoneDates', sweepPausedMilestoneDates);
 }, ONE_HOUR_MS);
+// Signup requests from students not on the approved list: tells the
+// coordinators, reminds, expires, deletes — see services/signupRequests.ts.
+setInterval(() => {
+  void runTrackedJob('sweepSignupRequests', () => sweepSignupRequests());
+}, 10 * 60 * 1000);
 // Stuck-milestone escalation — see services/stuckMilestones.ts. Hourly so a
 // link change is picked up (and the clock restarted) within the hour.
 setInterval(() => {

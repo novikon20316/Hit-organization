@@ -118,6 +118,11 @@ export type AuditAction =
   // (services/finalReport.ts's revokeAndReissueFinalReportLinks).
   | 'final_report_link_revoked'
   | 'thesis_closing_form_submitted'
+  // Students not on the approved list (services/signupRequests.ts).
+  | 'signup_request_submitted'
+  | 'signup_request_approved'
+  | 'signup_request_rejected'
+  | 'signup_approval_settings_changed'
   // Project records downloaded as Excel (projectRecordsController.ts).
   | 'project_records_exported'
   | 'student_thesis_eligibility_set'

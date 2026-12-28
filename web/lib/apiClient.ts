@@ -5,6 +5,7 @@
 // dependency. Add methods here as we port each mobile screen; this file is
 // meant to grow the same way the mobile one did.
 
+import type { SignupRequestItem } from '@/lib/signupRequests';
 import type { ProfileField, ProfileFieldValues, MyProfileFieldsResponse } from './profileFields';
 
 /** A user's emails (server/src/services/userEmails.ts): the login email,
@@ -563,14 +564,36 @@ export const apiClient = {
     /** Required only for a program with specializations (see lib/specialization.ts). */
     specialization?: string;
   }) {
-    return request<{ success: boolean; message?: string }>('/api/users/sync', { method: 'POST', body: profileData });
+    // acceptsApproval: this client can show "waiting for approval" — see
+    // lib/signupRequests.ts. pendingApproval = no account was created yet.
+    return request<{ success: boolean; message?: string; pendingApproval?: boolean }>('/api/users/sync', { method: 'POST', body: { ...profileData, acceptsApproval: true } });
+  },
+
+  /** The caller's own signup request — works for a login with no account. */
+  async getMySignupRequest() {
+    return request<{ status: 'none' | 'pending' | 'approved' | 'rejected' | 'expired'; reason: string | null; canResubmit: boolean }>('/api/signup-requests/mine', { method: 'GET' });
+  },
+  async getSignupRequests(view: 'pending' | 'decided') {
+    return request<{ requests: SignupRequestItem[] }>('/api/signup-requests', { method: 'GET', params: { view } });
+  },
+  async approveSignupRequest(id: string) {
+    return request<{ success: boolean; emailSent: boolean }>(`/api/signup-requests/${id}/approve`, { method: 'POST', body: { identityChecked: true } });
+  },
+  async rejectSignupRequest(id: string, reason: string) {
+    return request<{ success: boolean; emailSent: boolean }>(`/api/signup-requests/${id}/reject`, { method: 'POST', body: { reason } });
+  },
+  async getSignupRequestSettings() {
+    return request<{ facultyIds: string[] }>('/api/signup-requests/settings', { method: 'GET' });
+  },
+  async setSignupRequestSettings(facultyIds: string[]) {
+    return request<{ facultyIds: string[] }>('/api/signup-requests/settings', { method: 'PUT', body: { facultyIds } });
   },
 
   /** PUBLIC — no auth token exists yet at this point in signup. Fail-fast UX
    *  check only; POST /api/users/sync re-checks authoritatively before an
    *  account is actually created. */
   async verifyStudentEligibility(params: { studentId: string; facultyId: string; degreeType: string; major?: string | null }) {
-    return request<{ eligible: boolean; message?: string }>('/api/users/verify-eligibility', { method: 'POST', body: params });
+    return request<{ eligible: boolean; message?: string; canRequestApproval?: boolean; requestEmailDomain?: string }>('/api/users/verify-eligibility', { method: 'POST', body: { ...params, acceptsApproval: true } });
   },
 
   /** Uploads (or replaces) the caller's own profile photo — see

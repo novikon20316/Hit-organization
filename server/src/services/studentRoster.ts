@@ -39,7 +39,7 @@ export function normalizeStudentId(raw: string | undefined): string {
 }
 
 /** Deterministic doc ID so re-uploading the same roster upserts instead of duplicating. */
-function rosterDocId(studentId: string, facultyId: string, degreeType: RosterDegreeType): string {
+export function rosterDocId(studentId: string, facultyId: string, degreeType: RosterDegreeType): string {
   return `${facultyId}_${degreeType}_${studentId}`;
 }
 

@@ -78,6 +78,12 @@ export type NotificationType =
   // head, and the nudge they can send to whoever it's waiting on.
   | 'milestone_stuck'
   | 'milestone_stuck_reminder'
+  // Students not on the approved list (services/signupRequests.ts): to the
+  // reviewing coordinator, and back to the student on each outcome.
+  | 'signup_request_waiting'
+  | 'signup_request_approved'
+  | 'signup_request_rejected'
+  | 'signup_request_expired'
   | 'new_message'
   | 'account_created'
   | 'examiner_access_link'
@@ -1023,6 +1029,37 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
     bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>${d.detail || ''}</p>${d.projectTitle ? `<p>פרויקט: <strong>${d.projectTitle}</strong>${d.milestoneTitle ? ` · ${d.milestoneTitle}` : ''}</p>` : ''}<p>הציון ייסגר רק לאחר אישורך. יש להיכנס למערכת, ללשונית אישורי הציונים, כדי לאשר.</p>`,
     bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>${d.detail || ''}</p>${d.projectTitle ? `<p>Project: <strong>${d.projectTitle}</strong>${d.milestoneTitle ? ` · ${d.milestoneTitle}` : ''}</p>` : ''}<p>The grade is only finalized once you approve it. Log in and open the grade approvals tab to approve.</p>`,
   },
+  signup_request_waiting: {
+    subjectHe: '🆕 בקשות הרשמה ממתינות לאישורך',
+    subjectEn: '🆕 Signup Requests Waiting for You',
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>${d.message || ''}</p><p>לפני אישור יש לבדוק כל סטודנט/ית ברשומות של HIT.</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>${d.message || ''}</p><p>Check each student in HIT's records before approving.</p>`,
+  },
+
+  signup_request_approved: {
+    subjectHe: '✅ ההרשמה שלך אושרה',
+    subjectEn: 'Your Signup Was Approved',
+    bilingual: true,
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>ההרשמה שלך למערכת אושרה. אפשר <a href="${d.link || ''}">להתחבר</a> עם הפרטים שבחרת בהרשמה.</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>Your signup was approved. You can now <a href="${d.link || ''}">sign in</a> with the details you chose.</p>`,
+  },
+
+  signup_request_rejected: {
+    subjectHe: 'בקשת ההרשמה שלך לא אושרה',
+    subjectEn: 'Your Signup Request Was Not Approved',
+    bilingual: true,
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>בקשת ההרשמה שלך לא אושרה.</p><p>הסיבה: ${d.reason || ''}</p><p>אם נפלה טעות בפרטים, אפשר להירשם שוב עם הפרטים הנכונים או לפנות לרכז/ת המנהלי/ת של התוכנית.</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>Your signup request was not approved.</p><p>Reason: ${d.reason || ''}</p><p>If some details were wrong, sign up again with the correct ones or contact your program's administrative coordinator.</p>`,
+  },
+
+  signup_request_expired: {
+    subjectHe: 'תוקף בקשת ההרשמה שלך פג',
+    subjectEn: 'Your Signup Request Expired',
+    bilingual: true,
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>לא התקבלה החלטה בבקשת ההרשמה שלך במשך 30 יום ותוקפה פג. אפשר להירשם שוב, ומומלץ לפנות גם לרכז/ת המנהלי/ת של התוכנית.</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>Your signup request had no decision for 30 days and expired. You can sign up again; we suggest also contacting your program's administrative coordinator.</p>`,
+  },
+
   general: {
     subjectHe: '🔔 עדכון מהמערכת',
     subjectEn: '🔔 System Update',

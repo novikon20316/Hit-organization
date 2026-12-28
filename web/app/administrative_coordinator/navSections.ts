@@ -45,6 +45,18 @@ export const ADMINISTRATIVE_COORDINATOR_NAV_SECTIONS: SidebarSection[] = [
             isActive: (pathname, sp) => pathname === '/administrative_coordinator/dashboard' && sp.get('tab') === 'students',
           },
           {
+            key: 'signupRequests',
+            icon: '🆕',
+            href: '/administrative_coordinator/signup-requests',
+            label: { he: 'בקשות הרשמה', en: 'Signup Requests' },
+            description: {
+              he: 'סטודנטים שנרשמו ואינם ברשימת הסטודנטים המאושרים — אישור או דחייה.',
+              en: 'Students who signed up without being on the approved students list — approve or reject.',
+            },
+            isActive: (pathname) => pathname === '/administrative_coordinator/signup-requests',
+            badgeTargetScreens: ['signup_requests'],
+          },
+          {
             key: 'users',
             icon: '👥',
             href: '/administrative_coordinator/dashboard?tab=users',

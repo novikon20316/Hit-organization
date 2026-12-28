@@ -24,6 +24,8 @@ import { VALID_FACULTY_IDS, getHomeRoute, type UserDoc } from '@/lib/roles';
 import { useMaintenanceCheck } from '@/hooks/useMaintenanceCheck';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { SignupRequestSent } from '@/components/SignupRequestSent';
+import { signupRequestNotice } from '@/lib/signupRequests';
 
 const SELECTABLE_FACULTIES = VALID_FACULTY_IDS.filter((id) => id !== 'all');
 
@@ -41,6 +43,7 @@ export default function CompleteProfilePage() {
   const checkMaintenance = useMaintenanceCheck();
 
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [submitted, setSubmitted] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -63,6 +66,8 @@ export default function CompleteProfilePage() {
     setDisplayName(user.displayName ?? '');
     setEmail(user.email ?? '');
     setCheckingAuth(false);
+    // Turned down before: say why, so they can fix it here.
+    void signupRequestNotice(document.documentElement.lang === 'en' ? 'en' : 'he').then((n) => { if (n) setError(n.message); });
   }, [router]);
 
   const selectedFaculty = HIT_FACULTIES.find((f) => f.key === facultyId);
@@ -96,7 +101,11 @@ export default function CompleteProfilePage() {
         degreeType: degreeType!,
         major: selectedProgram?.slug ?? null,
       });
-      if (!eligibility.eligible) {
+      // Not confirmed by the list, but this faculty reviews such signups —
+      // carry on with a HIT email; the server files it as a request.
+      const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
+        && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
+      if (!eligibility.eligible && !byApproval) {
         setError(
           eligibility.message ||
             (lang === 'he'
@@ -120,6 +129,11 @@ export default function CompleteProfilePage() {
         phoneNumber,
       });
       if (!res.success) throw new Error(res.message ?? 'Sync failed');
+      if (res.pendingApproval) {
+        setSubmitted(true);
+        await auth.signOut();
+        return;
+      }
 
       // Already in a live, Google-verified session — no need for the
       // email-verification-flow's "go back to /login" hop.
@@ -139,6 +153,8 @@ export default function CompleteProfilePage() {
 
   const inputCls =
     'w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink focus:border-primary focus:bg-surface focus:outline-none disabled:opacity-60';
+
+  if (submitted) return <SignupRequestSent />;
 
   if (checkingAuth) {
     return (
@@ -162,8 +178,8 @@ export default function CompleteProfilePage() {
             </h1>
             <p className="mt-1 text-sm text-muted">
               {lang === 'he'
-                ? `מחובר/ת כ-${email} · יש להיות ברשימת הסטודנטים המאושרים של הפקולטה`
-                : `Signed in as ${email} · you'll need to be on your faculty's approved students list`}
+                ? `מחובר/ת כ-${email} · הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה`
+                : `Signed in as ${email} · your details will be checked against your faculty's approved students list`}
             </p>
           </div>
 

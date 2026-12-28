@@ -136,6 +136,7 @@ const TARGET_SCREEN_ROUTE: Record<string, string> = {
   relay_tasks: '/relay-tasks',
   thesis_exam: '/thesis-exam',
   thesis_closing_form: '/thesis-closing-form',
+  signup_requests: '/administrative_coordinator/signup-requests',
   committees: '/committees',
   stuck_milestones: '/stuck-milestones',
   login_security: '/login-security',

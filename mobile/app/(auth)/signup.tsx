@@ -22,6 +22,7 @@ import { useRouter } from 'expo-router';
 import type { Lang } from '../../components/i18n';
 import { apiClient } from '@/src/api/apiClient';
 import { verifyStudentEligibility } from '@/src/api/studentRoster';
+import { REQUEST_SENT_TEXT } from '@/src/api/signupRequests';
 import {
   HIT_FACULTIES,
   getFacultyByKey,
@@ -142,7 +143,8 @@ export default function ProfileSetup() {
   // red "required field" indicators below instead of just the blocking Alert.
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [saving,      setSaving]      = useState(false);
-  const [stage,       setStage]       = useState<'form' | 'verify'>('form');
+  const [stage,       setStage]       = useState<'form' | 'verify' | 'submitted'>('form');
+  const [needsApproval, setNeedsApproval] = useState(false);
   const [resending,   setResending]   = useState(false);
   const pendingUserRef = useRef<User | null>(null);
 
@@ -207,6 +209,7 @@ export default function ProfileSetup() {
         language: lang,
         additionalRoles: [],
         isEligibleForProcess: false,
+        acceptsApproval: true,
       },
       {
         headers: {
@@ -218,6 +221,11 @@ export default function ProfileSetup() {
 
     if (!response.data?.success) {
       throw new Error('Sync failed: ' + (response.data?.message ?? 'unknown error'));
+    }
+    if (response.data.pendingApproval) {
+      setStage('submitted');
+      await auth.signOut();
+      return;
     }
 
     // Small buffer so Firestore propagation completes before onAuthStateChanged fires on login
@@ -246,7 +254,11 @@ export default function ProfileSetup() {
         degreeType: degreeType!,
         major: selectedProgram?.slug ?? null,
       });
-      if (!eligibility.eligible) {
+      // Not confirmed by the list, but this faculty reviews such signups —
+      // carry on with a HIT email; the server files it as a request.
+      const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
+        && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
+      if (!eligibility.eligible && !byApproval) {
         Alert.alert(
           lang === 'he' ? 'לא ניתן להירשם' : 'Cannot Register',
           eligibility.message ||
@@ -256,6 +268,7 @@ export default function ProfileSetup() {
         );
         return;
       }
+      setNeedsApproval(byApproval);
 
       const { user, alreadyVerified } = await getOrCreateAuthUser(email.trim(), password);
 
@@ -393,6 +406,21 @@ export default function ProfileSetup() {
     (specializationOptions.length === 0 || !!specialization) &&
     !!gender;
 
+  if (stage === 'submitted') {
+    return (
+      <SafeAreaView style={styles.root}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+          <Text style={{ fontSize: 40, textAlign: 'center' }}>⏳</Text>
+          <Text style={{ fontSize: 20, fontWeight: '700', textAlign: 'center', marginTop: 8, color: colors.ink }}>{REQUEST_SENT_TEXT.title[lang]}</Text>
+          <Text style={{ fontSize: 14, textAlign: 'center', marginTop: 10, lineHeight: 21, color: colors.muted }}>{REQUEST_SENT_TEXT.body[lang]}</Text>
+          <Pressable style={[styles.saveBtn, { marginTop: 24 }]} onPress={() => router.replace('/(auth)/login')} accessibilityRole="button">
+            <Text style={styles.saveBtnText}>{lang === 'he' ? 'חזרה להתחברות' : 'Back to sign in'}</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (stage === 'verify') {
     return (
       <SafeAreaView style={styles.root}>
@@ -418,6 +446,13 @@ export default function ProfileSetup() {
                 ? `שלחנו קישור אימות לכתובת ${email}. לחץ על הקישור ואז חזור לכאן.`
                 : `We sent a verification link to ${email}. Click the link, then come back here.`}
             </Text>
+            {needsApproval && (
+              <Text style={[styles.subtitle, { marginTop: 10, fontWeight: '600' }]}>
+                {lang === 'he'
+                  ? 'לאחר האימות הפרטים שלך יישלחו לאישור הרכז/ת המנהלי/ת של התוכנית.'
+                  : 'Once verified, your details will be sent to your program’s administrative coordinator for approval.'}
+              </Text>
+            )}
           </View>
 
           <Pressable
@@ -487,8 +522,8 @@ export default function ProfileSetup() {
           </Text>
           <Text style={styles.subtitle}>
             {lang === 'he'
-              ? 'ליצירת חשבון יש להיות ברשימת הסטודנטים המאושרים של הפקולטה'
-              : "You'll need to be on your faculty's approved students list"}
+              ? 'הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה'
+              : "Your details will be checked against your faculty's approved students list"}
           </Text>
         </View>
 

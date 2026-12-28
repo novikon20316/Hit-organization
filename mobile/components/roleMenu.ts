@@ -95,6 +95,11 @@ const academicYear: NavLeaf = {
   key: 'academic-year', icon: '🎓', href: '/AcademicYearManager',
   label: { he: 'שנת לימודים', en: 'Academic Year' },
 };
+// Students not on the approved list, waiting for a decision.
+const signupRequests: NavLeaf = {
+  key: 'signup-requests', icon: '🆕', href: '/administrative_coordinator/signup-requests',
+  label: { he: 'בקשות הרשמה', en: 'Signup Requests' }, badgeTargetScreens: ['signup_requests'],
+};
 const creditPoints: NavLeaf = {
   key: 'credit-points', icon: '💰', href: '/administrative_coordinator/credit-points',
   label: { he: 'נקודות זכות למנחים', en: 'Supervisor Credit Points' },
@@ -129,7 +134,10 @@ const ADMIN: NavEntry[] = [
     bulkPermissions,
     creditPoints,
   ]),
-  single({ key: 'studentRoster', icon: '📋', href: panel('studentRoster'), label: { he: 'רשימת סטודנטים', en: 'Student Roster' } }),
+  group('students', '📋', STUDENTS, [
+    { key: 'studentRoster', icon: '📋', href: panel('studentRoster'), label: { he: 'רשימת סטודנטים', en: 'Student Roster' } },
+    signupRequests,
+  ]),
   group('projects', '📁', PROJECTS, [
     { key: 'projects', icon: '📁', href: panel('projects'), label: { he: 'פרויקטים', en: 'Projects' } },
     { key: 'milestones', icon: '🏁', href: panel('milestones'), label: { he: 'אבני דרך', en: 'Milestones' }, badgeTargetScreens: ['admin_panel_milestones'] },
@@ -158,7 +166,10 @@ const ADMINISTRATIVE_COORDINATOR: NavEntry[] = [
     { key: 'new-project', icon: '📁', href: adminCoord('groups&modal=newProject'), isAction: true, label: { he: 'פרסום פרויקט חדש', en: 'Post New Project' } },
     { key: 'bulk-due-dates', icon: '📅', href: adminCoord('groups&modal=bulkDueDates'), isAction: true, label: { he: 'עדכון תאריכי יעד מרוכז', en: 'Bulk Update Due Dates' } },
   ]),
-  single({ key: 'students', icon: '🧑‍🎓', href: adminCoord('students'), label: { he: 'דוח סטודנטים', en: 'Students Report' } }),
+  group('students', '🧑‍🎓', STUDENTS, [
+    { key: 'students', icon: '🧑‍🎓', href: adminCoord('students'), label: { he: 'דוח סטודנטים', en: 'Students Report' } },
+    signupRequests,
+  ]),
   group('approvals', '✅', APPROVALS, [
     { key: 'overrides', icon: '✅', href: adminCoord('overrides'), label: { he: 'אישור ציונים סופיים', en: 'Final Grade Approvals' }, badgeTargetScreens: ['admin_coordinator_overrides'] },
     {

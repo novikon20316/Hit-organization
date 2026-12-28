@@ -17,6 +17,10 @@ import { hashPassword, getTempPasswordHash, clearTempPasswordHash } from '../ser
 import { logAuditEvent } from '../services/auditLog.js';
 import { removeAllDevices } from '../services/biometricDevices.js';
 import { writePrivateContact } from '../services/privateContact.js';
+import {
+  getApprovalFaculties, hasRequestEmailDomain, isRealProgram, REQUEST_EMAIL_DOMAIN, signupRequestRef, writeSignupRequest,
+  type SignupRequest,
+} from '../services/signupRequests.js';
 import { resolveTrackPolicy } from '../config/studentTrack.js';
 import { specializationsFor } from '../config/specialization.js';
 import { uploadStudentPhoto, resolveStudentPhotoUrl } from '../services/studentPhoto.js';
@@ -150,7 +154,7 @@ function withRecomputedEligibility(data: FirebaseFirestore.DocumentData): Fireba
 // faculty + degree — inherent to a pre-check, held down by the endpoint's own
 // fail-closed per-IP limit (eligibilityCheckLimiter).
 export const verifyStudentEligibility = async (req: Request, res: Response) => {
-  const { studentId, facultyId, degreeType, major } = req.body ?? {};
+  const { studentId, facultyId, degreeType, major, acceptsApproval } = req.body ?? {};
   if (!studentId || !facultyId || !degreeType) {
     return res.status(400).json({ eligible: false, message: L(req, 'Missing studentId, facultyId, or degreeType.', 'חסרים פרטי מספר סטודנט, פקולטה או סוג תואר.') });
   }
@@ -159,6 +163,23 @@ export const verifyStudentEligibility = async (req: Request, res: Response) => {
     const result = await checkStudentEligibility(String(studentId), String(facultyId), String(degreeType), typeof major === 'string' ? major : null);
     if (result.eligible) return res.status(200).json({ eligible: true });
     if (result.inputError) return res.status(200).json({ eligible: false, message: result.reason });
+    // Faculties that review off-list signups (services/signupRequests.ts).
+    // Same answer for every refusal, like the generic message below, so this
+    // still doesn't tell a stranger why. `acceptsApproval` = a client new
+    // enough to show the waiting state.
+    if (acceptsApproval === true && isRealProgram(facultyId, major, degreeType)
+      && (await getApprovalFaculties()).includes(String(facultyId))) {
+      return res.status(200).json({
+        eligible: false,
+        canRequestApproval: true,
+        requestEmailDomain: REQUEST_EMAIL_DOMAIN,
+        message: L(
+          req,
+          `We could not confirm these details automatically. To send them for the administrative coordinator's approval, sign up with your @${REQUEST_EMAIL_DOMAIN} email.`,
+          `לא הצלחנו לאמת את הפרטים אוטומטית. כדי לשלוח אותם לאישור הרכז/ת המנהלי/ת, יש להירשם עם כתובת @${REQUEST_EMAIL_DOMAIN}.`,
+        ),
+      });
+    }
     return res.status(200).json({
       eligible: false,
       message: L(
@@ -202,7 +223,7 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
 
     const {
       newUid, displayName, displayNameHe, displayNameEn,
-      role, facultyId, degreeType, yearOfStudy, major, studentId, chosenTrack, specialization, phoneNumber, gender,
+      role, facultyId, degreeType, yearOfStudy, major, studentId, chosenTrack, specialization, phoneNumber, gender, acceptsApproval,
     } = req.body;
 
     // MEDIUM FIX (M2, AUDIT_FULL_2026_10_13.md): the profile email used to
@@ -395,11 +416,31 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
     const preRosterEntry = await getRosterEntry(studentId, resolvedFacultyId, degreeType).catch(() => null);
     const placeholderUid = preRosterEntry?.placeholderUid && !preRosterEntry.used ? preRosterEntry.placeholderUid : null;
 
+    // Not on the list → a request for the administrative coordinator instead
+    // of a refusal, where the faculty has that on (services/signupRequests.ts).
+    const canRequest = acceptsApproval === true
+      && isRealProgram(resolvedFacultyId, major, degreeType)
+      && (await getApprovalFaculties()).includes(resolvedFacultyId);
+    const requestRef = signupRequestRef(email);
+
     const outcome = await db.runTransaction(async (tx) => {
       const existingSnap = await tx.get(userRef);
       if (existingSnap.exists) return { kind: 'exists' as const };
       const placeholderSnap = placeholderUid ? await tx.get(db.collection('users').doc(placeholderUid)) : null;
+      const requestSnap = await tx.get(requestRef);
       const eligibility = await checkStudentEligibility(studentId, resolvedFacultyId, degreeType, major, tx, [displayName, displayNameHe, displayNameEn]);
+      if (!eligibility.eligible && canRequest && !eligibility.inputError) {
+        const nameMismatch = !!eligibility.nameMismatch;
+        if (!hasRequestEmailDomain(email)) return { kind: 'needs_hit_email' as const, nameMismatch };
+        const names = [firestoreUserDoc.displayName, firestoreUserDoc.displayNameHe, firestoreUserDoc.displayNameEn];
+        const phone = typeof phoneNumber === 'string' ? phoneNumber.replace(/\D/g, '').slice(0, 15) : '';
+        if (names.some((n) => typeof n !== 'string' || n.length > 100)) return { kind: 'ineligible' as const, reason: L(req, 'The name is too long.', 'השם ארוך מדי.'), nameMismatch: false };
+        const submitted = writeSignupRequest(tx, requestRef, requestSnap.data() as SignupRequest | undefined, {
+          uid: newUid, email, studentId: idKey, phoneNumber: phone || null,
+          profile: { ...firestoreUserDoc, studentId: idKey },
+        });
+        return { kind: 'requested' as const, submitted, nameMismatch };
+      }
       if (!eligibility.eligible) return { kind: 'ineligible' as const, reason: eligibility.reason, nameMismatch: !!eligibility.nameMismatch };
       const claiming = !!placeholderSnap?.exists && placeholderSnap.data()?.isPlaceholder === true;
       tx.create(userRef, claiming
@@ -409,9 +450,38 @@ export const syncData = async (req: AuthenticatedRequest, res: Response) => {
       // (services/privateContact.ts), never on the readable profile.
       writePrivateContact(newUid, { phoneNumber: phoneNumber || null, expoPushToken: null }, tx);
       markRosterEntryUsed(studentId, resolvedFacultyId, degreeType, newUid, tx);
+      // Added to the list since they asked: the request is no longer needed.
+      if (requestSnap.exists) tx.delete(requestRef);
       return { kind: 'created' as const, claiming };
     });
 
+    if (outcome.kind === 'requested' || outcome.kind === 'needs_hit_email') {
+      // "Waiting" instead of "in" still says the name was wrong for this ID,
+      // so it counts towards the same guessing cap.
+      if (outcome.nameMismatch && idKey) await signupIdNameFailures.increment(idKey);
+      if (outcome.kind === 'needs_hit_email') {
+        return res.status(403).json({ code: 'REQUEST_NEEDS_HIT_EMAIL', error: L(
+          req,
+          `We could not confirm these details automatically. To send them for approval, sign up with your @${REQUEST_EMAIL_DOMAIN} email.`,
+          `לא הצלחנו לאמת את הפרטים אוטומטית. כדי לשלוח אותם לאישור, יש להירשם עם כתובת @${REQUEST_EMAIL_DOMAIN}.`,
+        ) });
+      }
+      if (outcome.submitted === 'too_many_attempts') {
+        return res.status(403).json({ code: 'REQUEST_LIMIT', error: L(
+          req,
+          'You have used all your signup attempts. Please contact your program\'s administrative coordinator.',
+          'ניצלת את כל ניסיונות ההרשמה. יש לפנות לרכז/ת המנהלי/ת של התוכנית.',
+        ) });
+      }
+      if (outcome.submitted === 'created') {
+        await logAuditEvent({
+          userId: newUid, userRole: 'student', action: 'signup_request_submitted', entityType: 'signupRequest', entityId: requestRef.id,
+          newValue: { facultyId: resolvedFacultyId, degreeType, major },
+          explanation: 'Signup by a student the approved-students list did not confirm — waiting for the administrative coordinator.',
+        });
+      }
+      return res.status(202).json({ success: true, pendingApproval: true });
+    }
     if (outcome.kind === 'ineligible' && outcome.nameMismatch) {
       if (idKey) await signupIdNameFailures.increment(idKey);
       // Possible attempt to register with someone else's ID number. Logged

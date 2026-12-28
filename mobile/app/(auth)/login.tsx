@@ -35,6 +35,7 @@ import Constants from 'expo-constants';
 import { auth, db } from "@/src/firebase/firebase";
 import { useMaintenanceCheck } from '@/hooks/useMaintenanceCheck'; // ← NEW
 import { getHomeRoute } from '@/firebase/roles'; // ← single source of truth (covers all roles)
+import { signupRequestNotice } from '@/src/api/signupRequests';
 import { apiClient } from '@/src/api/apiClient';
 import { reportClientError } from '@/src/api/errorReporting';
 import { signInWithBiometric } from '@/src/auth/biometricAuth';
@@ -131,6 +132,15 @@ export default function LoginScreen() {
     const userData = userDoc.data();
 
     if (!userData) {
+      // A signup waiting for approval has nothing to fill in; one that was
+      // turned down can be corrected and sent again.
+      const request = await signupRequestNotice(lang);
+      if (request && !request.canResubmit) {
+        await auth.signOut();
+        setError(request.message);
+        return;
+      }
+      if (request) Alert.alert(lang === 'he' ? 'בקשת ההרשמה שלך' : 'Your signup request', request.message);
       // Brand-new Google identity, no matching Firestore doc — a genuinely
       // new account, not an existing one. Collect the same academic-info
       // fields self-signup's second half does, rather than silently
@@ -314,8 +324,11 @@ export default function LoginScreen() {
       // closed at exactly the wrong moment). Signing up again with the same
       // email/password will detect the verified pending account and finish
       // the sync instead of creating a duplicate.
+      // A signup waiting for (or refused) approval — say so instead.
+      const request = await signupRequestNotice(lang);
       await auth.signOut();
       setError(
+        request ? request.message :
         lang === 'he'
           ? 'הדוא"ל אומת, אך הגדרת הפרופיל לא הושלמה. הירשם שוב כדי להשלים אותה.'
           : 'Your email is verified, but your profile setup didn\'t finish. Please sign up again to complete it.'

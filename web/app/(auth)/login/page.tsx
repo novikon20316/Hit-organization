@@ -26,6 +26,7 @@ import {
 import { auth, db, googleProvider, appleProvider, appCheckResponsive } from '@/lib/firebase';
 import { withTimeout, isTimeoutError } from '@/lib/withTimeout';
 import { apiClient } from '@/lib/apiClient';
+import { signupRequestNotice } from '@/lib/signupRequests';
 import { getHomeRoute, resolveActiveRole, type UserDoc } from '@/lib/roles';
 import { useMaintenanceCheck } from '@/hooks/useMaintenanceCheck';
 import { useAuth, setSessionCookie } from '@/contexts/AuthContext';
@@ -321,8 +322,11 @@ export default function LoginPage() {
       }
 
       if (!data) {
+        // A signup waiting for (or refused) approval — say so.
+        const request = await signupRequestNotice(lang);
         await auth.signOut();
         setError(
+          request ? request.message :
           lang === 'he'
             ? 'הדוא"ל אומת, אך הגדרת הפרופיל לא הושלמה. הירשם שוב כדי להשלים אותה.'
             : "Your email is verified, but your profile setup didn't finish. Please sign up again to complete it."
@@ -423,6 +427,15 @@ export default function LoginPage() {
       const userSnap = await withTimeout(getDoc(doc(db, 'users', cred.user.uid)), STEP_TIMEOUT_MS, 'getDoc(users)');
       const data = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
 
+      if (!data) {
+        // A signup waiting for approval has nothing to fill in.
+        const request = await signupRequestNotice(lang);
+        if (request && !request.canResubmit) {
+          await auth.signOut();
+          setError(request.message);
+          return;
+        }
+      }
       setSessionCookie();
       if (!data) {
         // Brand-new Google/Apple identity, no matching Firestore doc — this
@@ -496,9 +509,11 @@ export default function LoginPage() {
       const userSnap = await withTimeout(getDoc(doc(db, 'users', cred.user.uid)), STEP_TIMEOUT_MS, 'getDoc(users)');
       const data = userSnap.exists() ? (userSnap.data() as UserDoc) : null;
       if (!data) {
-        // Shouldn't happen (this uid already had a password-based account by
-        // definition), but fail safely rather than assume.
-        setLinkingError(t('loginError'));
+        // A password login with no account: its signup is waiting for (or
+        // was refused) approval, or never finished.
+        const request = await signupRequestNotice(lang);
+        await auth.signOut();
+        setLinkingError(request?.message ?? t('loginError'));
         return;
       }
       setSessionCookie();

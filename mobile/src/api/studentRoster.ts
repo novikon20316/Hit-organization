@@ -167,6 +167,10 @@ export async function createStudentRosterEntry(data: {
 }
 
 export interface EligibilityCheckResult {
+  /** Not confirmed by the list, but this faculty reviews such signups when
+   *  made with an email of `requestEmailDomain` (src/api/signupRequests.ts). */
+  canRequestApproval?: boolean;
+  requestEmailDomain?: string;
   eligible: boolean;
   message?: string;
 }
@@ -182,6 +186,6 @@ export async function verifyStudentEligibility(params: {
   degreeType: string;
   major?: string | null;
 }): Promise<EligibilityCheckResult> {
-  const response = await apiClient.post('/api/users/verify-eligibility', params);
+  const response = await apiClient.post('/api/users/verify-eligibility', { ...params, acceptsApproval: true });
   return response.data as EligibilityCheckResult;
 }

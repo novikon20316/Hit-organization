@@ -17,6 +17,7 @@ import { resolveTrackPolicy, type StudentTrack } from '@/lib/studentTrack';
 import { specializationsFor, SPECIALIZATION_LABELS } from '@/lib/specialization';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { SignupRequestSent } from '@/components/SignupRequestSent';
 
 const SELECTABLE_FACULTIES = VALID_FACULTY_IDS.filter((id) => id !== 'all');
 
@@ -101,7 +102,8 @@ export default function SignupPage() {
   // Used for gendered wording on official forms ("מר"/"גברת").
   const [gender, setGender] = useState<'male' | 'female' | ''>('');
 
-  const [stage, setStage] = useState<'form' | 'verify'>('form');
+  const [stage, setStage] = useState<'form' | 'verify' | 'submitted'>('form');
+  const [needsApproval, setNeedsApproval] = useState(false);
   const [saving, setSaving] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
@@ -176,6 +178,11 @@ export default function SignupPage() {
       ...(gender ? { gender } : {}),
     });
     if (!res.success) throw new Error(res.message ?? 'Sync failed');
+    if (res.pendingApproval) {
+      setStage('submitted');
+      await auth.signOut();
+      return;
+    }
 
     // Small buffer so Firestore propagation completes before onAuthStateChanged
     // fires on the login page, same as mobile.
@@ -200,7 +207,11 @@ export default function SignupPage() {
         degreeType: degreeType!,
         major: selectedProgram?.slug ?? null,
       });
-      if (!eligibility.eligible) {
+      // Not confirmed by the list, but this faculty reviews such signups —
+      // carry on with a HIT email; the server files it as a request.
+      const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
+        && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
+      if (!eligibility.eligible && !byApproval) {
         setError(
           eligibility.message ||
             (lang === 'he'
@@ -209,6 +220,7 @@ export default function SignupPage() {
         );
         return;
       }
+      setNeedsApproval(byApproval);
 
       const { user, alreadyVerified } = await getOrCreateAuthUser(email.trim(), password);
 
@@ -284,6 +296,10 @@ export default function SignupPage() {
 
   const inputCls = 'w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink focus:border-primary focus:bg-surface focus:outline-none disabled:opacity-60';
 
+  if (stage === 'submitted') {
+    return <SignupRequestSent />;
+  }
+
   if (stage === 'verify') {
     return (
       <div className="flex min-h-screen flex-col bg-paper">
@@ -297,6 +313,13 @@ export default function SignupPage() {
             <p className="mt-2 text-sm text-muted">
               {lang === 'he' ? `שלחנו קישור אימות אל ${email}. לחץ עליו ואז חזור לכאן.` : `We sent a verification link to ${email}. Click it, then come back here.`}
             </p>
+            {needsApproval && (
+              <p className="mt-3 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink">
+                {lang === 'he'
+                  ? 'לאחר האימות הפרטים שלך יישלחו לאישור הרכז/ת המנהלי/ת של התוכנית.'
+                  : 'Once verified, your details will be sent to your program’s administrative coordinator for approval.'}
+              </p>
+            )}
 
             {error && <p className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
 
@@ -328,7 +351,7 @@ export default function SignupPage() {
           <div className="mb-6 text-center">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">{lang === 'he' ? 'הרשמת סטודנט' : 'Student Sign Up'}</h1>
             <p className="mt-1 text-sm text-muted">
-              {lang === 'he' ? 'ליצירת חשבון יש להיות ברשימת הסטודנטים המאושרים של הפקולטה' : "You'll need to be on your faculty's approved students list"}
+              {lang === 'he' ? 'הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה' : "Your details will be checked against your faculty's approved students list"}
             </p>
           </div>
 

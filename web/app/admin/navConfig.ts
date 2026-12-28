@@ -112,6 +112,14 @@ export const ADMIN_NAV_SECTIONS: SidebarSection[] = [
             isActive: (pathname, sp) => pathname === '/administrative_coordinator/dashboard' && sp.get('tab') === 'students',
           },
           {
+            key: 'signupRequests',
+            icon: '🆕',
+            href: '/administrative_coordinator/signup-requests',
+            label: { he: 'בקשות הרשמה', en: 'Signup Requests' },
+            isActive: (pathname) => pathname === '/administrative_coordinator/signup-requests',
+            badgeTargetScreens: ['signup_requests'],
+          },
+          {
             key: 'studentRoster',
             icon: '📋',
             href: '/admin/panel?tab=studentRoster',

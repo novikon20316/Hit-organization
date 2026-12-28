@@ -24,6 +24,7 @@ import { useRouter } from 'expo-router';
 import type { Lang } from '../../components/i18n';
 import { apiClient } from '@/src/api/apiClient';
 import { verifyStudentEligibility } from '@/src/api/studentRoster';
+import { REQUEST_SENT_TEXT } from '@/src/api/signupRequests';
 import { HIT_FACULTIES, getFacultyByKey, getFilteredPrograms, PROGRAM_DEGREE_LENGTHS } from '@/constants/faculties';
 import type { DegreeLevel, Program } from '@/types';
 import { getHomeRoute } from '@/firebase/roles';
@@ -46,6 +47,7 @@ export default function CompleteProfile() {
 
   const [lang, setLang] = useState<Lang>('he');
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [submitted, setSubmitted] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -102,7 +104,11 @@ export default function CompleteProfile() {
         degreeType: degreeType!,
         major: selectedProgram?.slug ?? null,
       });
-      if (!eligibility.eligible) {
+      // Not confirmed by the list, but this faculty reviews such signups —
+      // carry on with a HIT email; the server files it as a request.
+      const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
+        && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
+      if (!eligibility.eligible && !byApproval) {
         Alert.alert(
           lang === 'he' ? 'לא ניתן להירשם' : 'Cannot Register',
           eligibility.message ||
@@ -127,11 +133,17 @@ export default function CompleteProfile() {
           major: selectedProgram?.slug ?? null,
           studentId,
           phoneNumber,
+          acceptsApproval: true,
         },
         { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` } }
       );
       if (!response.data?.success) {
         throw new Error('Sync failed: ' + (response.data?.message ?? 'unknown error'));
+      }
+      if (response.data.pendingApproval) {
+        setSubmitted(true);
+        await auth.signOut();
+        return;
       }
 
       // Already in a live, Google-verified session — no need for the
@@ -154,6 +166,21 @@ export default function CompleteProfile() {
       setSaving(false);
     }
   };
+
+  if (submitted) {
+    return (
+      <SafeAreaView style={s.root}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+          <Text style={{ fontSize: 40, textAlign: 'center' }}>⏳</Text>
+          <Text style={{ fontSize: 20, fontWeight: '700', textAlign: 'center', marginTop: 8, color: '#1A1A2E' }}>{REQUEST_SENT_TEXT.title[lang]}</Text>
+          <Text style={{ fontSize: 14, textAlign: 'center', marginTop: 10, lineHeight: 21, color: '#5B6785' }}>{REQUEST_SENT_TEXT.body[lang]}</Text>
+          <Pressable style={[s.saveBtn, { marginTop: 24 }]} onPress={() => router.replace('/(auth)/login')} accessibilityRole="button">
+            <Text style={s.saveBtnText}>{lang === 'he' ? 'חזרה להתחברות' : 'Back to sign in'}</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (checkingAuth) {
     return (
@@ -191,8 +218,8 @@ export default function CompleteProfile() {
           </Text>
           <Text style={[s.heroSub, isRtl && s.textCenter]}>
             {lang === 'he'
-              ? `מחובר/ת כ-${email} · יש להיות ברשימת הסטודנטים המאושרים של הפקולטה`
-              : `Signed in as ${email} · you'll need to be on your faculty's approved students list`}
+              ? `מחובר/ת כ-${email} · הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה`
+              : `Signed in as ${email} · your details will be checked against your faculty's approved students list`}
           </Text>
         </View>
 

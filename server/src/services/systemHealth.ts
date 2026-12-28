@@ -64,6 +64,7 @@ export const SYSTEM_JOBS = {
   pruneAuditLog:                        { intervalMs: ONE_HOUR_MS, he: 'ניקוי יומן פעולות', en: 'Prune audit log' },
   sendScheduledReminders:               { intervalMs: ONE_HOUR_MS, he: 'תזכורות שתזמנו מנחים', en: 'Supervisor-scheduled reminders' },
   sendEmailDigests:                     { intervalMs: ONE_HOUR_MS, he: 'שליחת סיכום יומי בדוא"ל', en: 'Daily email digest' },
+  sweepSignupRequests:                 { intervalMs: 10 * ONE_MINUTE_MS, he: 'בקשות הרשמה של סטודנטים שאינם ברשימה', en: 'Signup requests from students not on the list' },
   pruneFormDrafts:                      { intervalMs: ONE_DAY_MS,  he: 'מחיקת טיוטות בוחנים שפג תוקפן', en: 'Prune expired examiner drafts' },
   // Runs in the separate recovery-backup Cloud Run Job (scripts/recovery.ts),
   // not in this process — recorded here so the page shows it with the rest.
