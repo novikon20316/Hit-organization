@@ -1293,9 +1293,11 @@ export const apiClient = {
 
   /** GET /api/admin/milestones?projectId= — note the controller returns the
    *  bare array, not wrapped in an object. */
-  /** System admin only: move a milestone's due date (any status) and/or mark
-   *  it accomplished / not accomplished. `reason` is required. */
-  async adminOverrideMilestone(milestoneId: string, body: { reason: string; dueDate?: string; completed?: boolean }) {
+  /** Mark a milestone accomplished / not accomplished (system admin, or the
+   *  administrative coordinator within her scope), optionally with the grade
+   *  it got outside the system. Moving its due date here is system admin
+   *  only. `reason` is required. */
+  async adminOverrideMilestone(milestoneId: string, body: { reason: string; dueDate?: string; completed?: boolean; grade?: number }) {
     return request<{ success: boolean }>(`/api/admin/milestones/${encodeURIComponent(milestoneId)}/override`, { method: 'POST', body });
   },
 
@@ -3131,6 +3133,10 @@ export const apiClient = {
         zoomMeeting?: DefenseZoomMeeting | null;
         examinerNames: string[];
         examinerIds: string[];
+        importedAsDone?: boolean;
+        importedApprovalOnly?: boolean;
+        /** Marking it completed by hand; null = not for this viewer. */
+        manualCompletion?: { canComplete: boolean; canUndo: boolean; takesGrade: boolean } | null;
       }>;
     }>(`/api/project-coordinator/students/${studentId}/detail`, { method: 'GET' });
   },

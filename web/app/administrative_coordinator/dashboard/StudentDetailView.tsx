@@ -27,6 +27,7 @@ import { StudentEditModal } from './StudentEditModal';
 import { ChatConversation } from '@/components/ChatConversation';
 import { supervisorsText, semesterText } from '@/lib/projectCardInfo';
 import { SeminarDateModal, SeminarOutcomeModal } from './SeminarsTab';
+import { ImportedGradeEntry } from '@/app/supervisor/dashboard/ImportedGradeEntry';
 import { SEMINAR_COLOR, formatSeminarDay, seminarHasStarted } from '@/lib/seminar';
 import type { SeminarRow } from '@/lib/apiClient';
 
@@ -429,7 +430,9 @@ export function StudentDetailView({ studentId, back }: {
                   const canDue = roles.some((r) => DUE_DATE_ROLES.includes(r));
                   const seminar = m as unknown as RoadmapSeminar;
                   const canSeminar = !!seminar.seminarScheduling && roles.some((r) => r === 'administrative_secretary' || r === 'system_admin');
-                  if (!canDue && !canSeminar) return null;
+                  const manual = m as unknown as RoadmapManual;
+                  const canManual = !!manual.manualCompletion;
+                  if (!canDue && !canSeminar && !canManual) return null;
                   return (
                     <div className="mt-3 grid gap-2 border-t border-administrative-coordinator-outline-variant pt-3">
                       {canSeminar && (
@@ -453,6 +456,7 @@ export function StudentDetailView({ studentId, back }: {
                           onSaved={loadDetail}
                         />
                       )}
+                      {canManual && <ManualCompletionInline milestone={manual} onSaved={loadDetail} />}
                     </div>
                   );
                 }}
@@ -863,6 +867,86 @@ function DueDateInline({ milestone: m, needsApproval, onSaved }: { milestone: Ro
           <div className="flex gap-2">
             <button type="button" disabled={saving} onClick={save} className="rounded-lg bg-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
               {saving ? '…' : needsApproval ? (he ? 'שליחה לאישור' : 'Send for approval') : (he ? 'שמירה' : 'Save')}
+            </button>
+            <button type="button" disabled={saving} onClick={() => setEditing(false)} className="rounded-lg border border-administrative-coordinator-outline-variant px-3 py-1.5 text-sm">
+              {he ? 'ביטול' : 'Cancel'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type RoadmapManual = StudentDetail['milestoneRoadmap'][number];
+
+/** Inside a milestone's own card: mark it completed when the student finished
+ *  it outside the system (with its grade, if known), or take that back. The
+ *  server decides when each is allowed (services/manualCompletion.ts). */
+function ManualCompletionInline({ milestone: m, onSaved }: { milestone: RoadmapManual; onSaved: () => Promise<void> | void }) {
+  const { lang } = useLanguage();
+  const he = lang === 'he';
+  const [editing, setEditing] = useState(false);
+  const [reason, setReason] = useState('');
+  const [grade, setGrade] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useUnsavedChanges(editing && (!!reason.trim() || !!grade.trim()));
+
+  const { canComplete = false, canUndo = false, takesGrade = false } = m.manualCompletion ?? {};
+  const showGrade = !!m.importedAsDone && !m.importedApprovalOnly;
+  if (!canComplete && !canUndo && !showGrade) return null;
+
+  const save = async () => {
+    if (!reason.trim()) { setError(he ? 'יש לכתוב סיבה לשינוי.' : 'Please write a reason for the change.'); return; }
+    const n = Number(grade);
+    const withGrade = canComplete && takesGrade && grade.trim() !== '';
+    if (withGrade && (!Number.isFinite(n) || n < 0 || n > 100)) { setError(he ? 'יש להזין ציון בין 0 ל-100.' : 'Enter a grade from 0 to 100.'); return; }
+    setSaving(true); setError('');
+    try {
+      await apiClient.adminOverrideMilestone(m.id, { reason: reason.trim(), completed: canComplete, ...(withGrade ? { grade: n } : {}) });
+      setEditing(false);
+      await onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : he ? 'השמירה נכשלה.' : 'Save failed.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-2">
+      {showGrade && <ImportedGradeEntry key={String(m.finalGrade)} milestoneId={m.id} finalGrade={m.finalGrade} lang={lang} onSaved={onSaved} />}
+      {(canComplete || canUndo) && !editing && (
+        <button
+          type="button"
+          onClick={() => { setEditing(true); setReason(''); setGrade(''); setError(''); }}
+          className="justify-self-start rounded-md border border-administrative-coordinator-outline-variant px-2.5 py-1 text-xs font-medium hover:border-administrative-coordinator-primary"
+        >
+          {canComplete ? (he ? '✅ סימון כהושלמה' : '✅ Mark completed') : (he ? '↩️ ביטול הסימון כהושלמה' : '↩️ Undo mark completed')}
+        </button>
+      )}
+      {editing && (
+        <div className="grid gap-2 rounded-lg bg-administrative-coordinator-surface-container-low p-3">
+          <p className="text-sm">
+            {canComplete
+              ? (he ? 'לאבן דרך שהושלמה מחוץ למערכת. הסטודנט/ית יעבור/תעבור לאבן הדרך הבאה.' : 'For a milestone finished outside the system. The student moves to the next milestone.')
+              : (he ? 'הסטודנט/ית יחזור/תחזור לאבן הדרך הזו, וציון שהוזן ידנית יימחק.' : 'The student goes back to this milestone, and a grade entered by hand is removed.')}
+          </p>
+          {canComplete && takesGrade && (
+            <label className="text-xs font-medium">
+              {he ? 'ציון 0–100 (אפשר להזין גם אחר כך)' : 'Grade 0–100 (can be entered later)'}
+              <input type="number" min={0} max={100} inputMode="numeric" value={grade} onChange={(e) => setGrade(e.target.value)} className="mt-1 block w-28 rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
+            </label>
+          )}
+          <label className="text-xs font-medium">
+            {he ? 'סיבה (חובה)' : 'Reason (required)'}
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} className="mt-1 block w-full rounded-md border border-administrative-coordinator-outline-variant bg-white px-2 py-1 text-sm" />
+          </label>
+          {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+          <div className="flex gap-2">
+            <button type="button" disabled={saving} onClick={save} className="rounded-lg bg-administrative-coordinator-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+              {saving ? '…' : he ? 'שמירה' : 'Save'}
             </button>
             <button type="button" disabled={saving} onClick={() => setEditing(false)} className="rounded-lg border border-administrative-coordinator-outline-variant px-3 py-1.5 text-sm">
               {he ? 'ביטול' : 'Cancel'}

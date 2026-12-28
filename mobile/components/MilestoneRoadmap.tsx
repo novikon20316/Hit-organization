@@ -59,6 +59,11 @@ export interface RoadmapMilestone {
   coordinatorPicksDefenseDate?: boolean;
   gradeApproved?: boolean;
   gradeOverride?: { status?: string | null } | null;
+  /** Finished outside the system — its grade is entered by hand. */
+  importedAsDone?: boolean;
+  importedApprovalOnly?: boolean;
+  /** Marking it completed by hand (student page); null = not for this viewer. */
+  manualCompletion?: { canComplete: boolean; canUndo: boolean; takesGrade: boolean } | null;
 }
 
 export interface RoutingStage {

@@ -49,14 +49,14 @@ export default function ImportedGradeEntry({ milestoneId, finalGrade, approvalOn
   if (approvalOnly) {
     return (
       <Text style={{ marginTop: 4, fontSize: 12, fontWeight: '600', color: '#10B981', textAlign: align }}>
-        ✓ {he ? 'אושר לפני המעבר למערכת' : 'Approved before joining the system'}
+        ✓ {he ? 'אושר מחוץ למערכת' : 'Approved outside the system'}
       </Text>
     );
   }
   return (
     <View style={{ marginTop: 4 }}>
       <Text style={{ fontSize: 12, color: '#64748B', textAlign: align }}>
-        📥 {he ? 'הושלם לפני המעבר למערכת' : 'Completed before joining the system'}
+        📥 {he ? 'הושלם מחוץ למערכת' : 'Completed outside the system'}
       </Text>
       {!editing && finalGrade != null ? (
         <View style={{ flexDirection: he ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>

@@ -32,6 +32,9 @@ import { academicYearOf, yearOfStudyFrom } from '../services/hebrewYear.js';
 import { studentStart } from '../services/reports.js';
 import { notifyUser } from '../services/notify.js';
 import { hasFinalReportLinks } from '../services/finalReport.js';
+import { completionBlock, canUndoCompletion } from '../services/manualCompletion.js';
+import { resolveProjectTemplateMilestones } from '../services/workflowTemplates.js';
+import { milestoneTakesGrade } from '../services/projectEnrollment.js';
 import { formSignoffsComplete } from '../services/formSignoffs.js';
 import { getPrivateContact, getPrivateContacts } from '../services/privateContact.js';
 import admin from 'firebase-admin';
@@ -888,6 +891,16 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
     // Why the student counts as stuck / overdue on the head and coordinator
     // dashboards — same calculation, spelled out on the student's own page.
     const stage = project ? computeProjectProgress(milestoneRows, projectDataForStart) : null;
+    // Marking a milestone completed by hand from this page — the endpoint
+    // (adminMilestoneOverrideController.ts) checks the same rules again.
+    const canCompleteManually = !!project && hasAnyRole(req.user, ['administrative_secretary', 'system_admin'])
+      && withinCoordinatorScope(req.user, {
+        facultyId: projectDataForStart.facultyId ?? '',
+        major: projectDataForStart.major || undefined,
+        degreeLevel: projectDataForStart.degreeType || undefined,
+        processType: projectDataForStart.projectType || undefined,
+      });
+    const templateSpecs = canCompleteManually ? await resolveProjectTemplateMilestones(projectDataForStart) : [];
     const derivedYear = startDate ? yearOfStudyFrom(startDate) : null;
 
     const grades: number[] = milestoneRows
@@ -1034,6 +1047,16 @@ export const getStudentDetail = async (req: AuthenticatedRequest, res: Response)
         coordinatorPicksDefenseDate: m.coordinatorPicksDefenseDate === true,
         gradeApproved: !!m.gradeApproved,
         gradeOverride: m.gradeOverride ? { status: m.gradeOverride.status ?? null } : null,
+        // Finished outside the system: its grade is entered by hand.
+        importedAsDone: m.importedAsDone === true,
+        importedApprovalOnly: m.importedApprovalOnly === true,
+        manualCompletion: canCompleteManually
+          ? {
+              canComplete: completionBlock(m, milestoneRows) === null,
+              canUndo: canUndoCompletion(m, milestoneRows),
+              takesGrade: milestoneTakesGrade((templateSpecs.find((t) => t.type === m.type) ?? m) as any, m.routing ?? []),
+            }
+          : null,
       })),
     });
   } catch (error: any) {

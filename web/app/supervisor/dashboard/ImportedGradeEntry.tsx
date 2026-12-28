@@ -50,7 +50,7 @@ export function ImportedGradeEntry({ milestoneId, finalGrade, approvalOnly = fal
   if (approvalOnly) {
     return (
       <p className="mt-1 text-xs font-medium text-success">
-        ✓ {he ? 'אושר לפני המעבר למערכת' : 'Approved before joining the system'}
+        ✓ {he ? 'אושר מחוץ למערכת' : 'Approved outside the system'}
       </p>
     );
   }
@@ -58,7 +58,7 @@ export function ImportedGradeEntry({ milestoneId, finalGrade, approvalOnly = fal
   return (
     <div className="mt-1 text-xs">
       <p className="text-supervisor-on-surface-variant">
-        📥 {he ? 'הושלם לפני המעבר למערכת' : 'Completed before joining the system'}
+        📥 {he ? 'הושלם מחוץ למערכת' : 'Completed outside the system'}
       </p>
       {!editing && finalGrade != null ? (
         <div className="mt-0.5 flex items-center gap-2">

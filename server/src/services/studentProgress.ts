@@ -113,9 +113,10 @@ export function stageEnteredAt(milestone: MilestoneDoc): FirebaseFirestore.Times
 }
 
 /** When a done milestone was really finished — null for one imported as
- *  already done (its timestamps are the upload day, not the real date). */
+ *  already done (its timestamps are the upload day, not the real date). One
+ *  staff marked completed by hand counts from that moment. */
 function completedAt(m: MilestoneDoc): FirebaseFirestore.Timestamp | null {
-  if (m.importedAsDone === true) return null;
+  if (m.importedAsDone === true && !m.adminStatusOverride) return null;
   return m.coordinatorApprovedAt ?? m.gradeApprovedAt ?? m.approvedAt ?? m.gradedAt ?? m.stageEnteredAt ?? null;
 }
 

@@ -18,6 +18,7 @@ import { apiClient } from '@/src/api/apiClient';
 import { facultyLabel, roleLabel, type AppRole, type FacultyId } from '@/components/i18n';
 import { academicYearToHebrew } from '@/utils/hebrewYear';
 import { MilestoneRoadmap, type RoadmapMilestone } from '@/components/MilestoneRoadmap';
+import ImportedGradeEntry from '@/components/ImportedGradeEntry';
 import { majorLabel, PersonalDetailsCard, useReportDirty, type StudentPerson } from '@/components/StudentPersonalDetails';
 import { confirmDiscard, confirmSave } from '@/utils/confirmChanges';
 import { ap } from '@/constants/theme';
@@ -431,6 +432,9 @@ export default function StudentDetailScreen() {
                       )}
                       {canEditDueDates && (
                         <DueDateInline milestone={m} needsApproval={dueDatesNeedApproval} lang={lang} isRtl={isRtl} onSaved={loadDetail} onDirtyChange={reportDirty} />
+                      )}
+                      {!!m.manualCompletion && (
+                        <ManualCompletionInline milestone={m} lang={lang} isRtl={isRtl} onSaved={loadDetail} onDirtyChange={reportDirty} />
                       )}
                     </>
                   )}
@@ -871,6 +875,104 @@ function DueDateInline({ milestone: m, needsApproval, lang, isRtl, onSaved, onDi
             <Pressable onPress={save} disabled={saving} accessibilityRole="button"
               style={{ backgroundColor: ap.primary, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14, opacity: saving ? 0.6 : 1 }}>
               <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{saving ? '…' : needsApproval ? (he ? 'שליחה לאישור' : 'Send for approval') : (he ? 'שמירה' : 'Save')}</Text>
+            </Pressable>
+            <Pressable onPress={() => setEditing(false)} disabled={saving} accessibilityRole="button"
+              style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 }}>
+              <Text style={{ fontSize: 13, color: ap.onSurface }}>{he ? 'ביטול' : 'Cancel'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Inside a milestone's own card: mark it completed when the student finished
+ *  it outside the system (with its grade, if known), or take that back.
+ *  Mirrors web's ManualCompletionInline. */
+function ManualCompletionInline({ milestone: m, lang, isRtl, onSaved, onDirtyChange }: {
+  milestone: RoadmapMilestone; lang: 'he' | 'en'; isRtl: boolean;
+  onSaved: () => Promise<void> | void; onDirtyChange: (card: string, dirty: boolean) => void;
+}) {
+  const he = lang === 'he';
+  const align = { textAlign: (isRtl ? 'right' : 'left') as 'right' | 'left' };
+  const [editing, setEditing] = useState(false);
+  const [reason, setReason] = useState('');
+  const [grade, setGrade] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useReportDirty(`manual-${m.id}`, editing && (!!reason.trim() || !!grade.trim()), onDirtyChange);
+
+  const { canComplete = false, canUndo = false, takesGrade = false } = m.manualCompletion ?? {};
+  const showGrade = !!m.importedAsDone && !m.importedApprovalOnly;
+  if (!canComplete && !canUndo && !showGrade) return null;
+
+  const save = async () => {
+    if (!reason.trim()) { setError(he ? 'יש לכתוב סיבה לשינוי.' : 'Please write a reason for the change.'); return; }
+    const n = Number(grade);
+    const withGrade = canComplete && takesGrade && grade.trim() !== '';
+    if (withGrade && (!Number.isFinite(n) || n < 0 || n > 100)) { setError(he ? 'יש להזין ציון בין 0 ל-100.' : 'Enter a grade from 0 to 100.'); return; }
+    setSaving(true); setError('');
+    try {
+      await apiClient.post(`/api/admin/milestones/${encodeURIComponent(m.id)}/override`, {
+        reason: reason.trim(), completed: canComplete, ...(withGrade ? { grade: n } : {}),
+      });
+      setEditing(false);
+      await onSaved();
+    } catch (err: any) {
+      setError(err?.response?.data?.message ?? err?.message ?? (he ? 'השמירה נכשלה.' : 'Save failed.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const input = { borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: ap.onSurface, backgroundColor: '#fff' };
+
+  return (
+    <View style={{ marginTop: 6, gap: 6 }}>
+      {showGrade && <ImportedGradeEntry key={String(m.finalGrade)} milestoneId={m.id} finalGrade={m.finalGrade ?? null} lang={lang} onSaved={onSaved} />}
+      {(canComplete || canUndo) && !editing && (
+        <Pressable
+          onPress={() => { setEditing(true); setReason(''); setGrade(''); setError(''); }}
+          accessibilityRole="button"
+          style={{ alignSelf: isRtl ? 'flex-end' : 'flex-start', borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 }}
+        >
+          <Text style={{ fontSize: 12, fontWeight: '600', color: ap.onSurface }}>
+            {canComplete ? (he ? '✅ סימון כהושלמה' : '✅ Mark completed') : (he ? '↩️ ביטול הסימון כהושלמה' : '↩️ Undo mark completed')}
+          </Text>
+        </Pressable>
+      )}
+      {editing && (
+        <View style={{ gap: 6, backgroundColor: ap.surfaceContainerLow, borderRadius: 8, padding: 10 }}>
+          <Text style={[{ fontSize: 13, color: ap.onSurface }, align]}>
+            {canComplete
+              ? (he ? 'לאבן דרך שהושלמה מחוץ למערכת. הסטודנט/ית יעבור/תעבור לאבן הדרך הבאה.' : 'For a milestone finished outside the system. The student moves to the next milestone.')
+              : (he ? 'הסטודנט/ית יחזור/תחזור לאבן הדרך הזו, וציון שהוזן ידנית יימחק.' : 'The student goes back to this milestone, and a grade entered by hand is removed.')}
+          </Text>
+          {canComplete && takesGrade && (
+            <TextInput
+              accessibilityLabel={he ? 'ציון' : 'Grade'}
+              value={grade}
+              onChangeText={setGrade}
+              keyboardType="numeric"
+              placeholder={he ? 'ציון 0–100 (אפשר להזין גם אחר כך)' : 'Grade 0–100 (can be entered later)'}
+              placeholderTextColor={ap.onSurfaceVariant}
+              style={[input, align]}
+            />
+          )}
+          <TextInput
+            accessibilityLabel={he ? 'סיבה' : 'Reason'}
+            value={reason}
+            onChangeText={setReason}
+            multiline
+            placeholder={he ? 'סיבה (חובה)' : 'Reason (required)'}
+            placeholderTextColor={ap.onSurfaceVariant}
+            style={[input, { minHeight: 50 }, align]}
+          />
+          {!!error && <Text accessibilityRole="alert" style={[{ fontSize: 12, color: '#b3261e' }, align]}>{error}</Text>}
+          <View style={{ flexDirection: isRtl ? 'row-reverse' : 'row', gap: 8 }}>
+            <Pressable onPress={save} disabled={saving} accessibilityRole="button"
+              style={{ backgroundColor: ap.primary, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14, opacity: saving ? 0.6 : 1 }}>
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{saving ? '…' : he ? 'שמירה' : 'Save'}</Text>
             </Pressable>
             <Pressable onPress={() => setEditing(false)} disabled={saving} accessibilityRole="button"
               style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 }}>
