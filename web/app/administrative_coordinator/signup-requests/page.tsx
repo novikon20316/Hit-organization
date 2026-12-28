@@ -275,7 +275,9 @@ function FacultySwitches({ lang }: { lang: Lang }) {
     setSaving(true);
     setError('');
     try {
-      const next = on.includes(facultyId) ? on.filter((f) => f !== facultyId) : [...on, facultyId];
+      // From the latest saved list, so a change made elsewhere isn't undone.
+      const latest = (await apiClient.getSignupRequestSettings()).facultyIds;
+      const next = on.includes(facultyId) ? latest.filter((f) => f !== facultyId) : [...new Set([...latest, facultyId])];
       setOn((await apiClient.setSignupRequestSettings(next)).facultyIds);
     } catch (err) {
       setError(err instanceof Error ? err.message : he ? 'השמירה נכשלה' : 'Failed to save');

@@ -346,3 +346,18 @@ test('expiry after 30 days, deletion 30 days later; approved accounts survive', 
   assert.equal(logins.has('s1'), false);
   assert.ok(logins.has('s2') && store.has('users/s2'));
 });
+
+test('only a system admin turns faculties on and off, and it takes effect at once', async () => {
+  const { getSignupRequestSettings, putSignupRequestSettings } = await import('../controllers/signupRequestsController.js');
+  for (const u of [cs, coordinator]) {
+    assert.equal((await call(getSignupRequestSettings, { user: u })).status, 403);
+    assert.equal((await call(putSignupRequestSettings, { user: u, body: { facultyIds: [] } })).status, 403);
+  }
+  assert.equal((await call(putSignupRequestSettings, { user: admin, body: { facultyIds: ['nope'] } })).status, 400);
+  assert.deepEqual((await call(putSignupRequestSettings, { user: admin, body: { facultyIds: [] } })).body, { facultyIds: [] });
+  assert.equal((await signup(login('s1'))).status, 403);
+  await call(putSignupRequestSettings, { user: admin, body: { facultyIds: ['sciences'] } });
+  assert.deepEqual((await call(getSignupRequestSettings, { user: admin })).body, { facultyIds: ['sciences'] });
+  assert.equal((await signup(login('s1'))).status, 202);
+  assert.ok(docs('auditLog').some((a) => a.action === 'signup_approval_settings_changed' && a.userId === 'admin'));
+});

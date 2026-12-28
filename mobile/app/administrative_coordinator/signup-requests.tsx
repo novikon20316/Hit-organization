@@ -2,20 +2,22 @@
 // Students who signed up without being on the approved-students list —
 // mirrors web's app/administrative_coordinator/signup-requests/page.tsx.
 // The server returns only requests in the caller's own scope, and no account
-// exists until one is approved. (Choosing which faculties accept requests is
-// a system_admin setting on the web page.)
+// exists until one is approved. system_admin also chooses here which
+// faculties accept requests.
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput, RefreshControl, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiClient } from '@/src/api/apiClient';
 import type { SignupRequestItem } from '@/src/api/signupRequests';
-import { facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
+import { FACULTY_LABELS, facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
+import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import { majorsForFaculty } from '@/constants/permissions';
 import { ap } from '@/constants/theme';
 import { ScreenTopBar } from '@/components/ScreenTopBar';
 import { useScreenLang } from '@/hooks/useScreenLang';
 
 type ViewKind = 'pending' | 'decided';
+const FACULTY_IDS = (Object.keys(FACULTY_LABELS) as FacultyId[]).filter((id) => id !== 'all');
 
 const STATUS_LABEL: Record<SignupRequestItem['status'], Record<Lang, string>> = {
   pending: { he: 'ממתינה', en: 'Waiting' },
@@ -53,6 +55,7 @@ const formatDate = (ms: number) => {
 
 export default function SignupRequestsScreen() {
   const [lang, setLang] = useScreenLang();
+  const { roles } = useActiveRole();
   const he = lang === 'he';
   const textAlign = he ? 'right' : 'left';
   const [view, setView] = useState<ViewKind>('pending');
@@ -89,6 +92,8 @@ export default function SignupRequestsScreen() {
             ? 'סטודנטים שנרשמו ואינם ברשימת הסטודנטים המאושרים. הם לא יכולים להיכנס למערכת עד לאישור.'
             : 'Students who signed up without being on the approved students list. They can’t get into the system until approved.'}
         </Text>
+
+        {roles.includes('system_admin') && <FacultySwitches lang={lang} />}
 
         <View style={{ flexDirection: he ? 'row-reverse' : 'row', gap: 8, marginTop: 12 }}>
           {(['pending', 'decided'] as ViewKind[]).map((v) => {
@@ -131,6 +136,68 @@ export default function SignupRequestsScreen() {
         ))}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function FacultySwitches({ lang }: { lang: Lang }) {
+  const he = lang === 'he';
+  const textAlign = he ? 'right' : 'left';
+  const [on, setOn] = useState<string[] | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setOn((await apiClient.get('/api/signup-requests/settings')).data.facultyIds ?? []);
+      setError('');
+    } catch (err: any) {
+      setError(err?.response?.data?.message || (he ? 'טעינת ההגדרות נכשלה' : 'Failed to load settings'));
+    }
+  }, [he]);
+  useEffect(() => { void load(); }, [load]);
+
+  const toggle = async (id: string, enable: boolean) => {
+    setSavingId(id);
+    setError('');
+    try {
+      // From the latest saved list, so a change made elsewhere isn't undone.
+      const latest: string[] = (await apiClient.get('/api/signup-requests/settings')).data.facultyIds ?? [];
+      const next = enable ? [...new Set([...latest, id])] : latest.filter((f) => f !== id);
+      setOn((await apiClient.put('/api/signup-requests/settings', { facultyIds: next })).data.facultyIds);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || (he ? 'השמירה נכשלה' : 'Failed to save'));
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  return (
+    <View style={{ marginTop: 12, backgroundColor: ap.surfaceContainerLowest, borderRadius: 12, borderWidth: 1, borderColor: ap.outlineVariant, padding: 12 }}>
+      <Text style={{ fontSize: 14, fontWeight: '700', color: ap.onSurface, textAlign }}>{he ? 'פקולטות שמקבלות בקשות' : 'Faculties that accept requests'}</Text>
+      <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 4, textAlign }}>
+        {he
+          ? 'בפקולטה כבויה, רק סטודנטים מהרשימה יכולים להירשם. ללא רכז/ת מנהלי/ת מתאים/ה, הבקשות מגיעות למנהלי המערכת.'
+          : 'In a faculty that is off, only students on the list can sign up. Where no administrative coordinator fits, requests go to the system admins.'}
+      </Text>
+      {on === null && !error && <ActivityIndicator color={ap.primary} style={{ marginTop: 12 }} />}
+      {on !== null && FACULTY_IDS.map((id) => (
+        <View key={id} style={{ flexDirection: he ? 'row-reverse' : 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
+          <Text style={{ flex: 1, fontSize: 13, color: ap.onSurface, textAlign }}>{facultyLabel(id, lang)}</Text>
+          <Switch
+            value={on.includes(id)}
+            disabled={savingId !== null}
+            onValueChange={(v) => void toggle(id, v)}
+            trackColor={{ true: ap.primary }}
+            accessibilityLabel={facultyLabel(id, lang)}
+          />
+        </View>
+      ))}
+      {!!error && (
+        <Pressable onPress={() => void load()} accessibilityRole="button" style={{ marginTop: 10 }}>
+          <Text style={{ fontSize: 12, color: '#A8433A', textAlign }}>{error} · {he ? 'רענון' : 'Refresh'}</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 
