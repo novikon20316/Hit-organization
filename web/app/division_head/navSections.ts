@@ -26,6 +26,17 @@ export const DIVISION_HEAD_NAV_SECTIONS: SidebarSection[] = [
         badgeTargetScreens: ['division_head_pending'],
       },
       {
+        key: 'staffRanks',
+        icon: '🎖️',
+        href: '/staff-ranks',
+        label: { he: 'תארים ודרגות', en: 'Titles & Ranks' },
+        description: {
+          he: 'צפייה ועריכה של התואר והדרגה של המנחים בפקולטה.',
+          en: 'View and edit the title and rank of the faculty’s supervisors.',
+        },
+        isActive: (pathname) => pathname === '/staff-ranks',
+      },
+      {
         key: 'committees',
         icon: '🧑‍⚖️',
         href: '/committees',

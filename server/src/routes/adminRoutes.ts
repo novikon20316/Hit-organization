@@ -8,6 +8,7 @@ import {
 } from '../controllers/facultyAdminController.js';
 import { getMenuUsageAdmin } from '../controllers/menuUsageController.js';
 import { overrideMilestoneByAdmin } from '../controllers/adminMilestoneOverrideController.js';
+import { getStaffRanks, putStaffRank } from '../controllers/staffRanksController.js';
 import { getExternalExaminers } from '../controllers/externalExaminersController.js';
 import {
   getAdminDashboardSummary,
@@ -88,6 +89,9 @@ router.get('/supervisors', verifyToken, getSupervisorsList);
 // system_admin (any supervisor) or administrative coordinator (supervisors
 // within her own faculty/major scope only) — gated inside the controller.
 router.get('/standard-supervisors', verifyToken, getStandardSupervisors);
+// Supervisors' title and rank — administrative coordinator and above.
+router.get('/staff-ranks', verifyToken, getStaffRanks);
+router.put('/staff-ranks/:id', verifyToken, putStaffRank);
 // system_admin (bank details omitted) or administrative coordinator (full
 // data, scoped to her own faculty/major) — gated inside the controller.
 router.get('/external-examiners', verifyToken, getExternalExaminers);

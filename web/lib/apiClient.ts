@@ -6,6 +6,7 @@
 // meant to grow the same way the mobile one did.
 
 import type { SignupRequestItem } from '@/lib/signupRequests';
+import type { StaffRank, StaffRankRow, StaffTitle } from '@/lib/staffRank';
 import type { ProfileField, ProfileFieldValues, MyProfileFieldsResponse } from './profileFields';
 
 /** A user's emails (server/src/services/userEmails.ts): the login email,
@@ -577,6 +578,12 @@ export const apiClient = {
   /** A verified @hit.ac.il login with no account yet asks to join as staff. */
   async submitStaffSignup(details: { displayName: string; facultyId: string; academicTitle: string; academicRank: string }) {
     return request<{ success: boolean; pendingApproval: boolean }>('/api/signup-requests/staff', { method: 'POST', body: details });
+  },
+  async getStaffRanks() {
+    return request<{ staff: StaffRankRow[] }>('/api/admin/staff-ranks', { method: 'GET' });
+  },
+  async setStaffRank(id: string, body: { academicTitle: StaffTitle; academicRank: StaffRank; confirm: boolean }) {
+    return request<{ academicTitle: StaffTitle; academicRank: StaffRank }>(`/api/admin/staff-ranks/${id}`, { method: 'PUT', body });
   },
   async getSignupRequests(view: 'pending' | 'decided') {
     return request<{ requests: SignupRequestItem[] }>('/api/signup-requests', { method: 'GET', params: { view, staff: '1' } });

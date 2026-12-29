@@ -69,6 +69,13 @@ export const ADMIN_NAV_SECTIONS: SidebarSection[] = [
             isActive: (pathname) => pathname === '/bulk-permissions',
           },
           {
+            key: 'staffRanks',
+            icon: '🎖️',
+            href: '/staff-ranks',
+            label: { he: 'תארים ודרגות', en: 'Titles & Ranks' },
+            isActive: (pathname) => pathname === '/staff-ranks',
+          },
+          {
             key: 'standardSupervisors',
             icon: '🧑‍🏫',
             href: '/administrative_coordinator/standard-supervisors',

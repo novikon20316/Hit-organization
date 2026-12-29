@@ -267,6 +267,17 @@ export const ADMINISTRATIVE_COORDINATOR_NAV_SECTIONS: SidebarSection[] = [
             isActive: (pathname) => pathname === '/administrative_coordinator/standard-supervisors',
           },
           {
+            key: 'staffRanks',
+            icon: '🎖️',
+            href: '/staff-ranks',
+            label: { he: 'תארים ודרגות', en: 'Titles & Ranks' },
+            description: {
+              he: 'צפייה ועריכה של התואר והדרגה של המנחים בפקולטה.',
+              en: 'View and edit the title and rank of the faculty’s supervisors.',
+            },
+            isActive: (pathname) => pathname === '/staff-ranks',
+          },
+          {
             key: 'creditPoints',
             icon: '💰',
             href: '/administrative_coordinator/credit-points',

@@ -100,6 +100,11 @@ const signupRequests: NavLeaf = {
   key: 'signup-requests', icon: '🆕', href: '/administrative_coordinator/signup-requests',
   label: { he: 'בקשות הרשמה', en: 'Signup Requests' }, badgeTargetScreens: ['signup_requests'],
 };
+// Supervisors' title and rank — administrative coordinator and above.
+const staffRanks: NavLeaf = {
+  key: 'staff-ranks', icon: '🎖️', href: '/staff-ranks',
+  label: { he: 'תארים ודרגות', en: 'Titles & Ranks' },
+};
 const creditPoints: NavLeaf = {
   key: 'credit-points', icon: '💰', href: '/administrative_coordinator/credit-points',
   label: { he: 'נקודות זכות למנחים', en: 'Supervisor Credit Points' },
@@ -131,6 +136,7 @@ const ADMIN: NavEntry[] = [
   ]),
   group('people', '👥', { he: 'אנשים', en: 'People' }, [
     { key: 'users', icon: '👥', href: panel('users'), label: { he: 'ניהול משתמשים', en: 'User Management' } },
+    staffRanks,
     bulkPermissions,
     creditPoints,
   ]),
@@ -194,6 +200,7 @@ const ADMINISTRATIVE_COORDINATOR: NavEntry[] = [
   group('followUp', '📁', PROJECT_FOLLOW_UP, [stuckMilestones, records('administrative_coordinator')]),
   group('supervisors', '🧑‍🏫', { he: 'מנחים', en: 'Supervisors' }, [
     { key: 'standard-supervisors', icon: '🎖️', href: '/administrative_coordinator/standard-supervisors', label: { he: 'מנחה סטנדרטי', en: 'Standard Supervisor' } },
+    staffRanks,
     creditPoints,
   ]),
   single(reports),
@@ -237,6 +244,7 @@ const FACULTY_ADMIN: NavEntry[] = [
   single({ key: 'overview', icon: '🏠', href: facultyAdmin('overview'), isHome: true, label: HOME }),
   group('people', '👥', { he: 'משתמשים וסטודנטים', en: 'Users & Students' }, [
     { key: 'staff', icon: '👥', href: facultyAdmin('staff'), label: { he: 'סגל', en: 'Staff' } },
+    staffRanks,
     { key: 'students', icon: '🧑‍🎓', href: facultyAdmin('students'), label: { he: 'רשימת סטודנטים', en: 'Students List' } },
     bulkPermissions,
   ]),
@@ -282,6 +290,7 @@ const GRAD_SCHOOL_HEAD: NavEntry[] = [
   group('staff', '🧑‍🏫', { he: 'סגל ובוחנים', en: 'Staff & Examiners' }, [
     { key: 'staff', icon: '👥', href: gradHead('staff'), label: { he: 'סגל', en: 'Staff' } },
     { key: 'examiners', icon: '⚖️', href: gradHead('examiners'), label: { he: 'עומס בוחנים', en: 'Examiners' }, badgeTargetScreens: ['grad_school_head_examiners'] },
+    staffRanks,
     bulkPermissions,
   ]),
   single(reports),
@@ -301,6 +310,7 @@ const PROGRAM_HEAD: NavEntry[] = [
   group('staff', '🧑‍🏫', { he: 'סגל', en: 'Staff' }, [
     { key: 'supervisors', icon: '🧑‍🏫', href: programHead('supervisors'), label: { he: 'מנחים', en: 'Supervisors' } },
     { key: 'staff', icon: '👥', href: programHead('staff'), label: { he: 'סגל', en: 'Staff' } },
+    staffRanks,
   ]),
   group('followUp', '📁', PROJECT_FOLLOW_UP, [stuckMilestones, records('program_head')]),
 ];
@@ -323,6 +333,7 @@ const SCHOOL_HEAD: NavEntry[] = [
     records('school_head'),
   ]),
   single({ key: 'examiners', icon: '⚖️', href: schoolHead('examiners'), label: { he: 'עומס בוחנים', en: 'Examiners' } }),
+  single(staffRanks),
 ];
 
 // ── supervisor / secondary_supervisor ───────────────────────────────────────
@@ -356,8 +367,8 @@ export function roleNavCatalogue(role: string): NavEntry[] {
     case 'school_head': return SCHOOL_HEAD;
     case 'supervisor':
     case 'secondary_supervisor': return SUPERVISOR;
-    case 'dean': return [single(committees), single(thesisExam), single(records('dean'))];
-    case 'division_head': return [single(committees), single(thesisExam)];
+    case 'dean': return [single(committees), single(thesisExam), single(staffRanks), single(records('dean'))];
+    case 'division_head': return [single(committees), single(thesisExam), single(staffRanks)];
     default: return [single(thesisExam)];
   }
 }

@@ -120,6 +120,17 @@ export function buildProgramHeadNavSections(_roles: string[]): SidebarSection[] 
               isActive: (pathname, sp) => pathname === DASHBOARD && sp.get('tab') === 'supervisors',
             },
             {
+              key: 'staffRanks',
+              icon: '🎖️',
+              href: '/staff-ranks',
+              label: { he: 'תארים ודרגות', en: 'Titles & Ranks' },
+              description: {
+                he: 'צפייה ועריכה של התואר והדרגה של המנחים בפקולטה.',
+                en: 'View and edit the title and rank of the faculty’s supervisors.',
+              },
+              isActive: (pathname) => pathname === '/staff-ranks',
+            },
+            {
               key: 'staff',
               icon: '🧑‍💼',
               href: `${DASHBOARD}?tab=staff`,

@@ -470,3 +470,56 @@ test('Electrical: only a Senior Lecturer is put on a thesis, by any route', asyn
   assert.match((await idea('thesis')).body.message, /does not supervise theses/);
   assert.doesNotMatch(JSON.stringify((await idea('project')).body), /supervise theses/);
 });
+
+test('rank edit: coordinator and above, own faculty only, never your own or a head’s; theses warning; pending theses link', async () => {
+  const { listStaffRanks, setStaffRank } = await import('./staffRankEdit.js');
+  const person = (uid: string, facultyId: string, over: Data = {}) => { staff(uid, 'supervisor', facultyId); Object.assign(store.get(`users/${uid}`)!.data, over); };
+  person('ee1', 'electrical', { academicTitle: 'doctor', academicRank: 'senior_lecturer' });
+  person('ee2', 'electrical');
+  person('sci', 'sciences');
+  person('head', 'electrical', { roles: ['supervisor', 'program_head'] });
+  person('gone', 'electrical', { isActive: false });
+  put('users/pupil', { uid: 'pupil', role: 'student', roles: ['student'], facultyId: 'electrical' });
+  const body = { academicTitle: 'doctor', academicRank: 'lecturer' };
+
+  const eeCoord = staff('eeCoord', 'administrative_secretary', 'all', [{ id: 's', facultyId: 'electrical', major: 'electrical_engineering' }]);
+  const editors = [eeCoord, ...['faculty_admin', 'program_head', 'grad_school_head', 'dean', 'division_head'].map((r) => staff(`e_${r}`, r, 'electrical')),
+    staff('e_school', 'school_head', 'electrical', [{ id: 's', facultyId: 'electrical', major: 'electrical_engineering' }])];
+  for (const e of editors) {
+    assert.deepEqual((await listStaffRanks(e)).map((r) => [r.id, r.canEdit]).sort(), [['ee1', true], ['ee2', true], ['head', false]], e.uid);
+    await setStaffRank(e, 'ee2', body);
+    await assert.rejects(setStaffRank(e, 'sci', body), code('OUT_OF_SCOPE'));
+    await assert.rejects(setStaffRank(e, 'head', body), code('ADMIN_ONLY'));
+    await assert.rejects(setStaffRank(e, 'pupil', body), code('NOT_FOUND'));
+  }
+  // No scope assigned yet: nobody.
+  for (const e of [staff('noScope', 'administrative_secretary', 'all'), staff('noMajor', 'school_head', 'electrical')]) {
+    assert.deepEqual(await listStaffRanks(e), []);
+    await assert.rejects(setStaffRank(e, 'ee2', body), code('OUT_OF_SCOPE'));
+  }
+  const selfEditor = staff('self', 'supervisor', 'electrical', [{ id: 's', facultyId: 'electrical' }]);
+  selfEditor.roles = store.get('users/self')!.data.roles = ['supervisor', 'administrative_secretary'];
+  await assert.rejects(setStaffRank(selfEditor, 'self', body), code('OWN_RANK'));
+  await setStaffRank(admin, 'head', body);
+  await assert.rejects(setStaffRank(admin, 'ee1', { ...body, academicRank: 'king' }), code('INVALID'));
+
+  // Lowering someone who supervises a thesis needs a confirmation; the thesis stays.
+  put('projects/th', { facultyId: 'electrical', projectType: 'thesis', supervisorId: 'ee1', status: 'active' });
+  put('projects/old', { facultyId: 'electrical', projectType: 'thesis', supervisorId: 'ee1', status: 'completed' });
+  await assert.rejects(setStaffRank(eeCoord, 'ee1', body), (e: any) => e.code === 'THESES_AFFECTED' && e.theses === 1);
+  assert.equal(store.get('users/ee1')!.data.academicRank, 'senior_lecturer');
+  await setStaffRank(eeCoord, 'ee1', { ...body, confirm: true });
+  assert.equal(store.get('users/ee1')!.data.academicRank, 'lecturer');
+  assert.equal(store.get('projects/th')!.data.supervisorId, 'ee1');
+
+  // Raising them links the thesis that waited for them.
+  put('projects/wait', { facultyId: 'electrical', projectType: 'thesis', supervisorId: 'x', pendingSecondarySupervisorEmail: 'ee1@hit.ac.il' });
+  await setStaffRank(eeCoord, 'ee1', { academicTitle: 'professor', academicRank: 'senior_lecturer' });
+  assert.equal(store.get('projects/wait')!.data.secondarySupervisorId, 'ee1');
+
+  const { getStaffRanks, putStaffRank } = await import('../controllers/staffRanksController.js');
+  for (const u of [staff('plain', 'supervisor', 'electrical'), staff('coord', 'coordinator', 'electrical')]) {
+    assert.equal((await call(getStaffRanks, { user: u })).status, 403);
+    assert.equal((await call(putStaffRank, { user: u, params: { id: 'ee2' }, body })).status, 403);
+  }
+});

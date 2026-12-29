@@ -642,6 +642,14 @@
      }
     },
     {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
+     }
+    },
+    {
      "key": "credit-points",
      "icon": "💰",
      "label": {
@@ -730,6 +738,14 @@
      "label": {
       "he": "סגל",
       "en": "Staff"
+     }
+    },
+    {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
      }
     },
     {
@@ -950,6 +966,14 @@
       "he": "סגל",
       "en": "Staff"
      }
+    },
+    {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
+     }
     }
    ]
   },
@@ -1017,6 +1041,24 @@
      "conditional": true
     }
    ]
+  },
+  {
+   "key": "staff-ranks",
+   "icon": "🎖️",
+   "label": {
+    "he": "תארים ודרגות",
+    "en": "Titles & Ranks"
+   },
+   "screens": [
+    {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
+     }
+    }
+   ]
   }
  ],
  "dean": [
@@ -1054,6 +1096,24 @@
       "en": "Thesis Exam"
      },
      "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "staff-ranks",
+   "icon": "🎖️",
+   "label": {
+    "he": "תארים ודרגות",
+    "en": "Titles & Ranks"
+   },
+   "screens": [
+    {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
+     }
     }
    ]
   },
@@ -1232,6 +1292,14 @@
      }
     },
     {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
+     }
+    },
+    {
      "key": "bulk-permissions",
      "icon": "🛡️",
      "label": {
@@ -1402,6 +1470,24 @@
      }
     }
    ]
+  },
+  {
+   "key": "staff-ranks",
+   "icon": "🎖️",
+   "label": {
+    "he": "תארים ודרגות",
+    "en": "Titles & Ranks"
+   },
+   "screens": [
+    {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
+     }
+    }
+   ]
   }
  ],
  "internal_examiner": [
@@ -1504,6 +1590,14 @@
      "label": {
       "he": "ניהול משתמשים",
       "en": "User Management"
+     }
+    },
+    {
+     "key": "staff-ranks",
+     "icon": "🎖️",
+     "label": {
+      "he": "תארים ודרגות",
+      "en": "Titles & Ranks"
      }
     },
     {

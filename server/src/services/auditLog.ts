@@ -123,6 +123,8 @@ export type AuditAction =
   | 'signup_request_approved'
   | 'signup_request_rejected'
   | 'signup_approval_settings_changed'
+  // A supervisor's academic title / rank edited (services/staffRankEdit.ts).
+  | 'staff_rank_changed'
   // Project records downloaded as Excel (projectRecordsController.ts).
   | 'project_records_exported'
   | 'student_thesis_eligibility_set'

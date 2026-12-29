@@ -7,6 +7,18 @@ type Label = { he: string; en: string };
 export type StaffTitle = 'doctor' | 'professor';
 export type StaffRank = 'senior_lecturer' | 'lecturer' | 'teacher';
 
+/** One supervisor on the Staff Ranks screen. */
+export interface StaffRankRow {
+  id: string;
+  displayName: string;
+  displayNameEn: string;
+  email: string;
+  facultyId: string;
+  academicTitle: StaffTitle | null;
+  academicRank: StaffRank | null;
+  canEdit: boolean;
+}
+
 export const STAFF_TITLE_LABELS: Record<StaffTitle, Label> = {
   doctor: { he: 'ד"ר', en: 'Doctor' },
   professor: { he: "פרופ'", en: 'Professor' },

@@ -37,6 +37,17 @@ export const DEAN_NAV_SECTIONS: SidebarSection[] = [
         badgeTargetScreens: ['committees'],
       },
       {
+        key: 'staffRanks',
+        icon: '🎖️',
+        href: '/staff-ranks',
+        label: { he: 'תארים ודרגות', en: 'Titles & Ranks' },
+        description: {
+          he: 'צפייה ועריכה של התואר והדרגה של המנחים בפקולטה.',
+          en: 'View and edit the title and rank of the faculty’s supervisors.',
+        },
+        isActive: (pathname) => pathname === '/staff-ranks',
+      },
+      {
         key: 'records',
         icon: '📜',
         href: '/dean/records',
