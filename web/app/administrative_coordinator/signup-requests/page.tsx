@@ -1,8 +1,9 @@
 'use client';
 
 // app/administrative_coordinator/signup-requests/page.tsx
-// Students who signed up without being on the approved-students list. Each
-// one waits here for the administrative coordinator of their program (the
+// Students who signed up without being on the approved-students list, and
+// staff who signed up. Each one waits here for the administrative coordinator
+// of their program, or for staff of their faculty (the
 // server returns only requests in the caller's own scope); no account exists
 // until it's approved. system_admin sees every request and chooses which
 // faculties accept them.
@@ -16,7 +17,8 @@ import { apiClient } from '@/lib/apiClient';
 import { facultyLabel, type FacultyId } from '@/lib/i18n';
 import { HIT_FACULTIES } from '@/lib/faculties';
 import type { AppRole } from '@/lib/roles';
-import type { SignupRequestItem } from '@/lib/signupRequests';
+import type { SignupRequestItem, StaffRequestItem, StudentRequestItem } from '@/lib/signupRequests';
+import { STAFF_RANK_LABELS, STAFF_TITLE_LABELS } from '@/lib/staffRank';
 
 const ALLOWED_ROLES: AppRole[] = ['administrative_secretary', 'system_admin'];
 type Lang = 'he' | 'en';
@@ -29,7 +31,7 @@ const STATUS_LABEL: Record<SignupRequestItem['status'], Record<Lang, string>> = 
   expired: { he: 'פג תוקפה', en: 'Expired' },
 };
 
-function programLabel(r: SignupRequestItem, lang: Lang): string {
+function programLabel(r: StudentRequestItem, lang: Lang): string {
   const p = HIT_FACULTIES.find((f) => f.key === r.facultyId)?.programs.find((x) => x.slug === r.major && x.level === r.degreeType);
   return p?.label[lang] ?? r.programLabelHe;
 }
@@ -38,7 +40,20 @@ function majorLabel(facultyId: string, slug: string, lang: Lang): string {
   return HIT_FACULTIES.find((f) => f.key === facultyId)?.programs.find((x) => x.slug === slug)?.label[lang] ?? slug;
 }
 
+function staffWarnings(r: StaffRequestItem, lang: Lang): string[] {
+  const f = r.flags;
+  if (!f) return [];
+  const he = lang === 'he';
+  return [
+    f.alreadyRegistered && (he ? 'כבר קיים חשבון עם כתובת הדוא"ל הזו, ולכן אי אפשר לאשר.' : 'An account with this email already exists, so this can’t be approved.'),
+    f.sameNameEmails.length > 0 && (he ? `כבר קיים חשבון סגל באותו שם: ${f.sameNameEmails.join(', ')}. ייתכן שזה אותו אדם.` : `A staff account with this name already exists: ${f.sameNameEmails.join(', ')}. It may be the same person.`),
+    f.noThesis && (he ? 'בדרגה הזו לא ניתן להנחות תזה בהנדסת חשמל, רק פרויקטים.' : 'With this rank they can’t supervise a thesis in Electrical Engineering, only projects.'),
+    f.listedTheses > 0 && (he ? `ברשימת הסטודנטים הם רשומים כמנחים של ${f.listedTheses} תזות. התזות לא ישויכו אליהם, ויש לבחור להן מנחה אחר/ת.` : `The student list names them as supervisor of ${f.listedTheses} thesis(es). Those won’t be linked to them and need another supervisor.`),
+  ].filter((w): w is string => typeof w === 'string');
+}
+
 function warnings(r: SignupRequestItem, lang: Lang): string[] {
+  if (r.kind === 'staff') return staffWarnings(r, lang);
   const f = r.flags;
   if (!f) return [];
   const he = lang === 'he';
@@ -91,8 +106,8 @@ export default function SignupRequestsPage() {
     <DashboardShell title={he ? 'בקשות הרשמה' : 'Signup Requests'}>
       <p className="mb-4 text-sm text-muted">
         {he
-          ? 'סטודנטים שנרשמו ואינם ברשימת הסטודנטים המאושרים. הם לא יכולים להיכנס למערכת עד לאישור.'
-          : 'Students who signed up without being on the approved students list. They can’t get into the system until approved.'}
+          ? 'אנשי סגל שנרשמו, וסטודנטים שנרשמו ואינם ברשימת הסטודנטים המאושרים. הם לא יכולים להיכנס למערכת עד לאישור.'
+          : 'Staff who signed up, and students who signed up without being on the approved students list. They can’t get into the system until approved.'}
       </p>
 
       {roles.includes('system_admin') && <FacultySwitches lang={lang} />}
@@ -156,14 +171,19 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
       const done = kind === 'approve'
         ? (he ? `ההרשמה של ${r.displayName} אושרה.` : `${r.displayName} was approved.`)
         : (he ? `הבקשה של ${r.displayName} נדחתה.` : `${r.displayName}'s request was rejected.`);
-      onDecided(res.emailSent ? done : `${done} ${he ? 'שליחת הדוא"ל נכשלה, יש לעדכן את הסטודנט/ית.' : 'The email could not be sent, so please tell the student.'}`);
+      onDecided(res.emailSent ? done : `${done} ${he ? 'שליחת הדוא"ל נכשלה, יש לעדכן אותם ישירות.' : 'The email could not be sent, so please tell them yourself.'}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : he ? 'הפעולה נכשלה' : 'Action failed');
       setBusy(false);
     }
   };
 
-  const details: Array<[string, string]> = [
+  const details: Array<[string, string]> = r.kind === 'staff' ? [
+    [he ? 'תואר' : 'Title', STAFF_TITLE_LABELS[r.academicTitle][lang]],
+    [he ? 'דרגה' : 'Rank', STAFF_RANK_LABELS[r.academicRank][lang]],
+    [he ? 'דוא"ל' : 'Email', r.email],
+    [he ? 'נשלחה' : 'Sent', date(r.requestedAt)],
+  ] : [
     [he ? 'תעודת זהות' : 'ID number', r.studentId],
     [he ? 'דוא"ל' : 'Email', r.email],
     [he ? 'טלפון' : 'Phone', r.phoneNumber ?? '—'],
@@ -176,7 +196,7 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-ink">{r.displayName}</h2>
-          <p className="text-sm text-muted">{programLabel(r, lang)} · {facultyLabel(r.facultyId as FacultyId, lang)}</p>
+          <p className="text-sm text-muted">{r.kind === 'staff' ? (he ? 'סגל' : 'Staff') : programLabel(r, lang)} · {facultyLabel(r.facultyId as FacultyId, lang)}</p>
         </div>
         {r.status !== 'pending' && <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink">{STATUS_LABEL[r.status][lang]}</span>}
         {r.status === 'pending' && r.attempts > 1 && <span className="text-xs text-muted">{he ? `ניסיון ${r.attempts} מתוך 3` : `Attempt ${r.attempts} of 3`}</span>}
@@ -191,7 +211,7 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
         ))}
       </dl>
 
-      {r.flags?.onListMatching && (
+      {r.kind === 'student' && r.flags?.onListMatching && (
         <p className="mt-3 rounded-md bg-success-bg px-3 py-2 text-sm text-success">
           {he ? 'הסטודנט/ית נמצא/ת כעת ברשימה וכל הפרטים תואמים.' : 'This student is on the list now, and all details match.'}
         </p>
@@ -214,12 +234,14 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
           {!blocked && !rejecting && (
             <label className="mb-3 flex items-start gap-2 text-sm text-ink">
               <input type="checkbox" className="mt-1" checked={checked} disabled={busy} onChange={(e) => setChecked(e.target.checked)} />
-              {he ? 'בדקתי ברשומות של HIT שהשם, תעודת הזהות והתוכנית נכונים.' : 'I checked in HIT’s records that the name, ID number and program are correct.'}
+              {r.kind === 'staff'
+                ? (he ? 'בדקתי ברשומות של HIT שזה איש/אשת סגל ושהשם, הפקולטה, התואר והדרגה נכונים.' : 'I checked in HIT’s records that this is a staff member and that the name, faculty, title and rank are correct.')
+                : he ? 'בדקתי ברשומות של HIT שהשם, תעודת הזהות והתוכנית נכונים.' : 'I checked in HIT’s records that the name, ID number and program are correct.'}
             </label>
           )}
           {rejecting && (
             <label className="mb-3 block text-sm text-ink">
-              {he ? 'סיבת הדחייה (תישלח לסטודנט/ית)' : 'Reason (sent to the student)'}
+              {he ? 'סיבת הדחייה (תישלח בדוא"ל)' : 'Reason (emailed to them)'}
               <textarea
                 value={reason}
                 maxLength={500}
@@ -288,11 +310,11 @@ function FacultySwitches({ lang }: { lang: Lang }) {
 
   return (
     <fieldset className="mb-5 rounded-[var(--radius)] border border-line bg-surface p-4" disabled={saving || on === null}>
-      <legend className="px-1 text-sm font-semibold text-ink">{he ? 'פקולטות שמקבלות בקשות' : 'Faculties that accept requests'}</legend>
+      <legend className="px-1 text-sm font-semibold text-ink">{he ? 'פקולטות שמקבלות בקשות מסטודנטים' : 'Faculties that accept student requests'}</legend>
       <p className="mb-3 text-xs text-muted">
         {he
-          ? 'בפקולטה שאינה מסומנת, רק סטודנטים מהרשימה יכולים להירשם. ללא רכז/ת מנהלי/ת מתאים/ה, הבקשות מגיעות למנהלי המערכת.'
-          : 'In an unchecked faculty, only students on the list can sign up. Where no administrative coordinator fits, requests go to the system admins.'}
+          ? 'בפקולטה שאינה מסומנת, רק סטודנטים מהרשימה יכולים להירשם. ללא רכז/ת מנהלי/ת מתאים/ה, הבקשות מגיעות למנהלי המערכת. בקשות סגל מתקבלות תמיד.'
+          : 'In an unchecked faculty, only students on the list can sign up. Where no administrative coordinator fits, requests go to the system admins. Staff requests are always accepted.'}
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {HIT_FACULTIES.map((f) => (

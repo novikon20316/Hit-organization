@@ -69,7 +69,7 @@ class Col {
     const docs = [...store.keys()].filter((p) => p.startsWith(`${this.path}/`) && p.split('/').length === depth)
       .map((p) => new Ref(p).snap())
       .filter((s) => this.filters.every(([f, op, v]) => {
-        const x = s.data()![f];
+        const x = f.split('.').reduce((at: any, p) => at?.[p], s.data());
         return op === '==' ? x === v : op === 'in' ? v.includes(x) : Array.isArray(x) && x.includes(v);
       }));
     return { docs, size: docs.length, empty: !docs.length };
@@ -163,6 +163,8 @@ const signup = (l: { uid: string; email: string }, over: Data = {}) => call(sync
 const only = () => { const r = docs('signupRequests'); assert.equal(r.length, 1); return r[0]!; };
 const code = (c: string) => (e: any) => e.code === c;
 
+const list = (u: any, view: 'pending' | 'decided', includeStaff?: boolean): Promise<any[]> => svc.listSignupRequests(u, view, includeStaff);
+
 beforeEach(() => {
   store.clear(); logins.clear(); mails = []; retries = 0;
   put('system/signupApproval', { facultyIds: ['sciences', 'data_science', 'design'] });
@@ -189,7 +191,7 @@ test('off-list signup becomes a request: no account, and the API refuses the log
 test('each coordinator sees and decides only her own program and degree', async () => {
   await signup(login('s1'));
   await signup(login('s2'), { ...DS, studentId: ID_B });
-  const names = async (u: any) => (await svc.listSignupRequests(u, 'pending')).map((r) => r.major).sort();
+  const names = async (u: any) => (await list(u, 'pending')).map((r) => r.major).sort();
   assert.deepEqual(await names(cs), ['computer_science']);
   assert.deepEqual(await names(sciences), ['computer_science']);
   assert.deepEqual(await names(ds), ['data_science']);
@@ -247,12 +249,12 @@ test('two requests with the same ID: both visible, only one can be approved', as
   await signup(login('real'));
   await signup(login('fake'), { major: 'applied_mathematics' });
   const [a, b] = docs('signupRequests');
-  const listed = await svc.listSignupRequests(sciences, 'pending');
+  const listed = await list(sciences, 'pending');
   assert.deepEqual(listed.map((r) => r.flags!.otherRequestsSameId), [1, 1]);
   const results = await Promise.allSettled([svc.approveSignupRequest(a!.id, sciences), svc.approveSignupRequest(b!.id, sciences)]);
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal(docs('users').filter((u) => u.studentId === ID_A).length, 1);
-  const left = await svc.listSignupRequests(sciences, 'pending');
+  const left = await list(sciences, 'pending');
   assert.equal(left[0]!.flags!.alreadyRegistered, true);
 });
 
@@ -284,7 +286,7 @@ test('switch off, or an old app: refused exactly as before', async () => {
 test('on the list with matching details: straight in, as before, and a waiting request is dropped', async () => {
   await signup(login('s1'));
   put(`approvedStudents/sciences_bachelors_${ID_A}`, { studentId: ID_A, facultyId: 'sciences', degreeType: 'bachelors', major: null, fullName: 'Dana Levi', used: false });
-  assert.equal((await svc.listSignupRequests(cs, 'pending'))[0]!.flags!.onListMatching, true);
+  assert.equal((await list(cs, 'pending'))[0]!.flags!.onListMatching, true);
   const r = await signup(login('s1'));
   assert.deepEqual([r.status, r.body.success, r.body.pendingApproval], [200, true, undefined]);
   assert.equal(store.has('users/s1'), true);
@@ -299,7 +301,7 @@ test('wrong name for a listed ID: same answer as unlisted, reviewer is warned, g
   const pre = async (studentId: string) => (await call(verifyStudentEligibility, { body: { studentId, ...CS, acceptsApproval: true } })).body;
   put(`approvedStudents/sciences_bachelors_${ID_B}`, { studentId: ID_B, facultyId: 'sciences', degreeType: 'bachelors', major: null, fullName: 'X Y', used: true });
   assert.deepEqual(await pre(ID_B), await pre('222222226'));
-  const row = (await svc.listSignupRequests(cs, 'pending')).find((r) => r.studentId === ID_A)!;
+  const row = (await list(cs, 'pending')).find((r) => r.studentId === ID_A)!;
   assert.equal(row.flags!.listName, 'Yossi Cohen');
   for (let i = 0; i < 4; i++) await signup(login(`guess${i}`));
   assert.equal((await signup(login('guess9'))).status, 429);
@@ -360,4 +362,111 @@ test('only a system admin turns faculties on and off, and it takes effect at onc
   assert.deepEqual((await call(getSignupRequestSettings, { user: admin })).body, { facultyIds: ['sciences'] });
   assert.equal((await signup(login('s1'))).status, 202);
   assert.ok(docs('auditLog').some((a) => a.action === 'signup_approval_settings_changed' && a.userId === 'admin'));
+});
+
+// ── Staff ───────────────────────────────────────────────────────────────────
+const { submitStaffSignup } = await import('../controllers/signupRequestsController.js');
+const { createSupervisorProject } = await import('../controllers/supervisorController.js');
+const { submitIdea } = await import('../controllers/ideaController.js');
+const { reassignProjectSupervisor } = await import('./projectReassignment.js');
+const { enrollStudentInProject } = await import('./projectEnrollment.js');
+
+const STAFF = { displayName: 'Noa Bar', facultyId: 'electrical', academicTitle: 'doctor', academicRank: 'lecturer' };
+const staffLogin = (uid: string) => login(uid, `${uid}@hit.ac.il`);
+const staffSignup = (l: { uid: string; email: string }, over: Data = {}, emailVerified = true) =>
+  call(submitStaffSignup, { user: { ...l, emailVerified }, body: { ...STAFF, ...over } });
+
+test('staff signup waits for the faculty’s coordinator, whatever the student switch says', async () => {
+  const ee = staff('ee', 'administrative_secretary', 'electrical', [{ id: '1', facultyId: 'electrical', major: 'electrical_engineering', degreeLevel: 'masters' }]);
+  const r = await staffSignup(staffLogin('noa'), { role: 'system_admin', roles: ['system_admin'], isActive: false });
+  assert.deepEqual([r.status, r.body.pendingApproval], [202, true]);
+  assert.equal(store.has('users/noa'), false);
+  assert.deepEqual(await svc.reviewersFor(only() as any), ['ee']);
+  assert.equal((await list(ee, 'pending')).length, 1);
+  assert.equal((await list(ee, 'pending', false)).length, 0);
+  for (const u of [cs, sciences, ds, coordinator]) {
+    assert.equal((await list(u, 'pending')).length, 0);
+    await assert.rejects(svc.approveSignupRequest(only().id, u), code('NOT_FOUND'));
+  }
+  assert.deepEqual(await svc.approveSignupRequest(only().id, ee), { emailSent: true });
+  const u = store.get('users/noa')!.data;
+  assert.deepEqual([u.role, u.roles, u.facultyId, u.academicTitle, u.academicRank, u.email, u.isActive, u.displayNameEn, u.signupApprovedBy],
+    ['supervisor', ['supervisor'], 'electrical', 'doctor', 'lecturer', 'noa@hit.ac.il', true, 'Noa Bar', 'ee']);
+  assert.equal(docs('approvedStudents').length, 0);
+});
+
+test('staff signup refuses other mailboxes, unverified logins, bad details and existing accounts', async () => {
+  for (const email of ['x@gmail.com', 'x@my.hit.ac.il', 'x@hit.ac.il.evil.com', 'x@evilhit.ac.il']) {
+    assert.equal((await staffSignup(login('x', email))).body.code, 'STAFF_NEEDS_HIT_EMAIL', email);
+  }
+  const l = staffLogin('noa');
+  assert.equal((await staffSignup(l, {}, false)).status, 403);
+  for (const bad of [{ displayName: 'Noa' }, { facultyId: 'all' }, { facultyId: 'constructor' }, { academicTitle: 'dean' }, { academicRank: undefined }, { displayName: { a: 1 } }]) {
+    assert.equal((await staffSignup(l, bad)).body.code, 'INVALID_DETAILS', JSON.stringify(bad));
+  }
+  put('users/old', { uid: 'old', email: 'old@gmail.com', alternateEmails: ['noa@hit.ac.il'], role: 'supervisor' });
+  assert.equal((await staffSignup(l)).body.code, 'HAS_ACCOUNT');
+  assert.equal(docs('signupRequests').length, 0);
+});
+
+test('staff: rejected can resend 3 times; two deciding at once gives one result; a refused login is removed', async () => {
+  const l = staffLogin('noa');
+  for (let i = 1; i <= 3; i++) {
+    assert.equal((await staffSignup(l)).status, 202);
+    assert.equal(only().attempts, i);
+    await svc.rejectSignupRequest(only().id, admin, 'wrong rank');
+  }
+  assert.equal((await staffSignup(l)).body.code, 'REQUEST_LIMIT');
+  await svc.sweepSignupRequests(Date.now() + 31 * DAY);
+  assert.equal(logins.has('noa'), false);
+  await staffSignup(staffLogin('dan'));
+  const results = await Promise.allSettled([svc.approveSignupRequest(only().id, admin), svc.rejectSignupRequest(only().id, admin, 'no no')]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal(only().status === 'approved', store.has('users/dan'));
+});
+
+test('the reviewer is warned; a barred supervisor isn’t linked to a listed thesis, but is to a project', async () => {
+  const row = (id: string, projectType: string) => put(`approvedStudents/electrical_masters_${id}`, {
+    studentId: id, facultyId: 'electrical', degreeType: 'masters', fullName: id, used: true, usedByUid: `u${id}`,
+    inProgress: { projectType, supervisorEmail: 'noa@hit.ac.il', supervisorId: null, supervisorPending: true },
+  });
+  row('1', 'thesis'); row('2', 'project');
+  put('users/dup', { uid: 'dup', email: 'noa.b@gmail.com', displayName: 'Bar  Noa', role: 'supervisor', roles: ['supervisor'], facultyId: 'electrical' });
+  await staffSignup(staffLogin('noa'));
+  const [item] = await list(admin, 'pending');
+  assert.deepEqual(item.flags, { alreadyRegistered: false, sameNameEmails: ['noa.b@gmail.com'], noThesis: true, listedTheses: 1 });
+  await svc.approveSignupRequest(item.id, admin);
+  const linked = (id: string) => store.get(`approvedStudents/electrical_masters_${id}`)!.data.inProgress.supervisorId;
+  assert.deepEqual([linked('1'), linked('2')], [null, 'noa']);
+});
+
+test('Electrical: only a Senior Lecturer is put on a thesis, by any route', async () => {
+  const person = (uid: string, facultyId: string, academicRank?: string) => {
+    const u = staff(uid, 'supervisor', facultyId);
+    if (academicRank) store.get(`users/${uid}`)!.data.academicRank = academicRank;
+    return u;
+  };
+  const lecturer = person('lecturer', 'electrical', 'lecturer');
+  person('teacher', 'electrical', 'teacher');
+  const senior = person('senior', 'electrical', 'senior_lecturer');
+  const unknown = person('unknown', 'electrical');
+  person('sciLecturer', 'sciences', 'lecturer');
+  const post = (user: any, projectTypes: string[], facultyId = 'electrical') => call(createSupervisorProject, { user, body: { titleHe: 'א', titleEn: 'a', degreeTypes: ['masters'], projectTypes, facultyId } });
+  assert.equal((await post(lecturer, ['thesis'])).status, 403);
+  assert.equal((await post(lecturer, ['project', 'thesis'])).status, 403);
+  // Past the rank check: stopped only by this test having no workflow template.
+  for (const r of [await post(lecturer, ['project']), await post(senior, ['thesis']), await post(unknown, ['thesis'])]) assert.match(r.body.message, /workflow template/);
+
+  put('projects/t', { facultyId: 'electrical', projectType: 'thesis', projectTypes: ['thesis'], degreeType: 'masters', supervisorId: 'senior' });
+  const reassign = (uid: string, role: 'primary' | 'secondary') => reassignProjectSupervisor({ projectId: 't', role, newSupervisorId: uid, actingAdminUid: 'admin', actingAdminRole: 'system_admin' });
+  await assert.rejects(reassign('teacher', 'primary'), /Senior Lecturer/);
+  await assert.rejects(reassign('lecturer', 'secondary'), /Senior Lecturer/);
+  await assert.rejects(reassign('sciLecturer', 'secondary'), /Senior Lecturer/);
+  await reassign('unknown', 'primary');
+
+  await assert.rejects(enrollStudentInProject('t', 'st', 'lecturer', 'electrical', { degreeType: 'masters', projectType: 'thesis' }), /Senior Lecturer/);
+  put('users/st', { uid: 'st', role: 'student', roles: ['student'], facultyId: 'electrical', degreeType: 'masters', major: 'electrical_engineering' });
+  const idea = (projectType: string) => call(submitIdea, { user: { uid: 'st', role: 'student', roles: ['student'] }, body: { supervisorId: 'lecturer', projectType, explanation: 'x' } });
+  assert.match((await idea('thesis')).body.message, /does not supervise theses/);
+  assert.doesNotMatch(JSON.stringify((await idea('project')).body), /supervise theses/);
 });

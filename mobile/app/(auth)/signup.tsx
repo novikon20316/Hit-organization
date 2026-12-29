@@ -22,7 +22,9 @@ import { useRouter } from 'expo-router';
 import type { Lang } from '../../components/i18n';
 import { apiClient } from '@/src/api/apiClient';
 import { verifyStudentEligibility } from '@/src/api/studentRoster';
-import { REQUEST_SENT_TEXT } from '@/src/api/signupRequests';
+import { REQUEST_SENT_TEXT, submitStaffSignup } from '@/src/api/signupRequests';
+import { StaffFields, EMPTY_STAFF_DETAILS, type StaffDetails } from '@/components/StaffFields';
+import { isStaffEmail, STAFF_EMAIL_DOMAIN } from '@/constants/staffRank';
 import {
   HIT_FACULTIES,
   getFacultyByKey,
@@ -118,6 +120,10 @@ export default function ProfileSetup() {
   const passwordRef = useRef<TextInput>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [lang,        setLang]        = useState<Lang>('he');
+  // Staff give fewer details and always wait for their faculty's
+  // administrative coordinator (server/src/services/signupRequests.ts).
+  const [isStaff, setIsStaff] = useState(false);
+  const [staffDetails, setStaffDetails] = useState<StaffDetails>(EMPTY_STAFF_DETAILS);
   const [displayName, setDisplayName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState("");
@@ -181,6 +187,12 @@ export default function ProfileSetup() {
   // skipping straight to this call.
   const finishRegistration = async (user: User) => {
     const idToken = await user.getIdToken(true); // force refresh so email_verified is current
+    if (isStaff) {
+      await submitStaffSignup(idToken, lang, { displayName: displayName.trim(), ...staffDetails });
+      setStage('submitted');
+      await auth.signOut();
+      return;
+    }
     // Push token registration happens once via _layout.tsx's own
     // registerPushToken() right after this signup completes and the auth
     // state change fires — no need to duplicate it here (this used to
@@ -243,32 +255,35 @@ export default function ProfileSetup() {
     }
     setSaving(true);
     try {
-      // Fail fast, before any Firebase Auth account is created — the entered
-      // ID + chosen degree must be on the faculty's pre-uploaded roster (see
-      // server/src/services/studentRoster.ts). syncData re-checks this
-      // authoritatively later; this is purely so an ineligible registration
-      // doesn't leave behind a half-created account.
-      const eligibility = await verifyStudentEligibility({
-        studentId,
-        facultyId: faculty!,
-        degreeType: degreeType!,
-        major: selectedProgram?.slug ?? null,
-      });
-      // Not confirmed by the list, but this faculty reviews such signups —
-      // carry on with a HIT email; the server files it as a request.
-      const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
-        && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
-      if (!eligibility.eligible && !byApproval) {
-        Alert.alert(
-          lang === 'he' ? 'לא ניתן להירשם' : 'Cannot Register',
-          eligibility.message ||
-            (lang === 'he'
-              ? 'תעודת הזהות שהוזנה אינה נמצאת ברשימת הסטודנטים המאושרים. פנה לרכז הפקולטה שלך.'
-              : 'This ID number was not found on the approved students list. Please contact your faculty coordinator.')
-        );
-        return;
+      if (isStaff) setNeedsApproval(true);
+      else {
+        // Fail fast, before any Firebase Auth account is created — the entered
+        // ID + chosen degree must be on the faculty's pre-uploaded roster (see
+        // server/src/services/studentRoster.ts). syncData re-checks this
+        // authoritatively later; this is purely so an ineligible registration
+        // doesn't leave behind a half-created account.
+        const eligibility = await verifyStudentEligibility({
+          studentId,
+          facultyId: faculty!,
+          degreeType: degreeType!,
+          major: selectedProgram?.slug ?? null,
+        });
+        // Not confirmed by the list, but this faculty reviews such signups —
+        // carry on with a HIT email; the server files it as a request.
+        const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
+          && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
+        if (!eligibility.eligible && !byApproval) {
+          Alert.alert(
+            lang === 'he' ? 'לא ניתן להירשם' : 'Cannot Register',
+            eligibility.message ||
+              (lang === 'he'
+                ? 'תעודת הזהות שהוזנה אינה נמצאת ברשימת הסטודנטים המאושרים. פנה לרכז הפקולטה שלך.'
+                : 'This ID number was not found on the approved students list. Please contact your faculty coordinator.')
+          );
+          return;
+        }
+        setNeedsApproval(byApproval);
       }
-      setNeedsApproval(byApproval);
 
       const { user, alreadyVerified } = await getOrCreateAuthUser(email.trim(), password);
 
@@ -291,6 +306,7 @@ export default function ProfileSetup() {
           ? 'כתובת האימייל כבר רשומה. אם זה החשבון שלך, התחבר או אפס סיסמה.'
           : "This email is already registered. If it's yours, log in or reset your password.";
       }
+      if (isStaff && !e.code && e.message) msg = e.message; // the server's own answer
       if (e.code === 'auth/weak-password') msg = lang === 'he' ? 'הסיסמה חלשה מדי.' : 'Password is too weak.';
       Alert.alert(lang === 'he' ? 'שגיאה' : 'Error', msg);
     } finally {
@@ -371,6 +387,7 @@ export default function ProfileSetup() {
   }
 
   const passwordCheck = getPasswordStrength(password);
+  const emailOk = isStaff ? isStaffEmail(email) : isAllowedStudentEmailDomain(email);
 
   // First AND last name, as on the ID card — the server matches it against
   // the faculty's approved-students list (server/src/services/
@@ -379,9 +396,16 @@ export default function ProfileSetup() {
 
   // Every mandatory field still missing, in form order — listed in the
   // "missing info" alert so the student knows exactly what to fill in.
-  const missingFields: string[] = [
+  const missingFields: string[] = (isStaff ? [
     !hasFullName && (lang === 'he' ? 'שם מלא (פרטי ומשפחה)' : 'Full name (first and last)'),
-    !isAllowedStudentEmailDomain(email) && (lang === 'he' ? 'דוא"ל' : 'Email'),
+    !emailOk && (lang === 'he' ? 'דוא"ל' : 'Email'),
+    !passwordCheck.valid && (lang === 'he' ? 'סיסמה' : 'Password'),
+    !staffDetails.facultyId && (lang === 'he' ? 'פקולטה' : 'Faculty'),
+    !staffDetails.academicTitle && (lang === 'he' ? 'תואר' : 'Title'),
+    !staffDetails.academicRank && (lang === 'he' ? 'דרגה' : 'Rank'),
+  ] : [
+    !hasFullName && (lang === 'he' ? 'שם מלא (פרטי ומשפחה)' : 'Full name (first and last)'),
+    !emailOk && (lang === 'he' ? 'דוא"ל' : 'Email'),
     !isValidPhoneNumber(phoneNumber) && (lang === 'he' ? 'טלפון' : 'Phone'),
     !passwordCheck.valid && (lang === 'he' ? 'סיסמה' : 'Password'),
     !isValidStudentId(studentId) && (lang === 'he' ? 'תעודת זהות' : 'Student ID'),
@@ -391,20 +415,9 @@ export default function ProfileSetup() {
     trackPolicy === 'signup_choice' && !chosenTrack && (lang === 'he' ? 'מסלול' : 'Track'),
     specializationOptions.length > 0 && !specialization && (lang === 'he' ? 'תחום התמחות' : 'Specialization'),
     !gender && (lang === 'he' ? 'מגדר' : 'Gender'),
-  ].filter((f): f is string => typeof f === 'string');
+  ]).filter((f): f is string => typeof f === 'string');
 
-  const canSave =
-    hasFullName &&
-    isValidPhoneNumber(phoneNumber) &&
-    isAllowedStudentEmailDomain(email) &&
-    isValidStudentId(studentId) &&
-    passwordCheck.valid &&
-    faculty &&
-    programKey &&
-    yearOfStudy &&
-    (trackPolicy !== 'signup_choice' || !!chosenTrack) &&
-    (specializationOptions.length === 0 || !!specialization) &&
-    !!gender;
+  const canSave = missingFields.length === 0;
 
   if (stage === 'submitted') {
     return (
@@ -449,8 +462,8 @@ export default function ProfileSetup() {
             {needsApproval && (
               <Text style={[styles.subtitle, { marginTop: 10, fontWeight: '600' }]}>
                 {lang === 'he'
-                  ? 'לאחר האימות הפרטים שלך יישלחו לאישור הרכז/ת המנהלי/ת של התוכנית.'
-                  : 'Once verified, your details will be sent to your program’s administrative coordinator for approval.'}
+                  ? 'לאחר האימות הפרטים שלך יישלחו לאישור הרכז/ת המנהלי/ת.'
+                  : 'Once verified, your details will be sent to the administrative coordinator for approval.'}
               </Text>
             )}
           </View>
@@ -518,13 +531,35 @@ export default function ProfileSetup() {
 
         <View style={styles.headerBlock}>
           <Text style={styles.title}>
-            {lang === 'he' ? 'הרשמת סטודנט' : 'Student Sign Up'}
+            {isStaff ? (lang === 'he' ? 'הרשמת סגל' : 'Staff Sign Up') : lang === 'he' ? 'הרשמת סטודנט' : 'Student Sign Up'}
           </Text>
           <Text style={styles.subtitle}>
-            {lang === 'he'
+            {isStaff
+              ? (lang === 'he' ? 'הפרטים יישלחו לאישור הרכז/ת המנהלי/ת של הפקולטה' : 'Your details will be sent to your faculty’s administrative coordinator for approval')
+              : lang === 'he'
               ? 'הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה'
               : "Your details will be checked against your faculty's approved students list"}
           </Text>
+        </View>
+
+        <View style={[styles.typeRow, isRtl && styles.rowReverse]}>
+          {[false, true].map((staff) => {
+            const on = isStaff === staff;
+            return (
+              <Pressable
+                key={String(staff)}
+                onPress={() => { setIsStaff(staff); setAttemptedSubmit(false); }}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                style={[styles.typeBtn, on && styles.typeBtnOn]}
+              >
+                <Text style={[styles.typeText, on && styles.typeTextOn]}>
+                  {staff ? (lang === 'he' ? 'איש/אשת סגל' : 'Staff') : (lang === 'he' ? 'סטודנט/ית' : 'Student')}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <View style={styles.card}>
@@ -532,7 +567,7 @@ export default function ProfileSetup() {
             <Text style={styles.requiredMark}>* </Text>
             {lang === 'he' ? 'שדה חובה. לא ניתן להירשם לפני מילוי כל שדות החובה.' : 'Required field. You can’t sign up until every required field is filled in.'}
           </Text>
-          <Field label={lang === 'he' ? 'שם מלא (פרטי ומשפחה, כפי שבתעודת הזהות)' : 'Full name (first and last, as on your ID card)'}>
+          <Field label={isStaff ? (lang === 'he' ? 'שם מלא (פרטי ומשפחה)' : 'Full name (first and last)') : lang === 'he' ? 'שם מלא (פרטי ומשפחה, כפי שבתעודת הזהות)' : 'Full name (first and last, as on your ID card)'}>
             <TextInput
               value={displayName}
               onChangeText={setDisplayName}
@@ -563,21 +598,29 @@ export default function ProfileSetup() {
                 styles.input,
                 styles.ltrInput,
                 emailFocused && styles.inputFocused,
-                ((attemptedSubmit && email.length === 0) || (email.length > 0 && !isAllowedStudentEmailDomain(email))) && styles.inputError,
+                ((attemptedSubmit && email.length === 0) || (email.length > 0 && !emailOk)) && styles.inputError,
               ]}
               accessibilityLabel={lang === 'he' ? 'דוא"ל' : 'Email'}
             />
           </Field>
+          <Text style={[styles.emailHint, isRtl && styles.textRight]}>
+            {lang === 'he'
+              ? `יש לכתוב את כתובת הדוא"ל של HIT (\u2066@${isStaff ? STAFF_EMAIL_DOMAIN : 'my.hit.ac.il'}\u2069) ולא כתובת פרטית.`
+              : `Write your HIT email (@${isStaff ? STAFF_EMAIL_DOMAIN : 'my.hit.ac.il'}), not your personal one.`}
+          </Text>
           {attemptedSubmit && email.length === 0 ? (
             <ErrorNote isRtl={isRtl}>{lang === 'he' ? 'שדה חובה' : 'Required field'}</ErrorNote>
-          ) : email.length > 0 && !isAllowedStudentEmailDomain(email) ? (
+          ) : email.length > 0 && !emailOk ? (
             <ErrorNote isRtl={isRtl}>
-              {lang === 'he'
+              {isStaff
+                ? (lang === 'he' ? `יש להשתמש בכתובת @${STAFF_EMAIL_DOMAIN} בלבד` : `Must be an @${STAFF_EMAIL_DOMAIN} address`)
+                : lang === 'he'
                 ? `יש להשתמש בכתובת ${STUDENT_ALLOWED_EMAIL_DOMAINS.map((d) => `@${d}`).join(' או ')} בלבד`
                 : `Must be an ${STUDENT_ALLOWED_EMAIL_DOMAINS.map((d) => `@${d}`).join(' or ')} address`}
             </ErrorNote>
           ) : null}
 
+          {!isStaff && (<>
           <Field label={lang === 'he' ? 'טלפון (10 ספרות)' : 'Phone (10 digits)'}>
             <TextInput
               value={phoneNumber}
@@ -602,6 +645,7 @@ export default function ProfileSetup() {
                 : (lang === 'he' ? 'מספר טלפון חייב להכיל בדיוק 10 ספרות' : 'Phone number must be exactly 10 digits')}
             </ErrorNote>
           )}
+          </>)}
 
           <Field label={lang === 'he' ? 'סיסמה' : 'Password'}>
             <View style={styles.passwordRow}>
@@ -644,6 +688,9 @@ export default function ProfileSetup() {
             </View>
           )}
 
+          {isStaff ? (
+            <StaffFields value={staffDetails} onChange={setStaffDetails} lang={lang} showMissing={attemptedSubmit} />
+          ) : (<>
           <Field label={lang === 'he' ? 'מספר תעודת זהות (9 ספרות)' : 'Student ID (9 digits)'}>
             <TextInput
               value={studentId}
@@ -851,6 +898,7 @@ export default function ProfileSetup() {
               )}
             </Field>
           )}
+          </>)}
 
           <Pressable
             style={styles.privacyLink}
@@ -972,6 +1020,13 @@ const styles = StyleSheet.create({
 
   hero: { alignItems: 'center', marginBottom: 24 },
   heroEmoji: { fontSize: 40, marginBottom: 8 },
+
+  typeRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  typeBtn: { flex: 1, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
+  typeBtnOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  typeText: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  typeTextOn: { color: colors.primaryInk },
+  emailHint: { fontSize: 12, color: colors.muted, marginTop: -8, marginBottom: 10 },
 
   card: {
     backgroundColor: colors.surface,

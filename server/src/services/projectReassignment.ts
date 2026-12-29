@@ -20,6 +20,7 @@
 // graded them (mirrors purgeAccount's "completed records stay as-is"
 // philosophy in accountDeletion.ts).
 
+import { assertMaySuperviseThesis } from './thesisSupervision.js';
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import { logAuditEvent } from './auditLog.js';
@@ -77,6 +78,8 @@ export async function reassignProjectSupervisor(input: {
     if (!newSupRoles.has('supervisor') && !newSupRoles.has('secondary_supervisor')) {
       throw new Error('The selected replacement must hold a supervisor role.');
     }
+    const types: string[] = project.projectTypes ?? [project.projectType];
+    if (types.includes('thesis')) await assertMaySuperviseThesis([newSupervisorId], [project.facultyId]);
   }
 
   await projectRef.update({

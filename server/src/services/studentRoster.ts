@@ -13,6 +13,7 @@
 // updated list without creating duplicates. An entry that's already been
 // used to register an account is never overwritten by a later re-upload.
 
+import { findBarredSupervisor } from './thesisSupervision.js';
 import * as XLSX from 'xlsx';
 import { db } from '../config/firebase.js';
 import { VALID_FACULTIES, MAX_IMPORT_ROWS } from './userImportExport.js';
@@ -214,6 +215,10 @@ async function parseInProgressColumns(
     } else {
       secondaryPending = true;
     }
+  }
+  if (projectType === 'thesis') {
+    const barred = await findBarredSupervisor([supervisorId, secondarySupervisorId], [ctx.facultyId]);
+    if (barred) return { error: `${barred.uid === supervisorId ? 'SupervisorEmail' : 'SecondarySupervisorEmail'}: ${barred.name} can't supervise a thesis (in Electrical Engineering only a Senior Lecturer may)` };
   }
   const pendingEmails = [
     ...(supervisorId ? [] : [raw.supervisoremail.trim().toLowerCase()]),

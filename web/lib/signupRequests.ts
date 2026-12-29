@@ -1,8 +1,9 @@
 // lib/signupRequests.ts
-// Students who signed up without being on the approved-students list wait for
-// their administrative coordinator (server/src/services/signupRequests.ts).
+// Students who signed up without being on the approved-students list, and all
+// staff who signed up, wait for their administrative coordinator (server/src/services/signupRequests.ts).
 
 import { apiClient } from '@/lib/apiClient';
+import type { StaffRank, StaffTitle } from '@/lib/staffRank';
 
 export interface SignupRequestFlags {
   alreadyRegistered: boolean;
@@ -14,7 +15,14 @@ export interface SignupRequestFlags {
   otherRequestsSameId: number;
 }
 
-export interface SignupRequestItem {
+export interface StaffRequestFlags {
+  alreadyRegistered: boolean;
+  sameNameEmails: string[];
+  noThesis: boolean;
+  listedTheses: number;
+}
+
+interface RequestItemBase {
   id: string;
   status: 'pending' | 'approved' | 'rejected' | 'expired';
   attempts: number;
@@ -22,17 +30,30 @@ export interface SignupRequestItem {
   displayName: string;
   email: string;
   phoneNumber: string | null;
-  studentId: string;
   facultyId: string;
+  decidedAt: number | null;
+  decidedByName: string | null;
+  rejectionReason: string | null;
+}
+
+export interface StudentRequestItem extends RequestItemBase {
+  kind: 'student';
+  studentId: string;
   degreeType: 'bachelors' | 'masters';
   major: string;
   yearOfStudy: number | null;
   programLabelHe: string;
-  decidedAt: number | null;
-  decidedByName: string | null;
-  rejectionReason: string | null;
   flags: SignupRequestFlags | null;
 }
+
+export interface StaffRequestItem extends RequestItemBase {
+  kind: 'staff';
+  academicTitle: StaffTitle;
+  academicRank: StaffRank;
+  flags: StaffRequestFlags | null;
+}
+
+export type SignupRequestItem = StudentRequestItem | StaffRequestItem;
 
 /** What to tell a signed-in login that has no account: the state of its
  *  signup request, or null when it has none (or the check failed), meaning
@@ -54,6 +75,6 @@ export async function signupRequestNotice(lang: 'he' | 'en'): Promise<{ message:
     : (he ? `בקשת ההרשמה שלך לא אושרה. הסיבה: ${mine.reason ?? ''}` : `Your signup request was not approved. Reason: ${mine.reason ?? ''}`);
   const next = mine.canResubmit
     ? (he ? ' אפשר להירשם שוב עם הפרטים הנכונים.' : ' You can sign up again with the correct details.')
-    : (he ? ' יש לפנות לרכז/ת המנהלי/ת של התוכנית.' : ' Please contact your program’s administrative coordinator.');
+    : (he ? ' יש לפנות לרכז/ת המנהלי/ת.' : ' Please contact your administrative coordinator.');
   return { message: base + next, canResubmit: mine.canResubmit };
 }

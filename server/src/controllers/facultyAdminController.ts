@@ -1,3 +1,4 @@
+import { ThesisSupervisorError } from '../services/thesisSupervision.js';
 import { Response } from 'express';
 import admin from 'firebase-admin';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
@@ -205,6 +206,7 @@ export const enrollStudentToProject = async (req: AuthenticatedRequest, res: Res
 
     return res.status(200).json({ success: true });
   } catch (error: any) {
+    if (error instanceof ThesisSupervisorError) return res.status(error.status).json({ message: L(req, error.en, error.he) });
     console.error(error);
     return res.status(500).json({ message: L(req, 'Enrollment pipeline execution failure.', 'תהליך הרישום לפרויקט נכשל.') });
   }

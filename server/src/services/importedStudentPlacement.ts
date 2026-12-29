@@ -29,6 +29,7 @@
 // awaitingRosterStudent; placement then enrolls the student into that same
 // project instead of creating a new one.
 
+import { findBarredSupervisor } from './thesisSupervision.js';
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import { findSupervisorByEmail, type RosterEntry } from './studentRoster.js';
@@ -48,16 +49,18 @@ import { syncSecondarySupervisorRole } from './secondarySupervisorRole.js';
 async function resolvePendingSupervisors(entry: RosterEntry): Promise<void> {
   const ip = entry.inProgress!;
   const patch: Record<string, unknown> = {};
+  // Someone whose rank bars them stays "pending": staff name another supervisor.
+  const barred = async (uid: string) => ip.projectType === 'thesis' && !!(await findBarredSupervisor([uid], [entry.facultyId]));
   if (!ip.supervisorId && ip.supervisorEmail) {
     const found = await findSupervisorByEmail(ip.supervisorEmail);
-    if ('uid' in found) {
+    if ('uid' in found && !(await barred(found.uid))) {
       ip.supervisorId = found.uid; ip.supervisorPending = false;
       patch['inProgress.supervisorId'] = found.uid; patch['inProgress.supervisorPending'] = false;
     }
   }
   if (!ip.secondarySupervisorId && ip.secondarySupervisorEmail) {
     const found = await findSupervisorByEmail(ip.secondarySupervisorEmail);
-    if ('uid' in found && found.uid !== ip.supervisorId) {
+    if ('uid' in found && found.uid !== ip.supervisorId && !(await barred(found.uid))) {
       ip.secondarySupervisorId = found.uid; ip.secondarySupervisorPending = false;
       patch['inProgress.secondarySupervisorId'] = found.uid; patch['inProgress.secondarySupervisorPending'] = false;
     }

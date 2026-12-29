@@ -1,3 +1,4 @@
+import { ThesisSupervisorError } from '../services/thesisSupervision.js';
 import admin from 'firebase-admin'
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js'
 import { Response, RequestHandler } from 'express'
@@ -631,6 +632,9 @@ export const confirmApplicationStart = async (req: AuthenticatedRequest, res: Re
                 }
                 if (enrollError?.message === 'This project has already reached its student capacity.') {
                     return res.status(409).json({ success: false, message: enrollError.message });
+                }
+                if (enrollError instanceof ThesisSupervisorError) {
+                    return res.status(enrollError.status).json({ success: false, message: L(req, enrollError.en, enrollError.he) });
                 }
                 throw enrollError;
             }

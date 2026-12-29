@@ -18,6 +18,7 @@
 // Best-effort: never throws, so it can't fail the account operation that
 // triggered it. Safe to run more than once — only still-pending items match.
 
+import { barredFromThesis } from '../config/staffRank.js';
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import type { RosterEntry } from './studentRoster.js';
@@ -51,6 +52,8 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
       const data = doc.data();
       if (!data.inProgress || data.inProgress.supervisorId) continue;
       if (data.inProgress.secondarySupervisorId === uid) continue; // same person in both columns
+      // Stays pending; the reviewer was warned (signupRequests.ts staffFlagsFor).
+      if (data.inProgress.projectType === 'thesis' && barredFromThesis(user, data.facultyId)) continue;
       await doc.ref.update({ 'inProgress.supervisorId': uid, 'inProgress.supervisorPending': false });
       linkedStudents.push(data.fullName ?? data.studentId);
       if (data.used && data.usedByUid && data.placementWaitingForSupervisor && !data.placedProjectId) {
@@ -81,6 +84,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
     for (const doc of secondarySnap.docs) {
       const data = doc.data();
       if (!data.inProgress || data.inProgress.secondarySupervisorId || data.inProgress.supervisorId === uid) continue;
+      if (data.inProgress.projectType === 'thesis' && barredFromThesis(user, data.facultyId)) continue;
       await doc.ref.update({ 'inProgress.secondarySupervisorId': uid, 'inProgress.secondarySupervisorPending': false });
       if (!data.placedProjectId) linkedStudents.push(data.fullName ?? data.studentId);
     }
@@ -93,6 +97,7 @@ export async function linkPendingSupervisorAssignments(uid: string): Promise<voi
         await doc.ref.update({ pendingSecondarySupervisorEmail: admin.firestore.FieldValue.delete() });
         continue;
       }
+      if (project.projectType === 'thesis' && barredFromThesis(user, project.facultyId)) continue;
       await doc.ref.update({ secondarySupervisorId: uid, pendingSecondarySupervisorEmail: admin.firestore.FieldValue.delete() });
       await syncSecondarySupervisorRole(uid);
       const milestones = await db.collection('milestones').where('projectId', '==', doc.id).get();

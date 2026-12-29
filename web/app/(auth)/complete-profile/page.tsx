@@ -25,6 +25,8 @@ import { useMaintenanceCheck } from '@/hooks/useMaintenanceCheck';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { SignupRequestSent } from '@/components/SignupRequestSent';
+import { StaffFields, EMPTY_STAFF_DETAILS, type StaffDetails } from '@/components/StaffFields';
+import { isStaffEmail } from '@/lib/staffRank';
 import { signupRequestNotice } from '@/lib/signupRequests';
 
 const SELECTABLE_FACULTIES = VALID_FACULTY_IDS.filter((id) => id !== 'all');
@@ -51,6 +53,7 @@ export default function CompleteProfilePage() {
   const [facultyId, setFacultyId] = useState('');
   const [programKey, setProgramKey] = useState('');
   const [yearOfStudy, setYearOfStudy] = useState<number | null>(null);
+  const [staffDetails, setStaffDetails] = useState<StaffDetails>(EMPTY_STAFF_DETAILS);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -82,7 +85,13 @@ export default function CompleteProfilePage() {
     return Array.from({ length: years }, (_, i) => i + 1);
   })();
 
-  const canSave = Boolean(
+  // Students have @my.hit.ac.il (or Gmail); an @hit.ac.il mailbox is staff,
+  // who wait for their faculty's administrative coordinator.
+  const isStaff = isStaffEmail(email);
+
+  const canSave = isStaff
+    ? displayName.trim().split(/\s+/).filter((w) => w.length >= 2).length >= 2 && Object.values(staffDetails).every(Boolean)
+    : Boolean(
     isValidPhoneNumber(phoneNumber) && isValidStudentId(studentId) && facultyId && programKey && yearOfStudy
   );
 
@@ -93,6 +102,13 @@ export default function CompleteProfilePage() {
     setSaving(true);
     setError('');
     try {
+      if (isStaff) {
+        await user.getIdToken(true);
+        await apiClient.submitStaffSignup({ displayName: displayName.trim(), ...staffDetails });
+        setSubmitted(true);
+        await auth.signOut();
+        return;
+      }
       // Same fail-fast pre-check self-signup does — POST /api/users/sync
       // re-checks this authoritatively regardless.
       const eligibility = await apiClient.verifyStudentEligibility({
@@ -174,10 +190,12 @@ export default function CompleteProfilePage() {
         <div className="w-full max-w-lg">
           <div className="mb-6 text-center">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">
-              {lang === 'he' ? 'השלמת פרטי לימודים' : 'Complete Your Academic Info'}
+              {isStaff ? (lang === 'he' ? 'הרשמת סגל' : 'Staff Sign Up') : lang === 'he' ? 'השלמת פרטי לימודים' : 'Complete Your Academic Info'}
             </h1>
             <p className="mt-1 text-sm text-muted">
-              {lang === 'he'
+              {isStaff
+                ? (lang === 'he' ? `מחובר/ת כ-${email} · הפרטים יישלחו לאישור הרכז/ת המנהלי/ת של הפקולטה` : `Signed in as ${email} · your details will be sent to your faculty’s administrative coordinator for approval`)
+                : lang === 'he'
                 ? `מחובר/ת כ-${email} · הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה`
                 : `Signed in as ${email} · your details will be checked against your faculty's approved students list`}
             </p>
@@ -193,6 +211,7 @@ export default function CompleteProfilePage() {
                 <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputCls} required />
               </Field>
 
+              {isStaff ? <StaffFields value={staffDetails} onChange={setStaffDetails} lang={lang} /> : (<>
               <Field label={lang === 'he' ? 'טלפון (10 ספרות)' : 'Phone (10 digits)'}>
                 <input
                   dir="ltr"
@@ -282,6 +301,7 @@ export default function CompleteProfilePage() {
                   ))}
                 </Select>
               </Field>
+              </>)}
             </div>
 
             {error && <p className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}

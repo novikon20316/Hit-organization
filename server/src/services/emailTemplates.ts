@@ -1032,8 +1032,8 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
   signup_request_waiting: {
     subjectHe: '🆕 בקשות הרשמה ממתינות לאישורך',
     subjectEn: '🆕 Signup Requests Waiting for You',
-    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>${d.message || ''}</p><p>לפני אישור יש לבדוק כל סטודנט/ית ברשומות של HIT.</p>`,
-    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>${d.message || ''}</p><p>Check each student in HIT's records before approving.</p>`,
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>${d.message || ''}</p><p>לפני אישור יש לבדוק את הפרטים ברשומות של HIT.</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>${d.message || ''}</p><p>Check each person in HIT's records before approving.</p>`,
   },
 
   signup_request_approved: {
@@ -1048,16 +1048,16 @@ export const EMAIL_TEMPLATES: Record<NotificationType, EmailTemplate> = {
     subjectHe: 'בקשת ההרשמה שלך לא אושרה',
     subjectEn: 'Your Signup Request Was Not Approved',
     bilingual: true,
-    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>בקשת ההרשמה שלך לא אושרה.</p><p>הסיבה: ${d.reason || ''}</p><p>אם נפלה טעות בפרטים, אפשר להירשם שוב עם הפרטים הנכונים או לפנות לרכז/ת המנהלי/ת של התוכנית.</p>`,
-    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>Your signup request was not approved.</p><p>Reason: ${d.reason || ''}</p><p>If some details were wrong, sign up again with the correct ones or contact your program's administrative coordinator.</p>`,
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>בקשת ההרשמה שלך לא אושרה.</p><p>הסיבה: ${d.reason || ''}</p><p>אם נפלה טעות בפרטים, אפשר להירשם שוב עם הפרטים הנכונים או לפנות לרכז/ת המנהלי/ת.</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>Your signup request was not approved.</p><p>Reason: ${d.reason || ''}</p><p>If some details were wrong, sign up again with the correct ones or contact your administrative coordinator.</p>`,
   },
 
   signup_request_expired: {
     subjectHe: 'תוקף בקשת ההרשמה שלך פג',
     subjectEn: 'Your Signup Request Expired',
     bilingual: true,
-    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>לא התקבלה החלטה בבקשת ההרשמה שלך במשך 30 יום ותוקפה פג. אפשר להירשם שוב, ומומלץ לפנות גם לרכז/ת המנהלי/ת של התוכנית.</p>`,
-    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>Your signup request had no decision for 30 days and expired. You can sign up again; we suggest also contacting your program's administrative coordinator.</p>`,
+    bodyHe: (d) => `<p>שלום ${d.name || ''},</p><p>לא התקבלה החלטה בבקשת ההרשמה שלך במשך 30 יום ותוקפה פג. אפשר להירשם שוב, ומומלץ לפנות גם לרכז/ת המנהלי/ת.</p>`,
+    bodyEn: (d) => `<p>Hello ${d.name || ''},</p><p>Your signup request had no decision for 30 days and expired. You can sign up again; we suggest also contacting your administrative coordinator.</p>`,
   },
 
   general: {

@@ -93,10 +93,13 @@ export function SubmitIdeaSection() {
 
   const filteredSupervisors = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return supervisors;
-    return supervisors.filter((s) => [s.name, s.nameHe, s.nameEn].some((n) => n.toLowerCase().includes(q)));
-  }, [supervisors, search]);
+    // On a thesis-only track, only those who may supervise one.
+    const able = allowedTypes.includes('project') ? supervisors : supervisors.filter((s) => s.thesis !== false);
+    if (!q) return able;
+    return able.filter((s) => [s.name, s.nameHe, s.nameEn].some((n) => n.toLowerCase().includes(q)));
+  }, [supervisors, allowedTypes, search]);
   const chosen = supervisors.find((s) => s.id === supervisorId);
+  const noThesis = chosen?.thesis === false;
   const chosenName = chosen ? (he ? chosen.nameHe || chosen.name : chosen.nameEn || chosen.name) : '';
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -254,7 +257,7 @@ export function SubmitIdeaSection() {
                       key={s.id}
                       className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${supervisorId === s.id ? 'border-student-primary bg-student-surface-container-low' : 'border-student-outline-variant'}`}
                     >
-                      <input type="radio" name="ideaSupervisor" checked={supervisorId === s.id} onChange={() => setSupervisorId(s.id)} />
+                      <input type="radio" name="ideaSupervisor" checked={supervisorId === s.id} onChange={() => { setSupervisorId(s.id); if (s.thesis === false && projectType === 'thesis') setProjectType(''); }} />
                       <span className="text-student-on-surface">{he ? s.nameHe || s.name : s.nameEn || s.name}</span>
                     </label>
                   ))}
@@ -300,7 +303,7 @@ export function SubmitIdeaSection() {
                   <legend className="mb-1.5 text-sm font-medium text-student-on-surface">{he ? 'פרויקט גמר / תזה *' : 'Final Project / Thesis *'}</legend>
                   <div className="flex gap-4">
                     {(['project', 'thesis'] as const).map((tp) => {
-                      const disabled = !allowedTypes.includes(tp);
+                      const disabled = !allowedTypes.includes(tp) || (tp === 'thesis' && noThesis);
                       return (
                         <label key={tp} className={`flex items-center gap-1.5 text-sm text-student-on-surface ${disabled ? 'opacity-40' : ''}`}>
                           <input type="radio" name="ideaType" checked={projectType === tp} disabled={disabled} onChange={() => setProjectType(tp)} />
@@ -313,6 +316,9 @@ export function SubmitIdeaSection() {
                     <p className="mt-1 text-xs text-student-on-surface-variant">
                       {he ? 'המסלול שלך מאפשר רק אפשרות זו.' : 'Your track allows only this option.'}
                     </p>
+                  )}
+                  {noThesis && allowedTypes.includes('thesis') && (
+                    <p className="mt-1 text-xs text-student-on-surface-variant">{he ? 'המנחה שנבחר/ה אינו/ה מנחה תזות.' : 'This supervisor does not supervise theses.'}</p>
                   )}
                 </fieldset>
 

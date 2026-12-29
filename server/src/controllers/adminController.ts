@@ -1,5 +1,6 @@
 // src/controllers/adminController.ts
 
+import { assertMaySuperviseThesis, ThesisSupervisorError } from '../services/thesisSupervision.js';
 import * as XLSX from 'xlsx';
 import { Response } from 'express';
 import admin from 'firebase-admin';
@@ -663,6 +664,8 @@ export const createAdminProject = async (req: AuthenticatedRequest, res: Respons
       }
     }
 
+    if (projectTypes.includes('thesis')) await assertMaySuperviseThesis(supervisorIds, facultyIds);
+
     // A project's major is optional — omitted means open to every major in
     // its faculty (today's implicit behavior, unchanged for existing
     // projects with no major field). If set, it must be a real program of
@@ -772,6 +775,7 @@ export const createAdminProject = async (req: AuthenticatedRequest, res: Respons
 
     return res.status(201).json({ success: true, id: createdIds[0], ids: createdIds, message: 'Project created.' });
   } catch (error: any) {
+    if (error instanceof ThesisSupervisorError) return res.status(error.status).json({ message: L(req, error.en, error.he) });
     console.error('createAdminProject Error:', error);
     return res.status(500).json({ message: L(req, 'Failed to create project.', 'יצירת הפרויקט נכשלה.') });
   }
@@ -1060,6 +1064,7 @@ export const enrollStudentAdmin = async (req: AuthenticatedRequest, res: Respons
 
     return res.status(200).json({ success: true, message: 'Student officially enrolled.' });
   } catch (error: any) {
+    if (error instanceof ThesisSupervisorError) return res.status(error.status).json({ message: L(req, error.en, error.he) });
     console.error('enrollStudentAdmin Error:', error);
     return res.status(500).json({ message: L(req, 'Failed to enroll student.', 'שיבוץ הסטודנט נכשל.') });
   }

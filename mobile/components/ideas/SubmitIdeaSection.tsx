@@ -9,7 +9,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { apiClient } from '@/src/api/apiClient';
 
 export type IdeaStatus = 'pending' | 'processing' | 'accepted' | 'rejected' | 'withdrawn' | 'closed';
-export interface IdeaSupervisorOption { id: string; name: string; nameHe: string; nameEn: string }
+export interface IdeaSupervisorOption { id: string; name: string; nameHe: string; nameEn: string; /** false = may not supervise a thesis. */ thesis?: boolean }
 export interface StudentIdea {
   id: string;
   studentName: string;
@@ -120,10 +120,13 @@ export function SubmitIdeaSection({ lang, isRtl }: Props) {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return supervisors;
-    return supervisors.filter((s) => [s.name, s.nameHe, s.nameEn].some((n) => (n ?? '').toLowerCase().includes(q)));
-  }, [supervisors, search]);
+    // On a thesis-only track, only those who may supervise one.
+    const able = allowedTypes.includes('project') ? supervisors : supervisors.filter((s) => s.thesis !== false);
+    if (!q) return able;
+    return able.filter((s) => [s.name, s.nameHe, s.nameEn].some((n) => (n ?? '').toLowerCase().includes(q)));
+  }, [supervisors, allowedTypes, search]);
   const chosen = supervisors.find((s) => s.id === supervisorId);
+  const noThesis = chosen?.thesis === false;
   const chosenName = chosen ? (he ? chosen.nameHe || chosen.name : chosen.nameEn || chosen.name) : '';
 
   const pickFile = async () => {
@@ -279,7 +282,7 @@ export function SubmitIdeaSection({ lang, isRtl }: Props) {
                   {filtered.map((s) => (
                     <Pressable
                       key={s.id}
-                      onPress={() => setSupervisorId(s.id)}
+                      onPress={() => { setSupervisorId(s.id); if (s.thesis === false && projectType === 'thesis') setProjectType(''); }}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: supervisorId === s.id }}
                       style={{ flexDirection: row, alignItems: 'center', gap: 8, marginTop: 6, borderWidth: 1, borderRadius: 10, padding: 10, borderColor: supervisorId === s.id ? '#2E86FF' : '#E3E8F2', backgroundColor: supervisorId === s.id ? '#EFF6FF' : '#fff' }}
@@ -304,7 +307,7 @@ export function SubmitIdeaSection({ lang, isRtl }: Props) {
                   <Text style={label}>{he ? 'פרויקט גמר / תזה *' : 'Final Project / Thesis *'}</Text>
                   <View style={{ flexDirection: row, gap: 16, marginTop: 6 }}>
                     {(['project', 'thesis'] as const).map((tp) => {
-                      const disabled = !allowedTypes.includes(tp);
+                      const disabled = !allowedTypes.includes(tp) || (tp === 'thesis' && noThesis);
                       return (
                         <Pressable key={tp} disabled={disabled} onPress={() => setProjectType(tp)} accessibilityRole="radio" accessibilityState={{ checked: projectType === tp, disabled }} style={{ flexDirection: row, alignItems: 'center', gap: 4, opacity: disabled ? 0.4 : 1 }}>
                           <Text>{projectType === tp ? '◉' : '○'}</Text>
@@ -314,6 +317,8 @@ export function SubmitIdeaSection({ lang, isRtl }: Props) {
                     })}
                   </View>
                   {allowedTypes.length === 1 && <Text style={hint}>{he ? 'המסלול שלך מאפשר רק אפשרות זו.' : 'Your track allows only this option.'}</Text>}
+
+                  {noThesis && allowedTypes.includes('thesis') && <Text style={hint}>{he ? 'המנחה שנבחר/ה אינו/ה מנחה תזות.' : 'This supervisor does not supervise theses.'}</Text>}
 
                   <Text style={label}>{he ? 'קובץ הרעיון (לא חובה)' : 'Idea document (optional)'}</Text>
                   <View style={{ flexDirection: row, alignItems: 'center', gap: 8, marginTop: 6 }}>

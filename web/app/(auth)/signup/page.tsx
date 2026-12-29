@@ -18,6 +18,8 @@ import { specializationsFor, SPECIALIZATION_LABELS } from '@/lib/specialization'
 import { useLanguage } from '@/contexts/LanguageContext';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { SignupRequestSent } from '@/components/SignupRequestSent';
+import { StaffFields, EMPTY_STAFF_DETAILS, type StaffDetails } from '@/components/StaffFields';
+import { isStaffEmail, STAFF_EMAIL_DOMAIN } from '@/lib/staffRank';
 
 const SELECTABLE_FACULTIES = VALID_FACULTY_IDS.filter((id) => id !== 'all');
 
@@ -88,6 +90,10 @@ export default function SignupPage() {
   const router = useRouter();
   const { lang } = useLanguage();
 
+  // Staff give fewer details and always wait for their faculty's
+  // administrative coordinator (server/src/services/signupRequests.ts).
+  const [isStaff, setIsStaff] = useState(false);
+  const [staffDetails, setStaffDetails] = useState<StaffDetails>(EMPTY_STAFF_DETAILS);
   const [displayName, setDisplayName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState('');
@@ -124,6 +130,7 @@ export default function SignupPage() {
   })();
 
   const passwordCheck = getPasswordStrength(password, lang);
+  const emailOk = isStaff ? isStaffEmail(email) : isAllowedStudentEmailDomain(email);
 
   // First AND last name, as on the ID card — the server matches it against
   // the faculty's approved-students list (server/src/services/
@@ -132,10 +139,17 @@ export default function SignupPage() {
 
   // Every mandatory field still missing, in form order — shown under the
   // (disabled) Sign Up button so the student knows why they can't submit.
-  const missingFields: string[] = [
+  const missingFields: string[] = (isStaff ? [
+    !hasFullName && (lang === 'he' ? 'שם מלא (פרטי ומשפחה)' : 'Full name (first and last)'),
+    !emailOk && (lang === 'he' ? 'דוא"ל' : 'Email'),
+    !passwordCheck.valid && (lang === 'he' ? 'סיסמה' : 'Password'),
+    !staffDetails.facultyId && (lang === 'he' ? 'פקולטה' : 'Faculty'),
+    !staffDetails.academicTitle && (lang === 'he' ? 'תואר' : 'Title'),
+    !staffDetails.academicRank && (lang === 'he' ? 'דרגה' : 'Rank'),
+  ] : [
     !hasFullName && (lang === 'he' ? 'שם מלא (פרטי ומשפחה)' : 'Full name (first and last)'),
     !isValidPhoneNumber(phoneNumber) && (lang === 'he' ? 'טלפון' : 'Phone'),
-    !isAllowedStudentEmailDomain(email) && (lang === 'he' ? 'דוא"ל' : 'Email'),
+    !emailOk && (lang === 'he' ? 'דוא"ל' : 'Email'),
     !isValidStudentId(studentId) && (lang === 'he' ? 'תעודת זהות' : 'Student ID'),
     !passwordCheck.valid && (lang === 'he' ? 'סיסמה' : 'Password'),
     !facultyId && (lang === 'he' ? 'פקולטה' : 'Faculty'),
@@ -144,24 +158,18 @@ export default function SignupPage() {
     trackPolicy === 'signup_choice' && !chosenTrack && (lang === 'he' ? 'מסלול' : 'Track'),
     specializationOptions.length > 0 && !specialization && (lang === 'he' ? 'תחום התמחות' : 'Specialization'),
     !gender && (lang === 'he' ? 'מגדר' : 'Gender'),
-  ].filter((f): f is string => typeof f === 'string');
+  ]).filter((f): f is string => typeof f === 'string');
 
-  const canSave = Boolean(
-    hasFullName &&
-      isValidPhoneNumber(phoneNumber) &&
-      isAllowedStudentEmailDomain(email) &&
-      isValidStudentId(studentId) &&
-      passwordCheck.valid &&
-      facultyId &&
-      programKey &&
-      yearOfStudy &&
-      (trackPolicy !== 'signup_choice' || !!chosenTrack) &&
-      (specializationOptions.length === 0 || !!specialization) &&
-      !!gender
-  );
+  const canSave = missingFields.length === 0;
 
   const finishRegistration = async (user: User) => {
     await user.getIdToken(true); // force refresh so email_verified is current on the next request
+    if (isStaff) {
+      await apiClient.submitStaffSignup({ displayName: displayName.trim(), ...staffDetails });
+      setStage('submitted');
+      await auth.signOut();
+      return;
+    }
     const res = await apiClient.syncUserProfile({
       newUid: user.uid,
       email,
@@ -196,31 +204,34 @@ export default function SignupPage() {
     setSaving(true);
     setError('');
     try {
-      // Fail fast, before any Firebase Auth account is created — the entered
-      // ID + chosen degree must be on the faculty's pre-uploaded roster.
-      // POST /api/users/sync re-checks this authoritatively later; this is
-      // purely so an ineligible registration doesn't leave a half-created
-      // account behind.
-      const eligibility = await apiClient.verifyStudentEligibility({
-        studentId,
-        facultyId,
-        degreeType: degreeType!,
-        major: selectedProgram?.slug ?? null,
-      });
-      // Not confirmed by the list, but this faculty reviews such signups —
-      // carry on with a HIT email; the server files it as a request.
-      const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
-        && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
-      if (!eligibility.eligible && !byApproval) {
-        setError(
-          eligibility.message ||
-            (lang === 'he'
-              ? 'תעודת הזהות שהוזנה אינה נמצאת ברשימת הסטודנטים המאושרים. פנה לרכז הפקולטה שלך.'
-              : 'This ID number was not found on the approved students list. Please contact your faculty coordinator.')
-        );
-        return;
+      if (isStaff) setNeedsApproval(true);
+      else {
+        // Fail fast, before any Firebase Auth account is created — the entered
+        // ID + chosen degree must be on the faculty's pre-uploaded roster.
+        // POST /api/users/sync re-checks this authoritatively later; this is
+        // purely so an ineligible registration doesn't leave a half-created
+        // account behind.
+        const eligibility = await apiClient.verifyStudentEligibility({
+          studentId,
+          facultyId,
+          degreeType: degreeType!,
+          major: selectedProgram?.slug ?? null,
+        });
+        // Not confirmed by the list, but this faculty reviews such signups —
+        // carry on with a HIT email; the server files it as a request.
+        const byApproval = !eligibility.eligible && !!eligibility.canRequestApproval
+          && email.trim().toLowerCase().endsWith(`@${eligibility.requestEmailDomain}`);
+        if (!eligibility.eligible && !byApproval) {
+          setError(
+            eligibility.message ||
+              (lang === 'he'
+                ? 'תעודת הזהות שהוזנה אינה נמצאת ברשימת הסטודנטים המאושרים. פנה לרכז הפקולטה שלך.'
+                : 'This ID number was not found on the approved students list. Please contact your faculty coordinator.')
+          );
+          return;
+        }
+        setNeedsApproval(byApproval);
       }
-      setNeedsApproval(byApproval);
 
       const { user, alreadyVerified } = await getOrCreateAuthUser(email.trim(), password);
 
@@ -245,6 +256,8 @@ export default function SignupPage() {
         );
       } else if (code === 'auth/weak-password') {
         setError(lang === 'he' ? 'הסיסמה חלשה מדי.' : 'Password is too weak.');
+      } else if (isStaff && !code && err instanceof Error) {
+        setError(err.message); // the server's own answer, e.g. "you already have an account"
       } else {
         setError(lang === 'he' ? 'ההרשמה נכשלה. נסה שוב.' : 'Registration failed. Please try again.');
       }
@@ -316,8 +329,8 @@ export default function SignupPage() {
             {needsApproval && (
               <p className="mt-3 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink">
                 {lang === 'he'
-                  ? 'לאחר האימות הפרטים שלך יישלחו לאישור הרכז/ת המנהלי/ת של התוכנית.'
-                  : 'Once verified, your details will be sent to your program’s administrative coordinator for approval.'}
+                  ? 'לאחר האימות הפרטים שלך יישלחו לאישור הרכז/ת המנהלי/ת.'
+                  : 'Once verified, your details will be sent to the administrative coordinator for approval.'}
               </p>
             )}
 
@@ -349,10 +362,27 @@ export default function SignupPage() {
       <main className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="w-full max-w-lg">
           <div className="mb-6 text-center">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">{lang === 'he' ? 'הרשמת סטודנט' : 'Student Sign Up'}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">{isStaff ? (lang === 'he' ? 'הרשמת סגל' : 'Staff Sign Up') : lang === 'he' ? 'הרשמת סטודנט' : 'Student Sign Up'}</h1>
             <p className="mt-1 text-sm text-muted">
-              {lang === 'he' ? 'הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה' : "Your details will be checked against your faculty's approved students list"}
+              {isStaff
+                ? (lang === 'he' ? 'הפרטים יישלחו לאישור הרכז/ת המנהלי/ת של הפקולטה' : 'Your details will be sent to your faculty’s administrative coordinator for approval')
+                : lang === 'he' ? 'הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה' : "Your details will be checked against your faculty's approved students list"}
             </p>
+          </div>
+
+          <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label={lang === 'he' ? 'סוג הרשמה' : 'Sign up as'}>
+            {[false, true].map((staff) => (
+              <button
+                key={String(staff)}
+                type="button"
+                aria-pressed={isStaff === staff}
+                disabled={saving}
+                onClick={() => { setIsStaff(staff); setError(''); }}
+                className={`rounded-lg border px-3 py-2 text-sm font-semibold ${isStaff === staff ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-surface text-ink'}`}
+              >
+                {staff ? (lang === 'he' ? 'איש/אשת סגל' : 'Staff') : (lang === 'he' ? 'סטודנט/ית' : 'Student')}
+              </button>
+            ))}
           </div>
 
           <form onSubmit={handleSave} className="role-rail rounded-[var(--radius)] border border-line bg-surface p-6 shadow-sm" style={{ '--rail-color': 'var(--primary)' } as React.CSSProperties}>
@@ -361,7 +391,7 @@ export default function SignupPage() {
               {lang === 'he' ? 'שדה חובה. לא ניתן להירשם לפני מילוי כל שדות החובה.' : 'Required field. You can’t sign up until every required field is filled in.'}
             </p>
             <div className="grid gap-3">
-              <Field label={lang === 'he' ? 'שם מלא (פרטי ומשפחה, כפי שבתעודת הזהות)' : 'Full name (first and last, as on your ID card)'}>
+              <Field label={isStaff ? (lang === 'he' ? 'שם מלא (פרטי ומשפחה)' : 'Full name (first and last)') : lang === 'he' ? 'שם מלא (פרטי ומשפחה, כפי שבתעודת הזהות)' : 'Full name (first and last, as on your ID card)'}>
                 <input
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
@@ -378,6 +408,7 @@ export default function SignupPage() {
                 )}
               </Field>
 
+              {!isStaff && (
               <Field label={lang === 'he' ? 'טלפון (10 ספרות)' : 'Phone (10 digits)'}>
                 <input
                   dir="ltr"
@@ -395,6 +426,7 @@ export default function SignupPage() {
                   </p>
                 )}
               </Field>
+              )}
 
               <Field label={lang === 'he' ? 'דוא"ל' : 'Email'}>
                 <input
@@ -403,19 +435,27 @@ export default function SignupPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className={inputCls}
-                  aria-invalid={email.length > 0 && !isAllowedStudentEmailDomain(email)}
-                  aria-describedby={email.length > 0 && !isAllowedStudentEmailDomain(email) ? 'email-error' : undefined}
+                  aria-invalid={email.length > 0 && !emailOk}
+                  aria-describedby={email.length > 0 && !emailOk ? 'email-hint email-error' : 'email-hint'}
                   required
                 />
-                {email.length > 0 && !isAllowedStudentEmailDomain(email) && (
+                <p id="email-hint" className="mt-1 text-xs text-muted">
+                  {lang === 'he' ? 'יש לכתוב את כתובת הדוא"ל של HIT ' : 'Write your HIT email '}
+                  (<bdi dir="ltr">@{isStaff ? STAFF_EMAIL_DOMAIN : 'my.hit.ac.il'}</bdi>)
+                  {lang === 'he' ? ' ולא כתובת פרטית.' : ', not your personal one.'}
+                </p>
+                {email.length > 0 && !emailOk && (
                   <p id="email-error" role="alert" className="mt-1 text-xs text-danger">
-                    {lang === 'he'
+                    {isStaff
+                      ? (lang === 'he' ? `יש להשתמש בכתובת @${STAFF_EMAIL_DOMAIN} בלבד` : `Must be an @${STAFF_EMAIL_DOMAIN} address`)
+                      : lang === 'he'
                       ? `יש להשתמש בכתובת ${STUDENT_ALLOWED_EMAIL_DOMAINS.map((d) => `@${d}`).join(' או ')} בלבד`
                       : `Must be an ${STUDENT_ALLOWED_EMAIL_DOMAINS.map((d) => `@${d}`).join(' or ')} address`}
                   </p>
                 )}
               </Field>
 
+              {!isStaff && (
               <Field label={lang === 'he' ? 'מספר תעודת זהות (9 ספרות)' : 'Student ID (9 digits)'}>
                 <input
                   dir="ltr"
@@ -432,6 +472,7 @@ export default function SignupPage() {
                   </p>
                 )}
               </Field>
+              )}
 
               <Field label={lang === 'he' ? 'סיסמה' : 'Password'}>
                 <div className="relative">
@@ -469,6 +510,7 @@ export default function SignupPage() {
                 )}
               </Field>
 
+              {isStaff ? <StaffFields value={staffDetails} onChange={setStaffDetails} lang={lang} /> : (<>
               <Field label={lang === 'he' ? 'פקולטה' : 'Faculty'}>
                 <Select
                   value={facultyId}
@@ -581,6 +623,7 @@ export default function SignupPage() {
                   </Select>
                 </Field>
               )}
+              </>)}
             </div>
 
             {error && <p className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{error}</p>}

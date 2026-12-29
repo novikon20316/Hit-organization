@@ -12,6 +12,8 @@
 // Collection `ideas`, server-only (no client rules — every read goes through
 // these endpoints).
 
+import { assertMaySuperviseThesis, ThesisSupervisorError } from '../services/thesisSupervision.js';
+import { barredFromThesis } from '../config/staffRank.js';
 import admin from 'firebase-admin';
 import { Response, RequestHandler } from 'express';
 import multer from 'multer';
@@ -78,20 +80,21 @@ export function allowedIdeaTypes(student: FirebaseFirestore.DocumentData): Stude
 // extra supervisorFacultyIds grant), and is either unrestricted by major or
 // assigned the student's major. Cross-faculty accounts with no explicit
 // supervisor grant (system_admin & co.) are not offered.
-async function supervisorsFor(facultyId: string, major: string | null): Promise<Array<{ id: string; name: string; nameHe: string; nameEn: string }>> {
+// `thesis` = may supervise one (config/staffRank.ts).
+async function supervisorsFor(facultyId: string, major: string | null): Promise<Array<{ id: string; name: string; nameHe: string; nameEn: string; thesis: boolean }>> {
   const [own, granted] = await Promise.all([
     db.collection('users').where('facultyId', '==', facultyId).get(),
     db.collection('users').where('supervisorFacultyIds', 'array-contains', facultyId).get(),
   ]);
   const byId = new Map<string, FirebaseFirestore.DocumentData>();
   [...own.docs, ...granted.docs].forEach((d) => byId.set(d.id, d.data()));
-  const result: Array<{ id: string; name: string; nameHe: string; nameEn: string }> = [];
+  const result: Array<{ id: string; name: string; nameHe: string; nameEn: string; thesis: boolean }> = [];
   byId.forEach((u, id) => {
     if (!getEffectiveRoles(u).includes('supervisor')) return;
     if (u.isActive === false || u.isPlaceholder === true || u.isDeleted === true) return;
     const majors: string[] = Array.isArray(u.assignedMajors) ? u.assignedMajors : [];
     if (major && majors.length > 0 && !majors.includes(major)) return;
-    result.push({ id, name: nameOf(u), nameHe: nameHeOf(u), nameEn: nameEnOf(u) });
+    result.push({ id, name: nameOf(u), nameHe: nameHeOf(u), nameEn: nameEnOf(u), thesis: !barredFromThesis(u, facultyId) });
   });
   return result.sort((a, b) => a.name.localeCompare(b.name, 'he'));
 }
@@ -235,6 +238,9 @@ export const submitIdea = async (req: AuthenticatedRequest, res: Response) => {
     const supervisor = supervisors.find((s) => s.id === supervisorId);
     if (!supervisor) {
       return res.status(400).json({ message: L(req, 'That supervisor is not available for your faculty and major.', 'המנחה שנבחר/ה אינו/ה זמין/ה לפקולטה ולמגמה שלך.') });
+    }
+    if (projectType === 'thesis' && !supervisor.thesis) {
+      return res.status(400).json({ message: L(req, 'That supervisor does not supervise theses. Please choose another one.', 'המנחה שנבחר/ה אינו/ה מנחה תזות. יש לבחור מנחה אחר/ת.') });
     }
 
     // One open idea at a time — it is with one supervisor at any moment.
@@ -395,7 +401,7 @@ export const getForwardCandidates = async (req: AuthenticatedRequest, res: Respo
   try {
     const d = (await db.collection(IDEAS).doc(id).get()).data();
     if (!d || d.currentReviewerId !== uid) return res.status(404).json({ message: L(req, 'Idea not found.', 'הרעיון לא נמצא.') });
-    const supervisors = (await supervisorsFor(d.facultyId, d.major ?? null)).filter((s) => s.id !== uid);
+    const supervisors = (await supervisorsFor(d.facultyId, d.major ?? null)).filter((s) => s.id !== uid && (d.projectType !== 'thesis' || s.thesis));
     return res.status(200).json({ supervisors });
   } catch (error) {
     console.error('getForwardCandidates error:', error);
@@ -474,6 +480,7 @@ export const decideIdea = async (req: AuthenticatedRequest, res: Response) => {
       }
       const target = (await supervisorsFor(idea.facultyId, idea.major ?? null)).find((s) => s.id === forwardToId);
       if (!target) throw new DecisionError(400, 'That supervisor is not in the student\'s faculty and major.', 'המנחה שנבחר/ה אינו/ה בפקולטה ובמגמה של הסטודנט/ית.');
+      if (idea.projectType === 'thesis' && !target.thesis) throw new DecisionError(400, 'That supervisor does not supervise theses.', 'המנחה שנבחר/ה אינו/ה מנחה תזות.');
       await ref.update({
         status: 'pending',
         currentReviewerId: target.id,
@@ -511,6 +518,11 @@ export const decideIdea = async (req: AuthenticatedRequest, res: Response) => {
     const degreeType = student.degreeType === 'masters' ? 'masters' : 'bachelors';
     const facultyId: string = student.facultyId ?? idea.facultyId;
     const major: string | null = student.major ?? idea.major ?? null;
+    if (projectType === 'thesis') {
+      await assertMaySuperviseThesis([uid], [facultyId]).catch((e) => {
+        throw e instanceof ThesisSupervisorError ? new DecisionError(e.status, e.en, e.he) : e;
+      });
+    }
 
     const { refs: workflowTemplateRefs, missing } = await resolveWorkflowTemplateRefs(facultyId, [degreeType], [projectType], major);
     if (missing.length > 0) {

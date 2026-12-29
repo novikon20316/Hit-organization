@@ -24,7 +24,9 @@ import { useRouter } from 'expo-router';
 import type { Lang } from '../../components/i18n';
 import { apiClient } from '@/src/api/apiClient';
 import { verifyStudentEligibility } from '@/src/api/studentRoster';
-import { REQUEST_SENT_TEXT } from '@/src/api/signupRequests';
+import { REQUEST_SENT_TEXT, submitStaffSignup } from '@/src/api/signupRequests';
+import { StaffFields, EMPTY_STAFF_DETAILS, type StaffDetails } from '@/components/StaffFields';
+import { isStaffEmail } from '@/constants/staffRank';
 import { HIT_FACULTIES, getFacultyByKey, getFilteredPrograms, PROGRAM_DEGREE_LENGTHS } from '@/constants/faculties';
 import type { DegreeLevel, Program } from '@/types';
 import { getHomeRoute } from '@/firebase/roles';
@@ -58,6 +60,7 @@ export default function CompleteProfile() {
   const [yearOfStudy, setYearOfStudy] = useState<number | null>(null);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [staffDetails, setStaffDetails] = useState<StaffDetails>(EMPTY_STAFF_DETAILS);
 
   const isRtl = lang === 'he';
 
@@ -87,7 +90,12 @@ export default function CompleteProfile() {
     return Array.from({ length: years }, (_, i) => i + 1);
   })();
 
-  const canSave = Boolean(
+  // Students have @my.hit.ac.il (or Gmail); an @hit.ac.il mailbox is staff,
+  // who wait for their faculty's administrative coordinator.
+  const isStaff = isStaffEmail(email);
+  const hasFullName = displayName.trim().split(/\s+/).filter((w) => w.length >= 2).length >= 2;
+
+  const canSave = isStaff ? hasFullName && Object.values(staffDetails).every(Boolean) : Boolean(
     isValidPhoneNumber(phoneNumber) && isValidStudentId(studentId) && faculty && programKey && yearOfStudy
   );
 
@@ -96,6 +104,12 @@ export default function CompleteProfile() {
     if (!canSave || !user) return;
     setSaving(true);
     try {
+      if (isStaff) {
+        await submitStaffSignup(await user.getIdToken(true), lang, { displayName: displayName.trim(), ...staffDetails });
+        setSubmitted(true);
+        await auth.signOut();
+        return;
+      }
       // Same fail-fast pre-check self-signup does — POST /api/users/sync
       // re-checks this authoritatively regardless.
       const eligibility = await verifyStudentEligibility({
@@ -214,10 +228,12 @@ export default function CompleteProfile() {
         <View style={s.hero}>
           <Text style={s.heroEmoji}>🎓</Text>
           <Text style={[s.heroTitle, isRtl && s.textCenter]}>
-            {lang === 'he' ? 'השלמת פרטי לימודים' : 'Complete Your Academic Info'}
+            {isStaff ? (lang === 'he' ? 'הרשמת סגל' : 'Staff Sign Up') : lang === 'he' ? 'השלמת פרטי לימודים' : 'Complete Your Academic Info'}
           </Text>
           <Text style={[s.heroSub, isRtl && s.textCenter]}>
-            {lang === 'he'
+            {isStaff
+              ? (lang === 'he' ? `מחובר/ת כ-${email} · הפרטים יישלחו לאישור הרכז/ת המנהלי/ת של הפקולטה` : `Signed in as ${email} · your details will be sent to your faculty’s administrative coordinator for approval`)
+              : lang === 'he'
               ? `מחובר/ת כ-${email} · הפרטים ייבדקו מול רשימת הסטודנטים המאושרים של הפקולטה`
               : `Signed in as ${email} · your details will be checked against your faculty's approved students list`}
           </Text>
@@ -233,10 +249,11 @@ export default function CompleteProfile() {
             onChangeText={setDisplayName}
             placeholder={lang === 'he' ? 'שם מלא' : 'Full Name'}
             placeholderTextColor="#9BA8C0"
-            style={[s.input, isRtl && s.textRight]}
+            style={[s.input, isRtl && s.textRight, attemptedSubmit && isStaff && !hasFullName && { borderColor: '#EF4444' }]}
             accessibilityLabel={lang === 'he' ? 'שם מלא' : 'Full Name'}
           />
 
+          {!isStaff && (<>
           <TextInput
             value={phoneNumber}
             onChangeText={(t) => setPhoneNumber(t.replace(/\D/g, '').slice(0, 10))}
@@ -280,8 +297,12 @@ export default function CompleteProfile() {
               {lang === 'he' ? 'תעודת זהות חייבת להכיל 9 ספרות' : 'Student ID must be exactly 9 digits'}
             </Text>
           )}
+          </>)}
         </View>
 
+        {isStaff ? (
+          <StaffFields value={staffDetails} onChange={setStaffDetails} lang={lang} showMissing={attemptedSubmit} />
+        ) : (<>
         <Text style={[s.label, { marginTop: 15 }, !isRtl && s.textRight]}>
           {lang === 'he' ? 'בחר פקולטה / מחלקה:' : 'Select Faculty / Department:'}
         </Text>
@@ -386,6 +407,7 @@ export default function CompleteProfile() {
             )}
           </View>
         )}
+        </>)}
 
         <Pressable
           style={[s.saveBtn, saving && { opacity: 0.5 }]}

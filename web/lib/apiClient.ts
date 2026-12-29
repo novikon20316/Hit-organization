@@ -109,7 +109,8 @@ export async function downloadAuthenticatedFile(
 
 /** Real HTTP-level failure (4xx/5xx/network) — callers can catch this and
  *  branch on `status`, e.g. redirect to /login on 401/403. */
-export interface IdeaSupervisorOption { id: string; name: string; nameHe: string; nameEn: string }
+/** thesis: false = may not supervise a thesis (server config/staffRank.ts). */
+export interface IdeaSupervisorOption { id: string; name: string; nameHe: string; nameEn: string; thesis?: boolean }
 export interface IdeaHistoryEntry {
   action: 'submitted' | 'forwarded' | 'accepted' | 'rejected' | 'withdrawn' | 'closed';
   byId: string; byName: string; toId?: string; toName?: string; note?: string; at: string;
@@ -573,8 +574,12 @@ export const apiClient = {
   async getMySignupRequest() {
     return request<{ status: 'none' | 'pending' | 'approved' | 'rejected' | 'expired'; reason: string | null; canResubmit: boolean }>('/api/signup-requests/mine', { method: 'GET' });
   },
+  /** A verified @hit.ac.il login with no account yet asks to join as staff. */
+  async submitStaffSignup(details: { displayName: string; facultyId: string; academicTitle: string; academicRank: string }) {
+    return request<{ success: boolean; pendingApproval: boolean }>('/api/signup-requests/staff', { method: 'POST', body: details });
+  },
   async getSignupRequests(view: 'pending' | 'decided') {
-    return request<{ requests: SignupRequestItem[] }>('/api/signup-requests', { method: 'GET', params: { view } });
+    return request<{ requests: SignupRequestItem[] }>('/api/signup-requests', { method: 'GET', params: { view, staff: '1' } });
   },
   async approveSignupRequest(id: string) {
     return request<{ success: boolean; emailSent: boolean }>(`/api/signup-requests/${id}/approve`, { method: 'POST', body: { identityChecked: true } });

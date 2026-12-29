@@ -7,6 +7,7 @@
 // read enrolledStudentIds/hasActiveProject/milestones drift out of sync
 // depending on which flow was used.
 
+import { assertMaySuperviseThesis } from './thesisSupervision.js';
 import admin from 'firebase-admin';
 import { db } from '../config/firebase.js';
 import {
@@ -151,6 +152,11 @@ export async function enrollStudentInProject(
   // that didn't specify one, and for legacy projects with a single track.
   const resolvedDegreeType = track?.degreeType ?? projectDataForTemplate.degreeType;
   const resolvedProjectType = track?.projectType ?? projectDataForTemplate.projectType;
+  // An imported thesis is already under way; its supervisor was checked when
+  // the roster named them (studentRoster.ts, pendingSupervisorLink.ts).
+  if (resolvedProjectType === 'thesis' && !imported) {
+    await assertMaySuperviseThesis([supervisorId, projectDataForTemplate.secondarySupervisorId], [facultyId, projectDataForTemplate.facultyId]);
+  }
 
   // Milestones come directly from the project's own explicit
   // workflowTemplateRefs (resolved once, at creation time — see

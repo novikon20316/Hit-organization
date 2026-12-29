@@ -12,6 +12,7 @@
 // delegate roles elsewhere — coordinators don't hold an extra-faculties
 // array today, so there's nothing more to scope by.
 
+import { ThesisSupervisorError } from '../services/thesisSupervision.js';
 import { Response } from 'express';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
 import { L } from '../utils/localize.js';
@@ -138,7 +139,7 @@ export const reassignProjectSupervisorHandler = async (req: AuthenticatedRequest
     });
     return res.status(200).json({ success: true, message: L(req, 'Supervisor reassigned.', 'המנחה הוחלף בהצלחה.') });
   } catch (error: any) {
-    return res.status(400).json({ message: clientMessage(error, L(req, 'Failed to reassign supervisor.', 'החלפת המנחה נכשלה.')) });
+    return res.status(400).json({ message: error instanceof ThesisSupervisorError ? L(req, error.en, error.he) : clientMessage(error, L(req, 'Failed to reassign supervisor.', 'החלפת המנחה נכשלה.')) });
   }
 };
 

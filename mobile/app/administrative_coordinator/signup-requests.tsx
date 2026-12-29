@@ -1,5 +1,6 @@
 // app/administrative_coordinator/signup-requests.tsx
-// Students who signed up without being on the approved-students list —
+// Students who signed up without being on the approved-students list, and
+// staff who signed up —
 // mirrors web's app/administrative_coordinator/signup-requests/page.tsx.
 // The server returns only requests in the caller's own scope, and no account
 // exists until one is approved. system_admin also chooses here which
@@ -8,7 +9,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput, RefreshControl, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiClient } from '@/src/api/apiClient';
-import type { SignupRequestItem } from '@/src/api/signupRequests';
+import type { SignupRequestItem, StaffRequestItem, StudentRequestItem } from '@/src/api/signupRequests';
+import { STAFF_RANK_LABELS, STAFF_TITLE_LABELS } from '@/constants/staffRank';
 import { FACULTY_LABELS, facultyLabel, type FacultyId, type Lang } from '@/components/i18n';
 import { useActiveRole } from '@/contexts/ActiveRoleContext';
 import { majorsForFaculty } from '@/constants/permissions';
@@ -25,7 +27,7 @@ const STATUS_LABEL: Record<SignupRequestItem['status'], Record<Lang, string>> = 
   rejected: { he: 'נדחתה', en: 'Rejected' },
   expired: { he: 'פג תוקפה', en: 'Expired' },
 };
-const DEGREE: Record<SignupRequestItem['degreeType'], Record<Lang, string>> = {
+const DEGREE: Record<StudentRequestItem['degreeType'], Record<Lang, string>> = {
   bachelors: { he: 'תואר ראשון', en: "Bachelor's" },
   masters: { he: 'תואר שני', en: "Master's" },
 };
@@ -33,7 +35,20 @@ const DEGREE: Record<SignupRequestItem['degreeType'], Record<Lang, string>> = {
 const majorLabel = (facultyId: string, slug: string, lang: Lang) =>
   majorsForFaculty(facultyId).find((m) => m.slug === slug)?.label[lang] ?? slug;
 
+function staffWarnings(r: StaffRequestItem, lang: Lang): string[] {
+  const f = r.flags;
+  if (!f) return [];
+  const he = lang === 'he';
+  return [
+    f.alreadyRegistered && (he ? 'כבר קיים חשבון עם כתובת הדוא"ל הזו, ולכן אי אפשר לאשר.' : 'An account with this email already exists, so this can’t be approved.'),
+    f.sameNameEmails.length > 0 && (he ? `כבר קיים חשבון סגל באותו שם: ${f.sameNameEmails.join(', ')}. ייתכן שזה אותו אדם.` : `A staff account with this name already exists: ${f.sameNameEmails.join(', ')}. It may be the same person.`),
+    f.noThesis && (he ? 'בדרגה הזו לא ניתן להנחות תזה בהנדסת חשמל, רק פרויקטים.' : 'With this rank they can’t supervise a thesis in Electrical Engineering, only projects.'),
+    f.listedTheses > 0 && (he ? `ברשימת הסטודנטים הם רשומים כמנחים של ${f.listedTheses} תזות. התזות לא ישויכו אליהם, ויש לבחור להן מנחה אחר/ת.` : `The student list names them as supervisor of ${f.listedTheses} thesis(es). Those won’t be linked to them and need another supervisor.`),
+  ].filter((w): w is string => typeof w === 'string');
+}
+
 function warnings(r: SignupRequestItem, lang: Lang): string[] {
+  if (r.kind === 'staff') return staffWarnings(r, lang);
   const f = r.flags;
   if (!f) return [];
   const he = lang === 'he';
@@ -66,7 +81,7 @@ export default function SignupRequestsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const res = await apiClient.get('/api/signup-requests', { params: { view } });
+      const res = await apiClient.get('/api/signup-requests', { params: { view, staff: '1' } });
       setItems(res.data.requests ?? []);
       setError('');
     } catch (err: any) {
@@ -89,8 +104,8 @@ export default function SignupRequestsScreen() {
         <Text style={{ fontSize: 20, fontWeight: '700', color: ap.onSurface, textAlign }}>🆕 {he ? 'בקשות הרשמה' : 'Signup Requests'}</Text>
         <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 4, textAlign }}>
           {he
-            ? 'סטודנטים שנרשמו ואינם ברשימת הסטודנטים המאושרים. הם לא יכולים להיכנס למערכת עד לאישור.'
-            : 'Students who signed up without being on the approved students list. They can’t get into the system until approved.'}
+            ? 'אנשי סגל שנרשמו, וסטודנטים שנרשמו ואינם ברשימת הסטודנטים המאושרים. הם לא יכולים להיכנס למערכת עד לאישור.'
+            : 'Staff who signed up, and students who signed up without being on the approved students list. They can’t get into the system until approved.'}
         </Text>
 
         {roles.includes('system_admin') && <FacultySwitches lang={lang} />}
@@ -173,11 +188,11 @@ function FacultySwitches({ lang }: { lang: Lang }) {
 
   return (
     <View style={{ marginTop: 12, backgroundColor: ap.surfaceContainerLowest, borderRadius: 12, borderWidth: 1, borderColor: ap.outlineVariant, padding: 12 }}>
-      <Text style={{ fontSize: 14, fontWeight: '700', color: ap.onSurface, textAlign }}>{he ? 'פקולטות שמקבלות בקשות' : 'Faculties that accept requests'}</Text>
+      <Text style={{ fontSize: 14, fontWeight: '700', color: ap.onSurface, textAlign }}>{he ? 'פקולטות שמקבלות בקשות מסטודנטים' : 'Faculties that accept student requests'}</Text>
       <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, marginTop: 4, textAlign }}>
         {he
-          ? 'בפקולטה כבויה, רק סטודנטים מהרשימה יכולים להירשם. ללא רכז/ת מנהלי/ת מתאים/ה, הבקשות מגיעות למנהלי המערכת.'
-          : 'In a faculty that is off, only students on the list can sign up. Where no administrative coordinator fits, requests go to the system admins.'}
+          ? 'בפקולטה כבויה, רק סטודנטים מהרשימה יכולים להירשם. ללא רכז/ת מנהלי/ת מתאים/ה, הבקשות מגיעות למנהלי המערכת. בקשות סגל מתקבלות תמיד.'
+          : 'In a faculty that is off, only students on the list can sign up. Where no administrative coordinator fits, requests go to the system admins. Staff requests are always accepted.'}
       </Text>
       {on === null && !error && <ActivityIndicator color={ap.primary} style={{ marginTop: 12 }} />}
       {on !== null && FACULTY_IDS.map((id) => (
@@ -221,7 +236,7 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
       const done = kind === 'approve'
         ? (he ? `ההרשמה של ${r.displayName} אושרה.` : `${r.displayName} was approved.`)
         : (he ? `הבקשה של ${r.displayName} נדחתה.` : `${r.displayName}'s request was rejected.`);
-      onDecided(res.data.emailSent ? done : `${done} ${he ? 'שליחת הדוא"ל נכשלה, יש לעדכן את הסטודנט/ית.' : 'The email could not be sent, so please tell the student.'}`);
+      onDecided(res.data.emailSent ? done : `${done} ${he ? 'שליחת הדוא"ל נכשלה, יש לעדכן אותם ישירות.' : 'The email could not be sent, so please tell them yourself.'}`);
     } catch (err: any) {
       setError(err?.response?.data?.message || (he ? 'הפעולה נכשלה' : 'Action failed'));
       setBusy(false);
@@ -243,7 +258,12 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
     );
   };
 
-  const details: Array<[string, string]> = [
+  const details: Array<[string, string]> = r.kind === 'staff' ? [
+    [he ? 'תואר' : 'Title', STAFF_TITLE_LABELS[r.academicTitle][lang]],
+    [he ? 'דרגה' : 'Rank', STAFF_RANK_LABELS[r.academicRank][lang]],
+    [he ? 'דוא"ל' : 'Email', r.email],
+    [he ? 'נשלחה' : 'Sent', formatDate(r.requestedAt)],
+  ] : [
     [he ? 'תעודת זהות' : 'ID number', r.studentId],
     [he ? 'דוא"ל' : 'Email', r.email],
     [he ? 'טלפון' : 'Phone', r.phoneNumber ?? '—'],
@@ -255,7 +275,7 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
     <View style={{ marginTop: 12, backgroundColor: ap.surfaceContainerLowest, borderRadius: 12, borderWidth: 1, borderColor: ap.outlineVariant, padding: 12 }}>
       <Text style={{ fontSize: 15, fontWeight: '700', color: ap.onSurface, textAlign }}>{r.displayName}</Text>
       <Text style={{ fontSize: 12, color: ap.onSurfaceVariant, textAlign }}>
-        {majorLabel(r.facultyId, r.major, lang)} · {DEGREE[r.degreeType][lang]} · {facultyLabel(r.facultyId as FacultyId, lang)}
+        {r.kind === 'staff' ? (he ? 'סגל' : 'Staff') : `${majorLabel(r.facultyId, r.major, lang)} · ${DEGREE[r.degreeType][lang]}`} · {facultyLabel(r.facultyId as FacultyId, lang)}
       </Text>
       {(r.status !== 'pending' || r.attempts > 1) && (
         <Text style={{ fontSize: 12, fontWeight: '700', color: ap.onSurface, marginTop: 4, textAlign }}>
@@ -272,7 +292,7 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
         ))}
       </View>
 
-      {r.flags?.onListMatching && (
+      {r.kind === 'student' && r.flags?.onListMatching && (
         <View style={{ marginTop: 10, backgroundColor: '#ECFDF5', borderRadius: 8, padding: 10 }}>
           <Text style={{ fontSize: 12, color: '#047857', textAlign }}>
             {he ? 'הסטודנט/ית נמצא/ת כעת ברשימה וכל הפרטים תואמים.' : 'This student is on the list now, and all details match.'}
@@ -305,7 +325,9 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
                 {checked && <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>✓</Text>}
               </View>
               <Text style={{ flex: 1, fontSize: 13, color: ap.onSurface, textAlign }}>
-                {he ? 'בדקתי ברשומות של HIT שהשם, תעודת הזהות והתוכנית נכונים.' : 'I checked in HIT’s records that the name, ID number and program are correct.'}
+                {r.kind === 'staff'
+                  ? (he ? 'בדקתי ברשומות של HIT שזה איש/אשת סגל ושהשם, הפקולטה, התואר והדרגה נכונים.' : 'I checked in HIT’s records that this is a staff member and that the name, faculty, title and rank are correct.')
+                  : he ? 'בדקתי ברשומות של HIT שהשם, תעודת הזהות והתוכנית נכונים.' : 'I checked in HIT’s records that the name, ID number and program are correct.'}
               </Text>
             </Pressable>
           )}
@@ -316,7 +338,7 @@ function RequestCard({ r, lang, onDecided }: { r: SignupRequestItem; lang: Lang;
               editable={!busy}
               multiline
               maxLength={500}
-              placeholder={he ? 'סיבת הדחייה (תישלח לסטודנט/ית)' : 'Reason (sent to the student)'}
+              placeholder={he ? 'סיבת הדחייה (תישלח בדוא"ל)' : 'Reason (emailed to them)'}
               placeholderTextColor={ap.outline}
               accessibilityLabel={he ? 'סיבת הדחייה' : 'Reason for rejecting'}
               style={{ borderWidth: 1, borderColor: ap.outlineVariant, borderRadius: 10, padding: 10, minHeight: 70, fontSize: 14, color: ap.onSurface, textAlign, textAlignVertical: 'top' }}

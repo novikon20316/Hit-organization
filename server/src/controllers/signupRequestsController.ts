@@ -1,12 +1,13 @@
 // controllers/signupRequestsController.ts
 // Review screen for students who signed up without being on the
-// approved-students list — see services/signupRequests.ts.
+// approved-students list, and for staff who signed up — see
+// services/signupRequests.ts.
 
 import type { Response } from 'express';
 import { hasAnyRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
   approveSignupRequest, getApprovalFaculties, listSignupRequests, myRequestStatus, rejectSignupRequest,
-  setApprovalFaculties, SignupRequestError,
+  setApprovalFaculties, SignupRequestError, STAFF_EMAIL_DOMAIN, submitStaffSignupRequest,
 } from '../services/signupRequests.js';
 import { MAJORS_BY_FACULTY } from '../config/majors.js';
 import { isValidDocId } from '../services/idValidation.js';
@@ -20,7 +21,12 @@ const MESSAGES: Record<string, [en: string, he: string]> = {
   NOT_FOUND: ['Request not found.', 'הבקשה לא נמצאה.'],
   ALREADY_DECIDED: ['This request was already decided.', 'כבר התקבלה החלטה בבקשה זו.'],
   ALREADY_REGISTERED: ['An account with this ID number already exists, so this request can’t be approved.', 'כבר קיים חשבון עם מספר תעודת הזהות הזה, ולכן לא ניתן לאשר את הבקשה.'],
-  LOGIN_CHANGED: ['The student’s login changed since they signed up. Ask them to sign up again.', 'פרטי ההתחברות של הסטודנט/ית השתנו מאז ההרשמה. יש לבקש להירשם שוב.'],
+  LOGIN_CHANGED: ['This person’s login changed since they signed up. Ask them to sign up again.', 'פרטי ההתחברות השתנו מאז ההרשמה. יש לבקש להירשם שוב.'],
+  EMAIL_HAS_ACCOUNT: ['An account with this email already exists, so this request can’t be approved.', 'כבר קיים חשבון עם כתובת הדוא"ל הזו, ולכן לא ניתן לאשר את הבקשה.'],
+  HAS_ACCOUNT: ['You already have an account with this email. Sign in, or reset your password.', 'כבר יש לך חשבון עם כתובת הדוא"ל הזו. יש להתחבר או לאפס סיסמה.'],
+  STAFF_NEEDS_HIT_EMAIL: [`Staff sign up with their @${STAFF_EMAIL_DOMAIN} email.`, `הרשמת סגל אפשרית רק עם כתובת @${STAFF_EMAIL_DOMAIN}.`],
+  INVALID_DETAILS: ['Fill in your full name, faculty, title and rank.', 'יש למלא שם מלא, פקולטה, תואר ודרגה.'],
+  REQUEST_LIMIT: ['You have used all your signup attempts. Please contact your faculty’s administrative coordinator.', 'ניצלת את כל ניסיונות ההרשמה. יש לפנות לרכז/ת המנהלי/ת של הפקולטה.'],
 };
 
 function fail(req: AuthenticatedRequest, res: Response, err: unknown, where: string) {
@@ -44,12 +50,24 @@ export const getMySignupRequest = async (req: AuthenticatedRequest, res: Respons
   } catch (err) { return fail(req, res, err, 'getMySignupRequest'); }
 };
 
-// GET /api/signup-requests?view=pending|decided
+// POST /api/signup-requests/staff  { displayName, facultyId, academicTitle, academicRank }
+// A signed-in login with no account yet, whose email was verified.
+export const submitStaffSignup = async (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user?.email || !req.user.emailVerified) {
+    return res.status(403).json({ message: L(req, 'Please verify your email first.', 'יש לאמת תחילה את כתובת הדוא"ל.') });
+  }
+  try {
+    await submitStaffSignupRequest({ uid: req.user.uid, email: req.user.email }, req.body ?? {});
+    return res.status(202).json({ success: true, pendingApproval: true });
+  } catch (err) { return fail(req, res, err, 'submitStaffSignup'); }
+};
+
+// GET /api/signup-requests?view=pending|decided&staff=1
 export const getSignupRequests = async (req: AuthenticatedRequest, res: Response) => {
   if (!req.user || !hasAnyRole(req.user, REVIEWER_ROLES)) return deny(req, res);
   try {
     const view = req.query.view === 'decided' ? 'decided' : 'pending';
-    return res.status(200).json({ requests: await listSignupRequests(req.user, view) });
+    return res.status(200).json({ requests: await listSignupRequests(req.user, view, req.query.staff === '1') });
   } catch (err) { return fail(req, res, err, 'getSignupRequests'); }
 };
 
@@ -59,7 +77,7 @@ export const approveSignupRequestHandler = async (req: AuthenticatedRequest, res
   const { id } = req.params;
   if (!isValidDocId(id)) return fail(req, res, new SignupRequestError(404, 'NOT_FOUND'), '');
   if (req.body?.identityChecked !== true) {
-    return res.status(400).json({ message: L(req, 'Confirm that you checked this student in HIT’s records.', 'יש לאשר שבדקת את הסטודנט/ית ברשומות של HIT.') });
+    return res.status(400).json({ message: L(req, 'Confirm that you checked this person in HIT’s records.', 'יש לאשר שבדקת את הפרטים ברשומות של HIT.') });
   }
   try {
     return res.status(200).json({ success: true, ...(await approveSignupRequest(id, req.user)) });

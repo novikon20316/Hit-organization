@@ -1,3 +1,4 @@
+import { assertMaySuperviseThesis, ThesisSupervisorError } from '../services/thesisSupervision.js';
 import { Response } from 'express';
 import admin from 'firebase-admin';
 import { v2 as cloudinary } from 'cloudinary';
@@ -748,6 +749,7 @@ export const createSupervisorProject = async (req: AuthenticatedRequest, res: Re
     }
 
     const resolvedFacultyId = facultyId ?? req.user?.facultyId ?? '';
+    if (projectTypes.includes('thesis')) await assertMaySuperviseThesis([supervisorId], [resolvedFacultyId]);
 
     // A supervisor restricted to specific majors (assignedMajors, set by
     // system_admin) can only post projects within that restriction; an
@@ -822,6 +824,7 @@ export const createSupervisorProject = async (req: AuthenticatedRequest, res: Re
 
     return res.status(201).json({ success: true, projectId: newProjectRef.id });
   } catch (error: any) {
+    if (error instanceof ThesisSupervisorError) return res.status(error.status).json({ message: L(req, error.en, error.he) });
     console.error('createSupervisorProject Error:', error);
     return res.status(500).json({ message: L(req, 'Failed to create new project.', 'יצירת הפרויקט החדש נכשלה.') });
   }
@@ -1288,6 +1291,9 @@ export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Re
       updateData.startDateMissing = admin.firestore.FieldValue.delete();
     }
 
+    if (updateData.projectType === 'thesis' && projectData.projectType !== 'thesis')
+      await assertMaySuperviseThesis([projectData.supervisorId, projectData.secondarySupervisorId], [projectData.facultyId]);
+
     // A real rename of the import's placeholder title lifts the final-
     // approval block; re-saving the placeholder text unchanged does not.
     if (projectData.titleIsPlaceholder === true && updateData.titleHe !== undefined
@@ -1334,6 +1340,7 @@ export const updateSupervisorProject = async (req: AuthenticatedRequest, res: Re
 
     return res.status(200).json({ success: true, message: 'Project updated successfully.' });
   } catch (error: any) {
+    if (error instanceof ThesisSupervisorError) return res.status(error.status).json({ message: L(req, error.en, error.he) });
     console.error('updateSupervisorProject Error:', error);
     return res.status(500).json({ message: L(req, 'Failed to update project.', 'עדכון הפרויקט נכשל.') });
   }

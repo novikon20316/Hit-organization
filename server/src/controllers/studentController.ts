@@ -1,3 +1,4 @@
+import { ThesisSupervisorError } from '../services/thesisSupervision.js';
 import admin from 'firebase-admin'
 import { Response } from 'express';
 import { AuthenticatedRequest, hasAnyRole } from '../middleware/auth.js';
@@ -338,6 +339,7 @@ export const joinProjectDirect = async (req: AuthenticatedRequest, res: Response
 
     return res.status(200).json({ success: true, message: 'Enrolled successfully.' });
   } catch (error: any) {
+    if (error instanceof ThesisSupervisorError) return res.status(error.status).json({ message: L(req, error.en, error.he) });
     console.error('joinProjectDirect error:', error);
     return res.status(500).json({ message: L(req, 'Failed to join project.', 'ההצטרפות לפרויקט נכשלה.') });
   }

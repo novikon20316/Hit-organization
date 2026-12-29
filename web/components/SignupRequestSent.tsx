@@ -21,8 +21,8 @@ export function SignupRequestSent() {
           <h1 className="mt-2 text-xl font-semibold text-ink">{he ? 'הבקשה נשלחה לאישור' : 'Your request was sent for approval'}</h1>
           <p className="mt-2 text-sm text-muted">
             {he
-              ? 'הרכז/ת המנהלי/ת של התוכנית יבדקו את הפרטים שלך. נשלח לך דוא"ל כשתתקבל החלטה, ועד אז לא ניתן להיכנס למערכת.'
-              : 'Your program’s administrative coordinator will check your details. We’ll email you once it’s decided; until then you can’t sign in.'}
+              ? 'הרכז/ת המנהלי/ת יבדקו את הפרטים שלך. נשלח לך דוא"ל כשתתקבל החלטה, ועד אז לא ניתן להיכנס למערכת.'
+              : 'The administrative coordinator will check your details. We’ll email you once it’s decided; until then you can’t sign in.'}
           </p>
           <Link href="/login" className="mt-5 inline-block text-sm text-primary hover:underline">
             {he ? 'חזרה להתחברות' : 'Back to sign in'}
