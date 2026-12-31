@@ -30,7 +30,8 @@ export function NumberDetailsModal({ title, rows, extraLabel, studentHref, onClo
   rows: NumberDetailRow[];
   /** Heading of the `extra` column; no column without it. */
   extraLabel?: string;
-  studentHref: (studentId: string) => string;
+  /** Omit for a role that may not open the student page: plain names. */
+  studentHref?: (studentId: string) => string;
   onClose: () => void;
 }) {
   const { lang } = useLanguage();
@@ -97,8 +98,9 @@ export function NumberDetailsModal({ title, rows, extraLabel, studentHref, onClo
                   <td className={td}>
                     {r.students.length === 0
                       ? <span className="text-muted">{he ? 'אין סטודנטים רשומים' : 'No enrolled students'}</span>
-                      : r.students.map((s) => (
-                        <Link key={s.id} href={studentHref(s.id)} className="block font-semibold text-primary hover:underline">{s.name || '—'}</Link>
+                      : r.students.map((s) => (studentHref
+                        ? <Link key={s.id} href={studentHref(s.id)} className="block font-semibold text-primary hover:underline">{s.name || '—'}</Link>
+                        : <span key={s.id} className="block font-semibold">{s.name || '—'}</span>
                       ))}
                   </td>
                   <td className={td}>{r.topic || '—'}</td>

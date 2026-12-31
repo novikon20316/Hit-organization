@@ -157,6 +157,10 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
     const majorProjects: Array<{
       id: string; major: string; titleHe: string; titleEn: string;
       studentNames: string[]; supervisorName: string;
+      students: Array<{ id: string; name: string }>;
+      currentMilestone: string; currentMilestoneHe: string;
+      /** ISO approval date when counted in "completed this year", else null. */
+      completedThisYearAt: string | null;
       active: boolean; stuck: boolean; completed: boolean; overdue: boolean;
       /** ms past the current milestone's due date; 0 when not overdue. */
       overdueMs: number;
@@ -182,10 +186,14 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
 
       const defenseMilestone = projectMilestones.find((m) => m.type === 'defense');
       const isCompleted = defenseMilestone?.status === 'coordinator_approved';
+      let completedThisYearAt: string | null = null;
       if (isCompleted) {
         summary.completed++;
         const approvedAt = defenseMilestone?.coordinatorApprovedAt;
-        if (approvedAt?.toDate?.().getFullYear() === currentYear) completedThisYear++;
+        if (approvedAt?.toDate?.().getFullYear() === currentYear) {
+          completedThisYear++;
+          completedThisYearAt = approvedAt.toDate().toISOString();
+        }
       }
 
       const dueMs = progress.current?.dueDate?.toDate?.().getTime();
@@ -194,6 +202,10 @@ export const getSchoolHeadDashboard = async (req: AuthenticatedRequest, res: Res
         titleHe: data.titleHe || data.titleEn || '', titleEn: data.titleEn || data.titleHe || '',
         studentNames: (data.enrolledStudentIds ?? []).map((sid: string) => usersById[sid] ?? 'Unknown'),
         supervisorName: data.supervisorId ? (usersById[data.supervisorId] ?? 'Unknown') : 'Unassigned',
+        students: (data.enrolledStudentIds ?? []).map((sid: string) => ({ id: sid, name: usersById[sid] ?? 'Unknown' })),
+        currentMilestone: progress.current?.nameEn ?? progress.current?.type ?? '',
+        currentMilestoneHe: progress.current?.nameHe ?? progress.current?.nameEn ?? progress.current?.type ?? '',
+        completedThisYearAt,
         active: data.status === 'active' || data.status === 'in_progress',
         stuck: progress.isStuck, completed: isCompleted, overdue: progress.isOverdue,
         overdueMs: progress.isOverdue && dueMs ? Math.max(0, Date.now() - dueMs) : 0,

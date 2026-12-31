@@ -1,17 +1,18 @@
 // app/grad_school_head/dashboard/cardRows.ts
-// The list behind each number card. Mobile copy: mobile/utils/headCardRows.ts.
+// The list behind each number card, also used by the school head's dashboard. Mobile copy: mobile/utils/headCardRows.ts.
 
 import type { NumberDetailRow } from '@/components/dashboard/NumberDetailsModal';
 
-/** One master's project (server gradSchoolHeadController.ts's facultyProjects). */
+/** One project (server gradSchoolHeadController.ts's facultyProjects,
+ *  schoolHeadController.ts's majorProjects). */
 export interface HeadProject {
   id: string;
   titleHe: string;
   titleEn: string;
   students?: Array<{ id: string; name: string }>;
   supervisorName: string;
-  currentMilestone: string;
-  currentMilestoneHe: string;
+  currentMilestone?: string;
+  currentMilestoneHe?: string;
   daysInStage: number;
   stuck: boolean;
   completedThisYearAt?: string | null;
@@ -30,7 +31,7 @@ export function headCardRows(projects: HeadProject[], card: HeadCard, lang: 'he'
     students: (p.students ?? []).map((s) => ({ id: s.id, name: personOrBlank(s.name) })),
     topic: lang === 'he' ? p.titleHe : p.titleEn,
     supervisor: personOrBlank(p.supervisorName),
-    milestone: lang === 'he' ? p.currentMilestoneHe : p.currentMilestone,
+    milestone: (lang === 'he' ? p.currentMilestoneHe : p.currentMilestone) ?? '',
     daysInStage: p.daysInStage,
   });
   switch (card) {

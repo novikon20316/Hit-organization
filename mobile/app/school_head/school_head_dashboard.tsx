@@ -27,6 +27,8 @@ import { GradSchoolHeadDashboardStyles } from '../../constants/styles';
 import { ap } from '../../constants/theme';
 import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
+import NumberDetailsModal from '@/components/NumberDetailsModal';
+import { headCardRows, type HeadCard } from '@/utils/headCardRows';
 import StudentsListSection from '@/components/StudentsListSection';
 import ChatbotFab from '@/components/ChatbotFab';
 import { HIT_FACULTIES } from '@/constants/faculties';
@@ -71,6 +73,7 @@ interface MajorProject {
   studentNames: string[]; supervisorName: string;
   active: boolean; stuck: boolean; completed: boolean; overdue: boolean;
   overdueMs: number; daysInStage: number;
+  students?: Array<{ id: string; name: string }>; currentMilestone?: string; currentMilestoneHe?: string; completedThisYearAt?: string | null;
 }
 type MajorCategory = 'all' | 'active' | 'stuck' | 'completed' | 'overdue';
 
@@ -158,7 +161,9 @@ export default function SchoolHeadDashboard() {
 
   type SchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'students';
   const SCHOOL_HEAD_TABS: SchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'students'];
-  const [activeTab] = useDashboardTab(SCHOOL_HEAD_TABS, 'overview');
+  const [activeTab, setActiveTab] = useDashboardTab(SCHOOL_HEAD_TABS, 'overview');
+  // The number card whose list is open.
+  const [openCard, setOpenCard] = useState<HeadCard | null>(null);
 
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [drill, setDrill] = useState<{ major: string; category: MajorCategory } | null>(null);
@@ -296,17 +301,26 @@ export default function SchoolHeadDashboard() {
       {/* Stats strip */}
       <View style={s.statsStrip}>
         {[
-          { label: lang === 'he' ? 'סה"כ פרויקטים' : 'Total Projects', value: data?.stats.totalStudents ?? 0, color: '#7C3AED' },
-          { label: tx('gradSchoolPendingApprovals', lang), value: data?.stats.pendingCount ?? 0, color: '#F59E0B' },
-          { label: tx('gradSchoolStuckStudents', lang),    value: data?.stats.stuckCount ?? 0,   color: '#EF4444' },
-          { label: lang === 'he' ? 'סיימו השנה' : 'Completed',  value: data?.stats.completedThisYear ?? 0, color: '#10B981' },
+          { label: lang === 'he' ? 'סה"כ פרויקטים' : 'Total Projects', value: data?.stats.totalStudents ?? 0, color: '#7C3AED', card: 'total' as const },
+          { label: tx('gradSchoolPendingApprovals', lang), value: data?.stats.pendingCount ?? 0, color: '#F59E0B', card: 'approvals' as const },
+          { label: tx('gradSchoolStuckStudents', lang),    value: data?.stats.stuckCount ?? 0,   color: '#EF4444', card: 'stuck' as const },
+          { label: lang === 'he' ? 'סיימו השנה' : 'Completed',  value: data?.stats.completedThisYear ?? 0, color: '#10B981', card: 'completed' as const },
         ].map(st => (
-          <View key={st.label} style={s.statCard}>
+          <Pressable key={st.label} style={s.statCard} onPress={() => (st.card === 'approvals' ? setActiveTab('approvals') : setOpenCard(st.card))} accessibilityRole="button" accessibilityLabel={`${st.label}: ${st.value}`}>
             <Text style={[s.statValue, { color: st.color }]}>{st.value}</Text>
             <Text style={s.statLabel} numberOfLines={2}>{st.label}</Text>
-          </View>
+          </Pressable>
         ))}
       </View>
+      {openCard && (
+        <NumberDetailsModal
+          title={openCard === 'total' ? (lang === 'he' ? 'סה"כ פרויקטים' : 'Total Projects') : openCard === 'stuck' ? tx('gradSchoolStuckStudents', lang) : lang === 'he' ? 'סיימו השנה' : 'Completed'}
+          rows={headCardRows(data?.majorProjects ?? [], openCard, lang)}
+          extraLabel={openCard === 'completed' ? (lang === 'he' ? 'תאריך סיום' : 'Completed on') : undefined}
+          lang={lang}
+          onClose={() => setOpenCard(null)}
+        />
+      )}
 
       <ScrollView
         contentContainerStyle={s.scroll}

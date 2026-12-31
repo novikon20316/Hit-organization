@@ -31,7 +31,8 @@ export default function NumberDetailsModal({ title, rows, extraLabel, lang, onOp
   /** Heading of the `extra` column; no column without it. */
   extraLabel?: string;
   lang: Lang;
-  onOpenStudent: (studentId: string) => void;
+  /** Omit for a role that may not open the student page: plain names. */
+  onOpenStudent?: (studentId: string) => void;
   onClose: () => void;
 }) {
   const isRtl = lang === 'he';
@@ -81,11 +82,11 @@ export default function NumberDetailsModal({ title, rows, extraLabel, lang, onOp
                   ? <Cell isRtl={isRtl} muted>{isRtl ? 'אין סטודנטים רשומים' : 'No enrolled students'}</Cell>
                   : (
                     <>
-                      {r.students.map((s) => (
+                      {r.students.map((s) => (!onOpenStudent ? <Cell key={s.id} isRtl={isRtl} bold>{s.name || '—'}</Cell> : (
                         <Pressable key={s.id} onPress={() => onOpenStudent(s.id)} accessibilityRole="link" hitSlop={4}>
                           <Text style={{ fontSize: 13, fontWeight: '700', color: ap.primary, textAlign: isRtl ? 'right' : 'left' }}>{s.name || '—'}</Text>
                         </Pressable>
-                      ))}
+                      )))}
                     </>
                   )),
               },

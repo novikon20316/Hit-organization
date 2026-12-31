@@ -31,6 +31,8 @@ import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { ExaminerEscalationPanel } from '@/components/ExaminerEscalationPanel';
 import { PendingSignoffsWidget } from '@/components/dashboard/PendingSignoffsWidget';
 import { StudentsListTab } from '@/components/students/StudentsListTab';
+import { NumberDetailsModal } from '@/components/dashboard/NumberDetailsModal';
+import { headCardRows, type HeadCard } from '@/app/grad_school_head/dashboard/cardRows';
 
 const SCHOOL_HEAD_ROLES: AppRole[] = ['school_head', 'system_admin'];
 
@@ -82,6 +84,10 @@ interface MajorProject {
   overdue: boolean;
   overdueMs: number;
   daysInStage: number;
+  students?: Array<{ id: string; name: string }>;
+  currentMilestone?: string;
+  currentMilestoneHe?: string;
+  completedThisYearAt?: string | null;
 }
 type MajorCategory = 'all' | 'active' | 'stuck' | 'completed' | 'overdue';
 const MAJOR_CATEGORY_LABEL: Record<MajorCategory, { he: string; en: string }> = {
@@ -214,6 +220,8 @@ function SchoolHeadDashboardContent() {
   const tab: SchoolHeadTab = isSchoolHeadTab(paramTab) ? paramTab : 'overview';
 
   const [headName, setHeadName] = useState('');
+  // The number card whose list is open.
+  const [openCard, setOpenCard] = useState<HeadCard | null>(null);
   const [noScopeAssigned, setNoScopeAssigned] = useState(false);
   const [assignedMajors, setAssignedMajors] = useState<string[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
@@ -360,11 +368,19 @@ function SchoolHeadDashboardContent() {
       )}
 
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard value={stats.totalStudents} label={lang === 'he' ? 'סה"כ פרויקטים' : 'Total Projects'} color="#6E5A99" href="/school_head/dashboard?tab=overview" />
+        <StatCard value={stats.totalStudents} label={lang === 'he' ? 'סה"כ פרויקטים' : 'Total Projects'} color="#6E5A99" onClick={() => setOpenCard('total')} />
         <StatCard value={stats.pendingCount} label={lang === 'he' ? 'ממתינים לאישור' : 'Pending Approvals'} color="var(--accent)" href="/school_head/dashboard?tab=approvals" />
-        <StatCard value={stats.stuckCount} label={lang === 'he' ? 'תקועים' : 'Stuck'} color="var(--danger)" href="/school_head/dashboard?tab=stuck" />
-        <StatCard value={stats.completedThisYear} label={lang === 'he' ? 'סיימו השנה' : 'Completed'} color="var(--success)" href="/school_head/dashboard?tab=grades" />
+        <StatCard value={stats.stuckCount} label={lang === 'he' ? 'תקועים' : 'Stuck'} color="var(--danger)" onClick={() => setOpenCard('stuck')} />
+        <StatCard value={stats.completedThisYear} label={lang === 'he' ? 'סיימו השנה' : 'Completed'} color="var(--success)" onClick={() => setOpenCard('completed')} />
       </div>
+      {openCard && (
+        <NumberDetailsModal
+          title={openCard === 'total' ? (lang === 'he' ? 'סה"כ פרויקטים' : 'Total Projects') : openCard === 'stuck' ? (lang === 'he' ? 'תקועים' : 'Stuck') : lang === 'he' ? 'סיימו השנה' : 'Completed'}
+          rows={headCardRows(majorProjects, openCard, lang)}
+          extraLabel={openCard === 'completed' ? (lang === 'he' ? 'תאריך סיום' : 'Completed on') : undefined}
+          onClose={() => setOpenCard(null)}
+        />
+      )}
 
       <PendingSignoffsWidget />
 
@@ -602,7 +618,7 @@ export default function SchoolHeadDashboardPage() {
   );
 }
 
-function StatCard({ value, label, color, href }: { value: number; label: string; color: string; href?: string }) {
+function StatCard({ value, label, color, href, onClick }: { value: number; label: string; color: string; href?: string; onClick?: () => void }) {
   const content = (
     <>
       <div className="text-2xl font-semibold" style={{ color }}>
@@ -611,13 +627,10 @@ function StatCard({ value, label, color, href }: { value: number; label: string;
       <div className="text-xs text-grad-school-head-on-surface-variant">{label}</div>
     </>
   );
-  return href ? (
-    <Link href={href} className="rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4 transition-colors hover:border-grad-school-head-primary">
-      {content}
-    </Link>
-  ) : (
-    <div className="rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4">{content}</div>
-  );
+  const className = 'rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4 transition-colors hover:border-grad-school-head-primary text-start';
+  return href
+    ? <Link href={href} className={className}>{content}</Link>
+    : <button type="button" onClick={onClick} aria-haspopup="dialog" className={className}>{content}</button>;
 }
 
 function MiniStat({ value, label, color, onClick, selected }: { value: number; label: string; color?: string; onClick?: () => void; selected?: boolean }) {

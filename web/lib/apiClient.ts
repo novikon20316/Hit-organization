@@ -3493,6 +3493,7 @@ export const apiClient = {
       majorProjects?: Array<{
         id: string; major: string; titleHe: string; titleEn: string;
         studentNames: string[]; supervisorName: string;
+        students?: Array<{ id: string; name: string }>; currentMilestone?: string; currentMilestoneHe?: string; completedThisYearAt?: string | null;
         active: boolean; stuck: boolean; completed: boolean; overdue: boolean;
         overdueMs: number; daysInStage: number;
       }>;
