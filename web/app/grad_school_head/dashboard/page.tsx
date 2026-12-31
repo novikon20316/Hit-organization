@@ -47,6 +47,8 @@ import {
   UNGRADED_TAB_FIELD_GUIDE, UNGRADED_TAB_GUIDE_KEY,
 } from './fieldGuide';
 import { NewProjectModal } from './NewProjectModal';
+import { NumberDetailsModal } from '@/components/dashboard/NumberDetailsModal';
+import { headCardRows, type HeadCard, type HeadProject } from './cardRows';
 import type { AdminUserRecord } from '@/app/admin/panel/types';
 
 const GRAD_SCHOOL_HEAD_ROLES: AppRole[] = ['grad_school_head', 'system_admin'];
@@ -156,6 +158,9 @@ function GradSchoolHeadDashboardContent() {
   const statusFilter: StatusFilter = isStatusFilter(paramShow) ? paramShow : 'all';
   const studentTable = useStudentTable('grad_school_head', isAllowed && tab === 'overview');
   const [headName, setHeadName] = useState('');
+  // Every project the number cards count, and the card whose list is open.
+  const [headProjects, setHeadProjects] = useState<HeadProject[]>([]);
+  const [openCard, setOpenCard] = useState<HeadCard | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [stuckStudents, setStuckStudents] = useState<StuckStudent[]>([]);
   const [examinerLoad, setExaminerLoad] = useState<ExaminerLoad[]>([]);
@@ -183,6 +188,7 @@ function GradSchoolHeadDashboardContent() {
       const data = await apiClient.getGradSchoolHeadDashboard(firebaseUser.uid);
       setHeadName(data.headName ?? '');
       setApprovals(data.pendingApprovals ?? []);
+      setHeadProjects(data.facultyProjects ?? []);
       setStuckStudents(data.stuckStudents ?? []);
       setExaminerLoad(data.examinerLoad ?? []);
       setApprovedFinalGrades(data.approvedFinalGrades ?? []);
@@ -337,11 +343,20 @@ function GradSchoolHeadDashboardContent() {
       {!TABS_WITHOUT_SUMMARY.includes(tab) && (
         <>
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard value={stats.totalMasters} label={t('gradSchoolMastersOverview')} color="#6E5A99" href="/grad_school_head/dashboard?tab=overview" />
+            <StatCard value={stats.totalMasters} label={t('gradSchoolMastersOverview')} color="#6E5A99" onClick={() => setOpenCard('total')} />
             <StatCard value={stats.pendingCount} label={t('gradSchoolPendingApprovals')} color="var(--accent)" href="/grad_school_head/dashboard?tab=approvals" />
-            <StatCard value={stats.stuckCount} label={t('gradSchoolStuckStudents')} color="var(--danger)" href="/grad_school_head/dashboard?tab=stuck" />
-            <StatCard value={stats.completedThisYear} label={lang === 'he' ? 'סיימו השנה' : 'Completed'} color="var(--success)" href="/grad_school_head/dashboard?tab=grades" />
+            <StatCard value={stats.stuckCount} label={t('gradSchoolStuckStudents')} color="var(--danger)" onClick={() => setOpenCard('stuck')} />
+            <StatCard value={stats.completedThisYear} label={lang === 'he' ? 'סיימו השנה' : 'Completed'} color="var(--success)" onClick={() => setOpenCard('completed')} />
           </div>
+          {openCard && (
+            <NumberDetailsModal
+              title={openCard === 'total' ? t('gradSchoolMastersOverview') : openCard === 'stuck' ? t('gradSchoolStuckStudents') : lang === 'he' ? 'סיימו השנה' : 'Completed'}
+              rows={headCardRows(headProjects, openCard, lang)}
+              extraLabel={openCard === 'completed' ? (lang === 'he' ? 'תאריך סיום' : 'Completed on') : undefined}
+              studentHref={(id) => `/administrative_coordinator/dashboard/students/${id}?from=${encodeURIComponent(`/grad_school_head/dashboard?tab=${tab}`)}&fromLabel=${encodeURIComponent(lang === 'he' ? 'לוח הבקרה' : 'the dashboard')}`}
+              onClose={() => setOpenCard(null)}
+            />
+          )}
         </>
       )}
 
@@ -621,7 +636,8 @@ export default function GradSchoolHeadDashboardPage() {
   );
 }
 
-function StatCard({ value, label, color, href }: { value: number; label: string; color: string; href?: string }) {
+function StatCard({ value, label, color, href, onClick }: { value: number; label: string; color: string; href?: string; onClick?: () => void }) {
+  const className = 'rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4 text-start transition-colors hover:border-grad-school-head-primary';
   const content = (
     <>
       <div className="text-2xl font-semibold" style={{ color }}>
@@ -630,13 +646,9 @@ function StatCard({ value, label, color, href }: { value: number; label: string;
       <div className="text-xs text-grad-school-head-on-surface-variant">{label}</div>
     </>
   );
-  return href ? (
-    <Link href={href} className="rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4 transition-colors hover:border-grad-school-head-primary">
-      {content}
-    </Link>
-  ) : (
-    <div className="rounded-grad-school-head border border-grad-school-head-outline-variant bg-grad-school-head-surface-container-lowest p-4">{content}</div>
-  );
+  return href
+    ? <Link href={href} className={className}>{content}</Link>
+    : <button type="button" onClick={onClick} aria-haspopup="dialog" className={className}>{content}</button>;
 }
 
 function MiniStat({ value, label, color, href }: { value: number; label: string; color?: string; href?: string }) {

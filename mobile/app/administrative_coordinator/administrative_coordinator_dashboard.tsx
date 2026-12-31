@@ -30,6 +30,8 @@ import { AdministrativeCoordinatorDashboardStyles, AdministrativeCoordinatorModa
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import type { AppUser } from '@/types';
 import type { DatePickParticipant } from '@/utils/defenseDatePicks';
+import NumberDetailsModal from '@/components/NumberDetailsModal';
+import { coordinatorCardRows, COORDINATOR_CARD_EXTRA, type CoordinatorCard } from '@/utils/coordinatorCardRows';
 import StudentProgressTable, { useStudentTable, type StatusFilter } from '@/components/StudentProgressTable';
 import ChatbotFab from '@/components/ChatbotFab';
 import { useDashboardModal, useDashboardTab } from '@/hooks/useDashboardParams';
@@ -63,6 +65,14 @@ function logisticsGuideEntry(key: string) {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+const CARD_TITLE: Record<CoordinatorCard, { he: string; en: string }> = {
+  students: { he: 'סטודנטים', en: 'Students' },
+  active: { he: 'פעילות', en: 'Active' },
+  defenses: { he: 'הגנות מתוכננות', en: 'Defenses' },
+  overdue: { he: 'באיחור', en: 'Overdue' },
+  stuck: { he: 'תקועים (מעל 30 יום בשלב)', en: 'Stuck (30+ days in stage)' },
+};
+
 interface ProjectGroup {
   id:              string;
   projectTitle:    string;
@@ -75,6 +85,7 @@ interface ProjectGroup {
   trackType:       'bachelor_project' | 'masters_project';
   members:         Array<{ uid: string; name: string; email: string; phoneNumber: string | null }>;
   currentMilestone:string;
+  currentMilestoneHe?: string;
   // Real milestone doc id (as opposed to the display label above) and the
   // project's already-assigned internal examiners — both needed so
   // SendExaminerModal below can invite an external examiner via the real
@@ -97,6 +108,8 @@ interface ProjectGroup {
   defenseDatePick?: { status: string; participants: DatePickParticipant[] } | null;
   submissionsCount:number;
   overdueCount:    number;
+  /** Which milestones are late. */
+  overdueMilestones?: Array<{ nameHe: string; nameEn: string; dueDate: string | null }>;
   isOverdue:       boolean;
   /** Too long in the current stage, due date or not. */
   isStuck?:        boolean;
@@ -578,6 +591,8 @@ export default function ProjectCoordinatorDashboard() {
   const [groupsView, setGroupsView] = useState<'students' | 'supervisors'>('students');
   const [studentStatusFilter, setStudentStatusFilter] = useState<StatusFilter>('all');
   const [showBulkDueDate, setShowBulkDueDate] = useState(false);
+  // The number card whose list is open.
+  const [openCard, setOpenCard] = useState<CoordinatorCard | null>(null);
 
   // ── Students Report tab ───────────────────────────────────────────────────
   // Lets a notification's "Go to dashboard" deep-link land on a specific tab
@@ -1090,20 +1105,30 @@ export default function ProjectCoordinatorDashboard() {
             label: lang === 'he'
               ? `סטודנטים${studentCount !== (data?.stats.totalGroups ?? 0) ? ` (${data?.stats.totalGroups ?? 0} קבוצות)` : ''}`
               : `Students${studentCount !== (data?.stats.totalGroups ?? 0) ? ` (${data?.stats.totalGroups ?? 0} groups)` : ''}`,
-            value: studentCount, color: '#F59E0B',
+            value: studentCount, color: '#F59E0B', card: 'students' as CoordinatorCard,
           },
-          { label: lang === 'he' ? 'פעילות' : 'Active',           value: data?.stats.activeGroups     ?? 0, color: '#10B981' },
-          { label: lang === 'he' ? 'הגנות מתוכננות' : 'Defenses', value: data?.stats.scheduledDefenses ?? 0, color: '#2E86FF' },
-          { label: lang === 'he' ? 'באיחור' : 'Overdue',          value: data?.stats.overdueGroups    ?? 0, color: '#EF4444' },
+          { label: lang === 'he' ? 'פעילות' : 'Active',           value: data?.stats.activeGroups     ?? 0, color: '#10B981', card: 'active' as CoordinatorCard },
+          { label: lang === 'he' ? 'הגנות מתוכננות' : 'Defenses', value: data?.stats.scheduledDefenses ?? 0, color: '#2E86FF', card: 'defenses' as CoordinatorCard },
+          { label: lang === 'he' ? 'באיחור' : 'Overdue',          value: data?.stats.overdueGroups    ?? 0, color: '#EF4444', card: 'overdue' as CoordinatorCard },
           // Over 30 days in the current stage, due date or not — the heads' "stuck".
-          { label: lang === 'he' ? 'תקועים' : 'Stuck',            value: data?.stats.stuckGroups      ?? 0, color: '#B45309' },
+          { label: lang === 'he' ? 'תקועים' : 'Stuck',            value: data?.stats.stuckGroups      ?? 0, color: '#B45309', card: 'stuck' as CoordinatorCard },
         ].map(st => (
-          <View key={st.label} style={s.statCard}>
+          <Pressable key={st.label} style={s.statCard} onPress={() => setOpenCard(st.card)} accessibilityRole="button" accessibilityLabel={`${st.label}: ${st.value}`}>
             <Text style={[s.statValue, { color: st.color }]}>{st.value}</Text>
             <Text style={s.statLabel} numberOfLines={2}>{st.label}</Text>
-          </View>
+          </Pressable>
         ))}
       </View>
+      {openCard && (
+        <NumberDetailsModal
+          title={CARD_TITLE[openCard][lang]}
+          rows={coordinatorCardRows(allGroups, openCard, lang)}
+          extraLabel={COORDINATOR_CARD_EXTRA[openCard]?.[lang]}
+          lang={lang}
+          onOpenStudent={(uid) => { setOpenCard(null); router.push(`/administrative_coordinator/students/${uid}` as any); }}
+          onClose={() => setOpenCard(null)}
+        />
+      )}
 
       <ScrollView
         contentContainerStyle={s.scroll}

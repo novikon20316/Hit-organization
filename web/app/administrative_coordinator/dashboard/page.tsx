@@ -13,7 +13,6 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { defenseModeIcon, defenseModeLabel, resolveDefenseMode, showsDefensePlace } from '@/lib/defenseDisplay';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useRequireRole } from '@/hooks/useRequireRole';
@@ -53,6 +52,8 @@ import { UnsavedChangesGuard } from '@/lib/unsavedChanges';
 import { MilestoneFilePanel } from '@/components/MilestoneFilePanel';
 import { downloadFile, fileNameFromUrl } from '@/lib/fileClickPreview';
 import type { ProjectGroup, MemberMilestoneGrade } from './types';
+import { NumberDetailsModal } from '@/components/dashboard/NumberDetailsModal';
+import { coordinatorCardRows, COORDINATOR_CARD_EXTRA, type CoordinatorCard } from './cardRows';
 import { MILESTONE_LABEL as MILESTONE_TYPE_LABEL } from '@/app/coordinator/home/types';
 import { milestoneDisplayName } from '@/lib/milestoneLabel';
 import { STATUS_CONFIG, STATUS_LABEL, type MilestoneStatus } from '@/app/student/home/types';
@@ -60,6 +61,14 @@ import { nameMatches, contactMatches } from '@/lib/personName';
 import { supervisorsText, yearSemesterText } from '@/lib/projectCardInfo';
 
 const ADMIN_COORDINATOR_ROLES: AppRole[] = ['administrative_secretary', 'system_admin'];
+
+const CARD_TITLE: Record<CoordinatorCard, { he: string; en: string }> = {
+  students: { he: 'סטודנטים', en: 'Students' },
+  active: { he: 'פעילות', en: 'Active' },
+  defenses: { he: 'הגנות מתוכננות', en: 'Defenses' },
+  overdue: { he: 'באיחור', en: 'Overdue' },
+  stuck: { he: 'תקועים (מעל 30 יום בשלב)', en: 'Stuck (30+ days in stage)' },
+};
 
 // Was a hardcoded 3-bucket (done/submitted/else) scheme that had no idea
 // about the defense-panel statuses (examiners_assigned, awaiting_defense_date,
@@ -284,6 +293,8 @@ function AdministrativeCoordinatorDashboardContent() {
   const [loadError, setLoadError] = useState('');
   const [noScopeAssigned, setNoScopeAssigned] = useState(false);
 
+  // The number card whose list is open.
+  const [openCard, setOpenCard] = useState<CoordinatorCard | null>(null);
   const [search, setSearch] = useState('');
   const [filterTrack, setFilterTrack] = useState<'all' | 'bachelor_project' | 'masters_project'>('all');
   const [filterOverdue, setFilterOverdue] = useState(false);
@@ -429,14 +440,26 @@ function AdministrativeCoordinatorDashboardContent() {
             ? `סטודנטים${studentCount !== stats.totalGroups ? ` (${stats.totalGroups} קבוצות)` : ''}`
             : `Students${studentCount !== stats.totalGroups ? ` (${stats.totalGroups} groups)` : ''}`}
           color={facultyColor}
-          href="/administrative_coordinator/dashboard?tab=groups"
+          onClick={() => setOpenCard('students')}
         />
-        <StatCard value={stats.activeGroups} label={lang === 'he' ? 'פעילות' : 'Active'} color="var(--success)" href="/administrative_coordinator/dashboard?tab=groups" />
-        <StatCard value={stats.scheduledDefenses} label={lang === 'he' ? 'הגנות מתוכננות' : 'Defenses'} color="#3E6C8C" href="/administrative_coordinator/dashboard?tab=groups" />
-        <StatCard value={stats.overdueGroups} label={lang === 'he' ? 'באיחור' : 'Overdue'} color="var(--danger)" href="/administrative_coordinator/dashboard?tab=groups" />
+        <StatCard value={stats.activeGroups} label={lang === 'he' ? 'פעילות' : 'Active'} color="var(--success)" onClick={() => setOpenCard('active')} />
+        <StatCard value={stats.scheduledDefenses} label={lang === 'he' ? 'הגנות מתוכננות' : 'Defenses'} color="#3E6C8C" onClick={() => setOpenCard('defenses')} />
+        <StatCard value={stats.overdueGroups} label={lang === 'he' ? 'באיחור' : 'Overdue'} color="var(--danger)" onClick={() => setOpenCard('overdue')} />
         {/* Over 30 days in the current stage, due date or not — the heads' "stuck". */}
-        <StatCard value={stats.stuckGroups} label={lang === 'he' ? 'תקועים (מעל 30 יום בשלב)' : 'Stuck (30+ days in stage)'} color="#B45309" href="/administrative_coordinator/dashboard?tab=groups" />
+        <StatCard value={stats.stuckGroups} label={lang === 'he' ? 'תקועים (מעל 30 יום בשלב)' : 'Stuck (30+ days in stage)'} color="#B45309" onClick={() => setOpenCard('stuck')} />
       </div>
+      {openCard && (
+        <NumberDetailsModal
+          title={CARD_TITLE[openCard][lang]}
+          rows={coordinatorCardRows(groups, openCard, lang)}
+          extraLabel={COORDINATOR_CARD_EXTRA[openCard]?.[lang]}
+          studentHref={(uid) => {
+            const back = studentReturn();
+            return `/administrative_coordinator/dashboard/students/${uid}?from=${encodeURIComponent(back.from)}&fromLabel=${encodeURIComponent(activeTab === 'groups' ? back.label : (lang === 'he' ? 'לוח הבקרה' : 'the dashboard'))}`;
+          }}
+          onClose={() => setOpenCard(null)}
+        />
+      )}
 
       <PendingSignoffsWidget />
 
@@ -826,20 +849,13 @@ export default function AdministrativeCoordinatorDashboardPage() {
   );
 }
 
-function StatCard({ value, label, color, href }: { value: number; label: string; color: string; href?: string }) {
-  const content = (
-    <>
+function StatCard({ value, label, color, onClick }: { value: number; label: string; color: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-haspopup="dialog" className="rounded-[var(--radius)] border border-line bg-surface p-4 text-start transition-colors hover:border-primary">
       <div className="text-2xl font-semibold" style={{ color }}>
         {value}
       </div>
       <div className="text-xs text-muted">{label}</div>
-    </>
-  );
-  return href ? (
-    <Link href={href} className="rounded-[var(--radius)] border border-line bg-surface p-4 transition-colors hover:border-primary">
-      {content}
-    </Link>
-  ) : (
-    <div className="rounded-[var(--radius)] border border-line bg-surface p-4">{content}</div>
+    </button>
   );
 }

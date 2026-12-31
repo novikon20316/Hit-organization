@@ -21,6 +21,8 @@ import { ap } from '../../constants/theme';
 import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import ManagedStaffSection, { type ManagedStaffRecord } from '@/components/ManagedStaffSection';
+import NumberDetailsModal from '@/components/NumberDetailsModal';
+import { headCardRows, type HeadCard, type HeadProject } from '@/utils/headCardRows';
 import StudentProgressTable, { FacultyCountsTable, useStudentTable, type StatusFilter } from '@/components/StudentProgressTable';
 import StudentsListSection from '@/components/StudentsListSection';
 import { DELEGATE_MANAGEABLE_ROLES } from '@/firebase/roles';
@@ -86,6 +88,7 @@ interface DashboardData {
   stuckStudents:     StuckStudent[];
   examinerLoad:      ExaminerLoad[];
   approvedFinalGrades: ApprovedFinalGrade[];
+  facultyProjects?:  HeadProject[];
   stats: {
     totalMasters:      number;
     pendingCount:      number;
@@ -126,9 +129,11 @@ export default function GradSchoolHeadDashboard() {
   // web dashboard already supports.
   type GradSchoolHeadTab = 'overview' | 'approvals' | 'stuck' | 'examiners' | 'grades' | 'staff' | 'students' | 'supervisors';
   const GRAD_SCHOOL_HEAD_TABS: GradSchoolHeadTab[] = ['overview', 'approvals', 'stuck', 'examiners', 'grades', 'staff', 'students', 'supervisors'];
-  const [activeTab] = useDashboardTab(GRAD_SCHOOL_HEAD_TABS, 'overview');
+  const [activeTab, setActiveTab] = useDashboardTab(GRAD_SCHOOL_HEAD_TABS, 'overview');
   // A faculty opened from the overview closes when the user leaves that tab.
   const [overviewFaculty, setOverviewFaculty] = useState<string | null>(null);
+  // The number card whose list is open.
+  const [openCard, setOpenCard] = useState<HeadCard | null>(null);
   const [overviewStatus, setOverviewStatus] = useState<StatusFilter>('all');
   const studentTable = useStudentTable('grad_school_head', activeTab === 'overview');
   useEffect(() => () => { setOverviewFaculty(null); setOverviewStatus('all'); }, [activeTab]);
@@ -454,17 +459,27 @@ export default function GradSchoolHeadDashboard() {
       {!showsPeople && (
       <View style={s.statsStrip}>
         {[
-          { label: tx('gradSchoolMastersOverview', lang), value: data?.stats.totalMasters ?? 0, color: '#7C3AED' },
-          { label: tx('gradSchoolPendingApprovals', lang), value: data?.stats.pendingCount ?? 0, color: '#F59E0B' },
-          { label: tx('gradSchoolStuckStudents', lang),    value: data?.stats.stuckCount ?? 0,   color: '#EF4444' },
-          { label: lang === 'he' ? 'סיימו השנה' : 'Completed',  value: data?.stats.completedThisYear ?? 0, color: '#10B981' },
+          { label: tx('gradSchoolMastersOverview', lang), value: data?.stats.totalMasters ?? 0, color: '#7C3AED', card: 'total' as const },
+          { label: tx('gradSchoolPendingApprovals', lang), value: data?.stats.pendingCount ?? 0, color: '#F59E0B', card: 'approvals' as const },
+          { label: tx('gradSchoolStuckStudents', lang),    value: data?.stats.stuckCount ?? 0,   color: '#EF4444', card: 'stuck' as const },
+          { label: lang === 'he' ? 'סיימו השנה' : 'Completed',  value: data?.stats.completedThisYear ?? 0, color: '#10B981', card: 'completed' as const },
         ].map(st => (
-          <View key={st.label} style={s.statCard}>
+          <Pressable key={st.label} style={s.statCard} onPress={() => (st.card === 'approvals' ? setActiveTab('approvals') : setOpenCard(st.card))} accessibilityRole="button" accessibilityLabel={`${st.label}: ${st.value}`}>
             <Text style={[s.statValue, { color: st.color }]}>{st.value}</Text>
             <Text style={s.statLabel} numberOfLines={2}>{st.label}</Text>
-          </View>
+          </Pressable>
         ))}
       </View>
+      )}
+      {openCard && (
+        <NumberDetailsModal
+          title={openCard === 'total' ? tx('gradSchoolMastersOverview', lang) : openCard === 'stuck' ? tx('gradSchoolStuckStudents', lang) : lang === 'he' ? 'סיימו השנה' : 'Completed'}
+          rows={headCardRows(data?.facultyProjects ?? [], openCard, lang)}
+          extraLabel={openCard === 'completed' ? (lang === 'he' ? 'תאריך סיום' : 'Completed on') : undefined}
+          lang={lang}
+          onOpenStudent={(id) => { setOpenCard(null); router.push(`/administrative_coordinator/students/${id}` as any); }}
+          onClose={() => setOpenCard(null)}
+        />
       )}
 
       <ScrollView

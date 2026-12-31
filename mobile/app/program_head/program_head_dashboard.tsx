@@ -22,6 +22,8 @@ import { ap } from '../../constants/theme';
 import { ExceptionalActionQueue } from '@/components/ExceptionalActionQueue';
 import { PendingSignoffsWidget } from '@/components/PendingSignoffsWidget';
 import { TrackChangeControl } from '@/components/TrackChangeControl';
+import NumberDetailsModal from '@/components/NumberDetailsModal';
+import { programCardRows, type ProgramCard } from '@/utils/programCardRows';
 import DataTable, { Cell } from '@/components/ui/DataTable';
 import ManagedStaffSection, { type ManagedStaffRecord } from '@/components/ManagedStaffSection';
 import { DELEGATE_MANAGEABLE_ROLES } from '@/firebase/roles';
@@ -42,6 +44,8 @@ interface StudentRow {
   uid:              string;
   projectId:        string;
   studentName:      string;
+  titleHe?:         string;
+  titleEn?:         string;
   trackType:        'thesis' | 'masters_project';
   supervisorName:   string;
   currentMilestone: string;
@@ -98,7 +102,9 @@ export default function ProgramHeadDashboard() {
   // portal; a program_head who also supervises switches roles to reach it.
   type ProgramHeadTab = 'students' | 'approvals' | 'supervisors' | 'staff';
   const PROGRAM_HEAD_TABS: ProgramHeadTab[] = ['students', 'approvals', 'supervisors', 'staff'];
-  const [activeTab] = useDashboardTab(PROGRAM_HEAD_TABS, 'students');
+  const [activeTab, setActiveTab] = useDashboardTab(PROGRAM_HEAD_TABS, 'students');
+  // The number card whose list is open.
+  const [openCard, setOpenCard] = useState<ProgramCard | null>(null);
   // Own-faculty staff this role can now manage directly (see
   // server/src/config/permissionScopes.ts's DELEGATE_ADMIN_ROLES) — a
   // separate endpoint from the read-only dashboard data above, since
@@ -264,17 +270,27 @@ export default function ProgramHeadDashboard() {
       {/* Stats strip */}
       <View style={s.statsStrip}>
         {[
-          { label: lang === 'he' ? 'סה"כ' : 'Total',     value: data?.stats.totalStudents  ?? 0, color: '#0EA5E9' },
-          { label: lang === 'he' ? 'פעילים' : 'Active',   value: data?.stats.activeStudents ?? 0, color: '#10B981' },
-          { label: lang === 'he' ? 'באיחור' : 'Overdue',  value: data?.stats.overdueCount   ?? 0, color: '#EF4444' },
-          { label: lang === 'he' ? 'ממתינים' : 'Pending', value: data?.stats.pendingCount   ?? 0, color: '#F59E0B' },
+          { label: lang === 'he' ? 'סה"כ' : 'Total',     value: data?.stats.totalStudents  ?? 0, color: '#0EA5E9', card: 'total' as const },
+          { label: lang === 'he' ? 'פעילים' : 'Active',   value: data?.stats.activeStudents ?? 0, color: '#10B981', card: 'active' as const },
+          { label: lang === 'he' ? 'באיחור' : 'Overdue',  value: data?.stats.overdueCount   ?? 0, color: '#EF4444', card: 'overdue' as const },
+          { label: lang === 'he' ? 'ממתינים' : 'Pending', value: data?.stats.pendingCount   ?? 0, color: '#F59E0B', card: 'approvals' as const },
         ].map(st => (
-          <View key={st.label} style={s.statCard}>
+          <Pressable key={st.label} style={s.statCard} onPress={() => (st.card === 'approvals' ? setActiveTab('approvals') : setOpenCard(st.card))} accessibilityRole="button" accessibilityLabel={`${st.label}: ${st.value}`}>
             <Text style={[s.statValue, { color: st.color }]}>{st.value}</Text>
             <Text style={s.statLabel}>{st.label}</Text>
-          </View>
+          </Pressable>
         ))}
       </View>
+      {openCard && (
+        <NumberDetailsModal
+          title={openCard === 'total' ? (lang === 'he' ? 'סה"כ' : 'Total') : openCard === 'active' ? (lang === 'he' ? 'פעילים' : 'Active') : (lang === 'he' ? 'באיחור' : 'Overdue')}
+          rows={programCardRows(data?.students ?? [], openCard, lang)}
+          extraLabel={lang === 'he' ? 'תאריך יעד' : 'Due date'}
+          lang={lang}
+          onOpenStudent={(id) => { setOpenCard(null); router.push({ pathname: '/administrative_coordinator/students/[studentId]', params: { studentId: id, lang } } as any); }}
+          onClose={() => setOpenCard(null)}
+        />
+      )}
 
       <ScrollView
         contentContainerStyle={s.scroll}

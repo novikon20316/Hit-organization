@@ -164,6 +164,8 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
       active: boolean;
       stuck: boolean;
       completed: boolean;
+      /** ISO approval date when counted in "completed this year", else null. */
+      completedThisYearAt: string | null;
       overdue: boolean;
     }> = [];
 
@@ -188,10 +190,14 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
 
       const defenseMilestone = projectMilestones.find((m) => m.type === 'defense');
       const isCompleted = defenseMilestone?.status === 'coordinator_approved';
+      let completedThisYearAt: string | null = null;
       if (isCompleted) {
         summary.completed++;
         const approvedAt = defenseMilestone?.coordinatorApprovedAt;
-        if (approvedAt?.toDate?.().getFullYear() === currentYear) completedThisYear++;
+        if (approvedAt?.toDate?.().getFullYear() === currentYear) {
+          completedThisYear++;
+          completedThisYearAt = approvedAt.toDate().toISOString();
+        }
       }
 
       const isActive = data.status === 'active' || data.status === 'in_progress';
@@ -213,6 +219,7 @@ export const getGradSchoolHeadDashboard = async (req: AuthenticatedRequest, res:
         active: isActive,
         stuck: progress.isStuck,
         completed: isCompleted,
+        completedThisYearAt,
         overdue: progress.isOverdue,
       });
 

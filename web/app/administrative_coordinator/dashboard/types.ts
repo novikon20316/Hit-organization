@@ -34,6 +34,7 @@ export interface ProjectGroup {
   trackType: 'bachelor_project' | 'masters_project';
   members: Array<{ uid: string; name: string; email: string; phoneNumber: string | null; milestones: MemberMilestoneGrade[] }>;
   currentMilestone: string;
+  currentMilestoneHe?: string;
   currentMilestoneId: string | null;
   existingExaminerIds: string[];
   primaryStatus: string;
@@ -50,6 +51,8 @@ export interface ProjectGroup {
   defenseDatePick?: { status: string; participants: DatePickParticipant[] } | null;
   submissionsCount: number;
   overdueCount: number;
+  /** Which milestones are late. */
+  overdueMilestones?: Array<{ nameHe: string; nameEn: string; dueDate: string | null }>;
   isOverdue: boolean;
   /** Over 30 days in the current stage, due date or not. */
   isStuck?: boolean;

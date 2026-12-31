@@ -3402,9 +3402,11 @@ export const apiClient = {
         currentMilestone: string;
         currentMilestoneHe: string;
         daysInStage: number;
+        students?: Array<{ id: string; name: string }>;
         active: boolean;
         stuck: boolean;
         completed: boolean;
+        completedThisYearAt?: string | null;
         overdue: boolean;
       }>;
       stuckStudents: Array<{ studentName: string; supervisorName: string; facultyId: string; currentMilestone: string; daysInStage: number; trackType: string }>;

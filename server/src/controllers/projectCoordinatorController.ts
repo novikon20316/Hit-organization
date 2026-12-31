@@ -317,6 +317,7 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         trackType: data.degreeType === 'masters' ? 'masters_project' : 'bachelor_project',
         members,
         currentMilestone: current ? (current.nameEn ?? current.type) : '',
+        currentMilestoneHe: current ? (current.nameHe ?? current.nameEn ?? current.type) : '',
         // The real milestone doc id (as opposed to the display label above)
         // — needed by SendExaminerModal so an external-examiner invite gets
         // attached to the actual milestone, not a human-readable string.
@@ -342,6 +343,12 @@ export const getProjectCoordinatorDashboard = async (req: AuthenticatedRequest, 
         defenseDatePick: pickStateOf(projectMilestones.find((m) => m.type === 'defense')),
         submissionsCount,
         overdueCount: overdueMilestones.length,
+        // Which ones are late — the list behind the "Overdue" card.
+        overdueMilestones: overdueMilestones.map((m) => ({
+          nameHe: m.nameHe ?? m.nameEn ?? m.type,
+          nameEn: m.nameEn ?? m.type,
+          dueDate: m.dueDate?.toDate?.()?.toISOString?.() ?? null,
+        })),
         isOverdue,
         isStuck: progress.isStuck,
         daysInStage: progress.daysInStage,

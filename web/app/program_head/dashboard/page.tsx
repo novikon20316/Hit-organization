@@ -35,6 +35,8 @@ import {
   STAFF_TAB_FIELD_GUIDE, STAFF_TAB_GUIDE_KEY,
 } from './fieldGuide';
 import type { AdminUserRecord } from '@/app/admin/panel/types';
+import { NumberDetailsModal } from '@/components/dashboard/NumberDetailsModal';
+import { programCardRows, type ProgramCard } from './cardRows';
 
 const PROGRAM_HEAD_ROLES: AppRole[] = ['program_head', 'system_admin'];
 
@@ -49,6 +51,9 @@ interface StudentRow {
   uid: string;
   projectId: string;
   studentName: string;
+  titleHe?: string;
+  titleEn?: string;
+  primaryStatus?: string;
   trackType: 'thesis' | 'masters_project';
   supervisorName: string;
   currentMilestone: string;
@@ -96,6 +101,8 @@ function ProgramHeadDashboardContent() {
   const paramTab = searchParams.get('tab');
   const tab: ProgramHeadTab = isProgramHeadTab(paramTab) ? paramTab : 'students';
   const [headName, setHeadName] = useState('');
+  // The number card whose list is open.
+  const [openCard, setOpenCard] = useState<ProgramCard | null>(null);
   const [facultyId, setFacultyId] = useState('');
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
@@ -284,11 +291,20 @@ function ProgramHeadDashboardContent() {
       showBackButton={tab !== 'students'}
     >
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard value={stats.totalStudents} label={lang === 'he' ? 'סה"כ' : 'Total'} color={facultyColor} href="/program_head/dashboard?tab=students" />
-        <StatCard value={stats.activeStudents} label={lang === 'he' ? 'פעילים' : 'Active'} color="var(--success)" href="/program_head/dashboard?tab=students" />
-        <StatCard value={stats.overdueCount} label={lang === 'he' ? 'באיחור' : 'Overdue'} color="var(--danger)" href="/program_head/dashboard?tab=students" />
+        <StatCard value={stats.totalStudents} label={lang === 'he' ? 'סה"כ' : 'Total'} color={facultyColor} onClick={() => setOpenCard('total')} />
+        <StatCard value={stats.activeStudents} label={lang === 'he' ? 'פעילים' : 'Active'} color="var(--success)" onClick={() => setOpenCard('active')} />
+        <StatCard value={stats.overdueCount} label={lang === 'he' ? 'באיחור' : 'Overdue'} color="var(--danger)" onClick={() => setOpenCard('overdue')} />
         <StatCard value={stats.pendingCount} label={lang === 'he' ? 'ממתינים' : 'Pending'} color="var(--accent)" href="/program_head/dashboard?tab=approvals" />
       </div>
+      {openCard && (
+        <NumberDetailsModal
+          title={openCard === 'total' ? (lang === 'he' ? 'סה"כ' : 'Total') : openCard === 'active' ? (lang === 'he' ? 'פעילים' : 'Active') : (lang === 'he' ? 'באיחור' : 'Overdue')}
+          rows={programCardRows(students, openCard, lang)}
+          extraLabel={lang === 'he' ? 'תאריך יעד' : 'Due date'}
+          studentHref={(id) => `/administrative_coordinator/dashboard/students/${id}?from=${encodeURIComponent(`/program_head/dashboard?tab=${tab}`)}&fromLabel=${encodeURIComponent(lang === 'he' ? 'לוח הבקרה' : 'the dashboard')}`}
+          onClose={() => setOpenCard(null)}
+        />
+      )}
 
       {loadError && <p className="mb-4 rounded-md bg-danger-bg px-3 py-2 text-sm text-danger" role="alert">{loadError}</p>}
 
@@ -523,7 +539,7 @@ export default function ProgramHeadDashboardPage() {
   );
 }
 
-function StatCard({ value, label, color, href }: { value: number; label: string; color: string; href?: string }) {
+function StatCard({ value, label, color, href, onClick }: { value: number; label: string; color: string; href?: string; onClick?: () => void }) {
   const content = (
     <>
       <div className="text-2xl font-semibold" style={{ color }}>
@@ -532,11 +548,8 @@ function StatCard({ value, label, color, href }: { value: number; label: string;
       <div className="text-xs text-program-head-on-surface-variant">{label}</div>
     </>
   );
-  return href ? (
-    <Link href={href} className="rounded-program-head border border-program-head-outline-variant bg-program-head-surface-container-lowest p-4 transition-colors hover:border-program-head-primary">
-      {content}
-    </Link>
-  ) : (
-    <div className="rounded-program-head border border-program-head-outline-variant bg-program-head-surface-container-lowest p-4">{content}</div>
-  );
+  const className = 'rounded-program-head border border-program-head-outline-variant bg-program-head-surface-container-lowest p-4 transition-colors hover:border-program-head-primary text-start';
+  return href
+    ? <Link href={href} className={className}>{content}</Link>
+    : <button type="button" onClick={onClick} aria-haspopup="dialog" className={className}>{content}</button>;
 }

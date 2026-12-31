@@ -84,6 +84,8 @@ export const getProgramHeadDashboard = async (req: AuthenticatedRequest, res: Re
       uid: string;
       projectId: string;
       studentName: string;
+      titleHe: string;
+      titleEn: string;
       trackType: 'thesis' | 'masters_project';
       supervisorName: string;
       currentMilestone: string;
@@ -124,6 +126,8 @@ export const getProgramHeadDashboard = async (req: AuthenticatedRequest, res: Re
           uid: sid,
           projectId: doc.id,
           studentName: usersById[sid]?.name ?? 'Unknown',
+          titleHe: data.titleHe || data.titleEn || '',
+          titleEn: data.titleEn || data.titleHe || '',
           trackType: trackTypeOf(data.projectType),
           supervisorName,
           currentMilestone: progress.current?.nameEn ?? progress.current?.type ?? '',
